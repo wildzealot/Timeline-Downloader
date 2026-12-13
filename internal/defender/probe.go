@@ -42,7 +42,10 @@ func probe(ctx context.Context, r Reader, s Scope, table string, part span, stop
 		*budget--
 		// Bisect on whole days relative to the newer edge. The branches
 		// tile the original half-open range without widening the request.
-		mid := b.Add(-max(1, b.Sub(a)/(48*time.Hour)) * 24 * time.Hour)
+		// Count a partial day as a full slot. Otherwise a 90-day period
+		// plus a few seconds can cost an extra split at the oldest edge.
+		days := 1 + (b.Sub(a)-time.Nanosecond)/(24*time.Hour)
+		mid := b.Add(-(days / 2) * 24 * time.Hour)
 		if b.Sub(a) <= 24*time.Hour {
 			// A rolling cutoff may have moved since the analyst picked
 			// the dates. Try just inside the nearest whole-day cutoff and

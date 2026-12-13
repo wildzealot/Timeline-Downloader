@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
+
 	"timeline-downloader/internal/timeline"
 )
 
@@ -151,6 +153,79 @@ func TestVariableHistoryProbe(t *testing.T) {
 		}
 	}
 }
+
+// Negative entries represent table access denials. Zero is an empty result.
+// The server clock is slightly ahead, and the request was selected five
+// minutes before the analyst ran the check.
+func TestDifferentHuntingAccessByTable(t *testing.T) {
+	for _, days := range [][]int{{3, -1, 17, 0, 122, 180}, {90, 62, 0, 43, -1, 15}} {
+		session := &reviewSession{}
+		client, s := reviewFixture(t, session)
+		s.Tables = devices[:6]
+		selected := time.Now().UTC().Add(-5 * time.Minute)
+		s.To = selected.UnixMilli()
+		s.From = selected.Add(-180 * 24 * time.Hour).UnixMilli()
+		now := time.Now().UTC().Add(10 * time.Second)
+		bounds := map[string]int{}
+		for i, n := range days {
+			bounds[s.Tables[i]] = n
+		}
+		session.transport = func(r *http.Request) (*http.Response, error) {
+			var req map[string]string
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				t.Fatal(err)
+			}
+			tbl := strings.Fields(req["Query"])[0]
+			limit := bounds[tbl]
+			if len(req["Timespan"]) == 0 || !strings.Contains(req["Query"], "summarize") {
+				t.Fatal("expected only a summary")
+			}
+			if limit < 0 {
+				return counts(r, 403)
+			}
+			if limit == 0 {
+				return counts(r, 200)
+			}
+			rng := strings.Split(req["Timespan"], "/")
+			from, e1 := time.Parse(time.RFC3339Nano, rng[0])
+			to, e2 := time.Parse(time.RFC3339Nano, rng[1])
+			if e1 != nil || e2 != nil || !from.Before(to) {
+				t.Fatal("invalid interval")
+			}
+			if from.Before(now.Add(-time.Duration(limit) * 24 * time.Hour)) {
+				return &http.Response{StatusCode: 400, Request: r, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"error":{"message":"date range rejected"}}`))}, nil
+			}
+			n := 0
+			for i := 0; i < 180; i++ {
+				point := now.Add(-time.Duration(24*i+12) * time.Hour)
+				if !point.Before(from) && point.Before(to) {
+					n++
+				}
+			}
+			b, _ := json.Marshal(map[string]any{"results": []map[string]int{{"Expected": n}}})
+			return &http.Response{StatusCode: 200, Request: r, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(string(b)))}, nil
+		}
+		p, err := client.Preflight(t.Context(), s, nop)
+		if err != nil {
+			t.Fatal(err)
+		}
+		totals := map[string]int{}
+		gaps := map[string]int{}
+		for _, v := range p.Checks {
+			totals[v.Table] += v.Rows
+			if v.Issue != "" {
+				gaps[v.Table]++
+			}
+		}
+		for k, want := range bounds {
+			if totals[k] != max(0, want) || want < 0 && gaps[k] != 3 || want == 0 && gaps[k] != 0 {
+				t.Fatal(k, totals, gaps)
+			}
+		}
+		t.Log("independently checked six tables for synthetic account", days, totals)
+	}
+}
+
 func TestSimulatedGraphNoResult(t *testing.T) {
 	session := &reviewSession{}
 	client, s := reviewFixture(t, session)
