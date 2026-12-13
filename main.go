@@ -1,0 +1,261 @@
+package main
+
+import (
+	"context"
+	"embed"
+	"errors"
+	"fmt"
+	"log"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/wailsapp/wails/v2"
+	"github.com/wailsapp/wails/v2/pkg/options"
+	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v2/pkg/options/windows"
+	"github.com/wailsapp/wails/v2/pkg/runtime"
+
+	"timeline-downloader/internal/defender"
+	"timeline-downloader/internal/timeline"
+)
+
+//go:embed all:frontend/dist
+var assets embed.FS
+
+func main() {
+	a := &App{}
+	err := wails.Run(&options.App{
+		Title: "Timeline Downloader", Width: 1480, Height: 970, MinWidth: 940, MinHeight: 620,
+		AssetServer: &assetserver.Options{Assets: assets}, BackgroundColour: options.NewRGB(244, 247, 251),
+		Windows:       &windows.Options{Theme: windows.Light, IsZoomControlEnabled: true},
+		DragAndDrop:   &options.DragAndDrop{DisableWebViewDrop: true},
+		OnStartup:     func(ctx context.Context) { a.ctx = ctx },
+		OnBeforeClose: a.beforeClose, OnShutdown: a.shutdown,
+		Bind: []interface{}{a},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+}
+
+type App struct {
+	ctx     context.Context
+	mu      sync.Mutex
+	cancel  context.CancelFunc
+	client  *defender.Client
+	store   *timeline.Store
+	changed bool
+}
+
+func (a *App) beforeClose(ctx context.Context) bool {
+	a.mu.Lock()
+	warn := a.changed || a.cancel != nil
+	a.mu.Unlock()
+	if !warn {
+		return false
+	}
+	choice, err := runtime.MessageDialog(ctx, runtime.MessageDialogOptions{Type: runtime.QuestionDialog, Title: "Close Timeline Downloader?", Message: "Closing stops any task and clears the temporary timeline and bookmarks. Export anything you want to keep first. Close now?", DefaultButton: "No"})
+	return err != nil || choice != "Yes"
+}
+
+func (a *App) shutdown(ctx context.Context) {
+	a.Cancel()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.client = nil
+	if a.store != nil {
+		a.store.Close()
+		a.store = nil
+	}
+}
+
+func (a *App) begin() (context.Context, func(), error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.cancel != nil {
+		return nil, nil, errors.New("another operation is in progress")
+	}
+	ctx, cancel := context.WithCancel(a.ctx)
+	a.cancel = cancel
+	return ctx, func() { a.mu.Lock(); defer a.mu.Unlock(); cancel(); a.cancel = nil }, nil
+}
+
+func (a *App) Cancel() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.cancel != nil {
+		a.cancel()
+	}
+}
+
+func (a *App) progress(name string, done, total, rows int) {
+	runtime.EventsEmit(a.ctx, "progress", map[string]any{"Name": name, "Done": done, "Total": total, "Rows": rows})
+}
+
+func (a *App) Connect(tenant, clientID string) (string, error) {
+	ctx, finish, err := a.begin()
+	if err != nil {
+		return "", err
+	}
+	defer finish()
+	client, err := defender.Connect(ctx, strings.TrimSpace(tenant), strings.TrimSpace(clientID))
+	if err != nil {
+		return "", err
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
+	a.client = client
+	return client.User, nil
+}
+
+func (a *App) Disconnect() {
+	a.mu.Lock()
+	a.client = nil
+	a.mu.Unlock()
+}
+
+func (a *App) Plan(scope defender.Scope) (defender.Plan, error) { return scope.Validate(time.Now()) }
+
+// Build separately so a canceled, unreadable or completely failed run never
+// replaces the investigator's existing workspace.
+func (a *App) replace(ctx context.Context, mode string, fill func(*timeline.Store) error) (timeline.Report, error) {
+	var empty timeline.Report
+	next, err := timeline.New(mode)
+	if err != nil {
+		return empty, err
+	}
+	if err = fill(next); err != nil {
+		next.Close()
+		return empty, err
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if ctx.Err() != nil {
+		next.Close()
+		return empty, ctx.Err()
+	}
+	if a.store != nil {
+		a.store.Close()
+	}
+	a.store = next
+	a.changed = mode == "Microsoft Graph"
+	return next.Info, nil
+}
+
+func (a *App) Sample() (timeline.Report, error) {
+	ctx, finish, err := a.begin()
+	if err != nil {
+		return timeline.Report{}, err
+	}
+	defer finish()
+	return a.replace(ctx, "Sample data", func(s *timeline.Store) error { return s.Sample(ctx) })
+}
+
+func (a *App) Collect(scope defender.Scope) (timeline.Report, error) {
+	ctx, finish, err := a.begin()
+	if err != nil {
+		return timeline.Report{}, err
+	}
+	defer finish()
+	a.mu.Lock()
+	client := a.client
+	a.mu.Unlock()
+	if client == nil {
+		return timeline.Report{}, errors.New("sign in with Microsoft to continue")
+	}
+	return a.replace(ctx, "Microsoft Graph", func(s *timeline.Store) error { return defender.Collect(ctx, scope, client, s, a.progress) })
+}
+
+func (a *App) ImportFiles() (timeline.Report, error) {
+	ctx, finish, err := a.begin()
+	if err != nil {
+		return timeline.Report{}, err
+	}
+	defer finish()
+	paths, err := runtime.OpenMultipleFilesDialog(a.ctx, runtime.OpenDialogOptions{
+		Title:   "Open one or more timeline exports",
+		Filters: []runtime.FileFilter{{DisplayName: "Timeline exports", Pattern: "*.jsonl;*.jsonl.gz;*.ndjson;*.ndjson.gz;*.csv;*.tsv;*.csv.gz;*.tsv.gz"}},
+	})
+	if err != nil || len(paths) == 0 {
+		return timeline.Report{}, err
+	}
+	return a.replace(ctx, "Imported files", func(s *timeline.Store) error { return s.Import(ctx, paths, a.progress) })
+}
+
+var noTimeline = errors.New("open a timeline first")
+
+func (a *App) Query(f timeline.Filter) (timeline.Page, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.store == nil {
+		return timeline.Page{}, noTimeline
+	}
+	return a.store.Query(a.ctx, f)
+}
+
+func (a *App) Raw(id int64) (string, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.store == nil {
+		return "", noTimeline
+	}
+	return a.store.Raw(id)
+}
+
+func (a *App) Mark(id int64, on bool) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.store == nil {
+		return noTimeline
+	}
+	err := a.store.Mark(id, on)
+	if err == nil && a.store.Info.Mode != "Sample data" {
+		a.changed = true
+	}
+	return err
+}
+
+func (a *App) Export(format string, f timeline.Filter) (string, error) {
+	ctx, finish, err := a.begin()
+	if err != nil {
+		return "", err
+	}
+	defer finish()
+	a.mu.Lock()
+	store := a.store
+	a.mu.Unlock()
+	if store == nil {
+		return "", noTimeline
+	}
+	desc := map[string]string{"csv": "Event summary", "jsonl": "Timeline", "jsonl.gz": "Compressed timeline", "json": "Coverage report"}[format]
+	if desc == "" {
+		return "", errors.New("choose an export format")
+	}
+	name := strings.ReplaceAll(strings.ToLower(desc), " ", "-")
+	if store.Info.Mode == "Sample data" {
+		name = "sample-" + name
+	}
+	path, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+		Title: "Save " + strings.ToLower(desc), DefaultFilename: name + "-" + time.Now().UTC().Format("20060102-150405") + "." + format,
+		Filters: []runtime.FileFilter{{DisplayName: desc, Pattern: "*." + format}},
+	})
+	if path == "" || err != nil {
+		return "", err
+	}
+	count, err := store.Export(ctx, path, format, f)
+	if err != nil {
+		return "", err
+	}
+	if format == "json" {
+		return "Saved " + filepath.Base(path), nil
+	}
+	if count == 1 {
+		return "Saved 1 event to " + filepath.Base(path), nil
+	}
+	return fmt.Sprintf("Saved %d events to %s", count, filepath.Base(path)), nil
+}

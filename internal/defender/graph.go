@@ -1,0 +1,130 @@
+// Package defender collects only authorized, explicitly scoped event records
+// through Microsoft Graph. The webview never handles sign-in credentials.
+package defender
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore/runtime"
+	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
+)
+
+var guid = regexp.MustCompile("(?i)^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$")
+
+const endpoint = "https://graph.microsoft.com/v1.0/security/runHuntingQuery"
+const scope = "https://graph.microsoft.com/ThreatHunting.Read.All"
+
+type Client struct {
+	pipe runtime.Pipeline
+	User string
+}
+
+func Connect(ctx context.Context, tenant, app string) (*Client, error) {
+	if !guid.MatchString(tenant) || !guid.MatchString(app) {
+		return nil, errors.New("enter both IDs from your Microsoft Entra app registration")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+	cred, err := azidentity.NewInteractiveBrowserCredential(&azidentity.InteractiveBrowserCredentialOptions{
+		TenantID: tenant, ClientID: app, DisableAutomaticAuthentication: true,
+	})
+	if err != nil {
+		return nil, errors.New("could not start Microsoft sign-in. Check your tenant and app registration")
+	}
+	scopes := []string{scope}
+	record, err := cred.Authenticate(ctx, &policy.TokenRequestOptions{Scopes: scopes})
+	if ctx.Err() != nil {
+		return nil, errors.New("sign-in canceled or timed out")
+	}
+	if err != nil {
+		return nil, errors.New("sign-in did not finish. Check the browser message, IDs, desktop redirect URI and admin consent")
+	}
+	if !strings.EqualFold(record.TenantID, tenant) {
+		return nil, errors.New("Microsoft returned a different tenant. Choose the requested directory")
+	}
+	user := record.Username
+	if user == "" {
+		user = "Work or school account"
+	}
+	p := runtime.NewPipeline("timeline-downloader", "v0.1.0", runtime.PipelineOptions{
+		PerRetry: []policy.Policy{runtime.NewBearerTokenPolicy(cred, scopes, nil)},
+	}, &policy.ClientOptions{
+		Transport: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
+		Retry:     policy.RetryOptions{MaxRetries: 3, RetryDelay: 2 * time.Second, MaxRetryDelay: 2 * time.Minute, TryTimeout: 4 * time.Minute},
+	})
+	return &Client{pipe: p, User: user}, nil
+}
+
+var errLimit = errors.New("response exceeded the service limit")
+var errTableAccess = errors.New("access denied (403). Check your hunting permissions and table access")
+var errAccess = errors.New("access denied or expired. Check delegated permissions, Defender roles and licensing, then reconnect")
+var errThrottled = errors.New("Microsoft Graph is still throttling requests after retries. Try again later")
+
+func (c *Client) Query(ctx context.Context, kql string, from, to time.Time) ([][]byte, error) {
+	req, err := runtime.NewRequest(ctx, http.MethodPost, endpoint)
+	if err != nil {
+		return nil, err
+	}
+	err = runtime.MarshalAsJSON(req, map[string]string{"Query": kql, "Timespan": iso(from) + "/" + iso(to)})
+	if err != nil {
+		return nil, err
+	}
+	response, err := c.pipe.Do(req)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if err != nil {
+		return nil, errors.New("could not reach Microsoft Graph after retries. Check your connection or sign in again")
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		switch response.StatusCode {
+		case 401:
+			return nil, errAccess
+		case 403:
+			return nil, errTableAccess
+		case 413, 504:
+			return nil, errLimit
+		case 429:
+			return nil, errThrottled
+		case 400:
+			var body struct{ Error struct{ Message string } }
+			_ = json.NewDecoder(response.Body).Decode(&body)
+			msg := strings.ToLower(body.Error.Message)
+			if strings.Contains(msg, "result") && (strings.Contains(msg, "exceed") || strings.Contains(msg, "too large") || strings.Contains(msg, "truncat")) {
+				return nil, errLimit
+			}
+			return nil, errors.New("query rejected (400). Check table availability, licensing and date range")
+		}
+		return nil, fmt.Errorf("Microsoft Graph returned HTTP %d", response.StatusCode)
+	}
+	return decode(response)
+}
+
+func decode(resp *http.Response) ([][]byte, error) {
+	var body struct {
+		Results []json.RawMessage
+		Error   *json.RawMessage
+		Next    string `json:"@odata.nextLink"`
+		Partial bool   `json:"isPartial"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil || body.Results == nil || body.Error != nil {
+		return nil, errors.New("incomplete Microsoft Graph response")
+	}
+	if body.Next != "" || body.Partial {
+		return nil, errLimit
+	}
+	rows := make([][]byte, len(body.Results))
+	for i, r := range body.Results {
+		rows[i] = r
+	}
+	return rows, nil
+}

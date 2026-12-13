@@ -1,0 +1,17 @@
+Timeline Downloader 0.1.0 | Windows x64 preview
+
+Run Timeline-Downloader.exe. This preview is unsigned and uses the Microsoft Edge WebView2 Runtime. Follow your organization's policies on running and distributing software.
+
+The sample opens offline. Select a row to inspect it, switch to Raw JSON, or select a chart bar to zoom. Click a category to filter. Ctrl+F searches all event fields. Click the page number to jump. Bookmark rows and use the bookmark next to Filters to view your shortlist.
+
+To investigate existing data, choose Import files. Select related files together. Supported formats include JSONL, NDJSON, CSV and TSV, including gzip. The new workspace replaces the previous one. Check Coverage for missing dates, skipped rows and failed sources.
+
+To collect live data, choose New collection. Ask your Microsoft Entra administrator for the Directory (tenant) ID and Application (client) ID of your approved desktop registration. Its Mobile and desktop applications redirect must be http://localhost with admin consent for Microsoft Graph delegated ThreatHunting.Read.All. Your account needs Microsoft Defender advanced hunting access. Sign in only in the Microsoft browser window.
+
+Add authorized device names or Defender IDs and user principal names or object IDs. Review the tables and UTC interval, then start collection. Hunting availability depends on your tenant, roles, licensing and retention. A successful query can return zero records. The portal timeline and hunting data can differ. Import historical portal exports alongside previously exported JSONL files to view them together.
+
+Save the timeline before replacing it or exiting. Use JSONL or JSONL.gz for full records, CSV for a spreadsheet summary with bookmark status, and Coverage for a separate report. CSV may contain shortened values. Coverage reports can include account names, devices and filenames. Protect all exported files. The working database is temporary, can use local disk, and is not separately encrypted. Original files remain in their existing location.
+
+Disconnect from the Help & about menu to clear the in-app connection. This leaves your browser sign-in unchanged.
+
+Based on Timeline Downloader by Matthieu Gras. See LICENSE and notices.txt.

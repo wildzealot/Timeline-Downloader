@@ -1,0 +1,292 @@
+package timeline
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	_ "modernc.org/sqlite"
+)
+
+// An empty filename gives this connection a private, temporary SQLite database.
+// Keep a single connection so every operation sees the same workspace.
+type Store struct {
+	db   *sql.DB
+	Info Report
+	// Query and Mark are serialized by the desktop app. Reuse an immutable
+	// aggregate when only sort direction or the requested page changes.
+	last *aggregate
+}
+
+type aggregate struct {
+	filter Filter
+	page   Page
+}
+
+type Source struct {
+	Name, From, To, Issue  string
+	Rows, Skipped, Undated int
+}
+
+type Report struct {
+	Mode                           string
+	Scope                          string
+	Unmatched                      []string
+	Sources                        []Source
+	Rows, Skipped, Undated, Issues int
+	Start, End                     int64 // milliseconds UTC, end exclusive
+}
+
+func New(mode string) (*Store, error) {
+	db, err := sql.Open("sqlite", "")
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	_, err = db.Exec(`CREATE TABLE events(
+ id INTEGER PRIMARY KEY, stamp INTEGER, time TEXT NOT NULL, activity TEXT NOT NULL, kind TEXT NOT NULL,
+ detail TEXT NOT NULL, device TEXT NOT NULL, account TEXT NOT NULL, source TEXT NOT NULL,
+ raw TEXT NOT NULL, marked INTEGER DEFAULT 0);
+ CREATE INDEX bytime ON events(stamp,id);`)
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	return &Store{db: db, Info: Report{Mode: mode, Sources: []Source{}}}, nil
+}
+
+func (s *Store) Close() error { return s.db.Close() }
+
+func (s *Store) AddSource(src Source) {
+	s.Info.Sources = append(s.Info.Sources, src)
+	s.Info.Rows += src.Rows
+	s.Info.Skipped += src.Skipped
+	s.Info.Undated += src.Undated
+	if src.Issue != "" {
+		s.Info.Issues++
+	}
+}
+
+type Insert func(Record) error
+
+func (s *Store) Batch(ctx context.Context, fn func(Insert) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	stmt, err := tx.Prepare("INSERT INTO events(stamp,time,activity,kind,detail,device,account,source,raw) VALUES(?,?,?,?,?,?,?,?,?)")
+	if err != nil {
+		return err
+	}
+	defer stmt.Close()
+	err = fn(func(r Record) error {
+		var ts any
+		if r.Time != "" {
+			ts = r.ticks
+		}
+		_, err := stmt.ExecContext(ctx, ts, r.Time, r.Activity, r.Kind, r.Detail, r.Device, r.Account, r.Source, r.Raw)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	s.last = nil
+	return tx.Commit()
+}
+
+func (s *Store) SetBounds() error {
+	var start, end sql.NullInt64
+	if err := s.db.QueryRow("SELECT min(stamp),max(stamp) FROM events").Scan(&start, &end); err != nil {
+		return err
+	}
+	if start.Valid {
+		s.Info.Start = start.Int64 / 1e6
+		s.Info.End = end.Int64/1e6 + 1
+	}
+	return nil
+}
+
+type Filter struct {
+	Search, Kind, Device, Account string
+	Marked                        bool
+	From, To                      int64
+	Ascending                     bool
+	Page, Size                    int
+}
+
+func (f Filter) clauses() (string, []any) {
+	where := " WHERE 1=1"
+	var args []any
+	for _, p := range []struct{ field, value string }{{"raw", f.Search}, {"device", f.Device}, {"account", f.Account}} {
+		if v := strings.TrimSpace(p.value); v != "" {
+			if p.field == "raw" {
+				where += " AND (instr(lower(raw),lower(?))>0 OR instr(lower(activity),lower(?))>0 OR instr(lower(source),lower(?))>0)"
+				args = append(args, v, v, v)
+			} else {
+				where += " AND instr(lower(" + p.field + "),lower(?))>0"
+				args = append(args, v)
+			}
+		}
+	}
+	if f.Kind != "" {
+		where += " AND kind=?"
+		args = append(args, f.Kind)
+	}
+	if f.Marked {
+		where += " AND marked=1"
+	}
+	if f.From > 0 {
+		where += " AND stamp>=?"
+		args = append(args, f.From*1e6)
+	}
+	if f.To > 0 {
+		where += " AND stamp<?"
+		args = append(args, f.To*1e6)
+	}
+	return where, args
+}
+
+func (f Filter) order() string {
+	if f.Ascending {
+		return " ORDER BY stamp ASC NULLS LAST,id ASC"
+	}
+	return " ORDER BY stamp DESC NULLS LAST,id DESC"
+}
+
+type Page struct {
+	Events               []Event
+	Total, Number, Pages int
+	Start, End, Step     int64
+	Bins                 []map[string]int
+}
+
+func (s *Store) histogram(ctx context.Context, f Filter) (Page, error) {
+	f.Page, f.Size, f.Ascending = 0, 0, false
+	if s.last != nil && s.last.filter == f {
+		return s.last.page, nil
+	}
+	p := Page{Events: []Event{}, Bins: []map[string]int{}, Start: s.Info.Start, End: s.Info.End}
+	if f.From > 0 {
+		p.Start = f.From
+	}
+	if f.To > 0 {
+		p.End = f.To
+	}
+	where, args := f.clauses()
+	if p.End > p.Start {
+		const n = 96
+		p.Step = (p.End - p.Start + n - 1) / n
+		for i := int64(0); i*p.Step < p.End-p.Start; i++ {
+			p.Bins = append(p.Bins, map[string]int{})
+		}
+	} else {
+		p.Step = 1
+	}
+	// Count undated records in the list but never put them in a made-up time bin.
+	q := "SELECT (stamp/1000000-?)/?,kind,count(*) FROM events" + where + " GROUP BY 1,2"
+	bins, err := s.db.QueryContext(ctx, q, append([]any{p.Start, p.Step}, args...)...)
+	if err != nil {
+		return p, err
+	}
+	defer bins.Close()
+	for bins.Next() {
+		var b sql.NullInt64
+		var k string
+		var count int
+		if err := bins.Scan(&b, &k, &count); err != nil {
+			return p, err
+		}
+		if b.Valid && b.Int64 >= 0 && b.Int64 < int64(len(p.Bins)) {
+			p.Bins[b.Int64][k] = count
+		}
+		p.Total += count
+	}
+	if err = bins.Err(); err != nil {
+		return p, err
+	}
+	s.last = &aggregate{filter: f, page: p}
+	return p, nil
+}
+func (s *Store) Query(ctx context.Context, f Filter) (Page, error) {
+	p, err := s.histogram(ctx, f)
+	if err != nil {
+		return Page{}, err
+	}
+	where, args := f.clauses()
+	size := max(1, min(100, f.Size))
+	p.Pages = max(1, (p.Total+size-1)/size)
+	p.Number = max(1, min(f.Page, p.Pages))
+	rows, err := s.db.QueryContext(ctx, "SELECT id,time,activity,kind,detail,device,account,source,marked FROM events"+where+f.order()+" LIMIT ? OFFSET ?", append(args, size, (p.Number-1)*size)...)
+	if err != nil {
+		return p, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var e Event
+		if err = rows.Scan(&e.ID, &e.Time, &e.Activity, &e.Kind, &e.Detail, &e.Device, &e.Account, &e.Source, &e.Bookmarked); err != nil {
+			return p, err
+		}
+		p.Events = append(p.Events, e)
+	}
+	return p, rows.Err()
+}
+
+func (s *Store) Raw(id int64) (string, error) {
+	var raw string
+	err := s.db.QueryRow("SELECT raw FROM events WHERE id=?", id).Scan(&raw)
+	return raw, err
+}
+
+func (s *Store) Mark(id int64, on bool) error {
+	if s.last != nil && s.last.filter.Marked {
+		s.last = nil
+	}
+	r, err := s.db.Exec("UPDATE events SET marked=? WHERE id=?", on, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := r.RowsAffected(); n != 1 {
+		return errors.New("event no longer available")
+	}
+	return nil
+}
+
+// AddWindow commits only a fully verified batch. A failed insert rolls back
+// the whole window so the report never counts unsaved records.
+func (s *Store) AddWindow(ctx context.Context, from, to time.Time, table string, rows [][]byte) error {
+	seen := make(map[string]bool)
+	err := s.Batch(ctx, func(add Insert) error {
+		for _, raw := range rows {
+			r, err := Parse(raw, table)
+			if err != nil || r.Time == "" || r.ticks < from.UnixNano() || r.ticks >= to.UnixNano() {
+				return fmt.Errorf("%s returned an invalid or out-of-window event", table)
+			}
+			if len(s.Info.Unmatched) > 0 {
+				for _, v := range r.identifiers {
+					if v != "" {
+						seen[strings.ToLower(v)] = true
+					}
+				}
+			}
+			if err = add(r); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err == nil {
+		remaining := s.Info.Unmatched[:0]
+		for _, id := range s.Info.Unmatched {
+			if !seen[strings.ToLower(id)] {
+				remaining = append(remaining, id)
+			}
+		}
+		s.Info.Unmatched = remaining
+		s.AddSource(Source{Name: table, From: from.Format(time.RFC3339Nano), To: to.Format(time.RFC3339Nano), Rows: len(rows)})
+	}
+	return err
+}

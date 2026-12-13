@@ -1,0 +1,10 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "Timeline Downloader",
+  "outputfilename": "Timeline-Downloader",
+  "frontend:install": "npm ci",
+  "frontend:build": "npm run build",
+  "frontend:dev:watcher": "npm run dev",
+  "frontend:dev:serverUrl": "auto",
+  "info": { "companyName": "wildzealot", "copyright": "MIT license. Includes work by Matthieu Gras.", "productName": "Timeline Downloader", "productVersion": "0.1.0", "comments": "Microsoft Defender event collection and investigation" }
+}

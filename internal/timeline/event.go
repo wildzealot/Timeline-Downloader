@@ -1,0 +1,167 @@
+// Package timeline turns Defender records into a searchable local timeline.
+// The original JSON travels separately so display decisions never rewrite evidence.
+package timeline
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+)
+
+type Event struct {
+	ID                                              int64
+	Time                                            string
+	Activity, Kind, Detail, Device, Account, Source string
+	Bookmarked                                      bool
+}
+
+type Record struct {
+	Event
+	Raw         string
+	ticks       int64
+	identifiers []string
+}
+
+var capitals = regexp.MustCompile("([a-z0-9])([A-Z])")
+var separators = strings.NewReplacer(" ", "", "_", "", "-", "", ".", "", "(", "", ")", "")
+
+func key(s string) string { return strings.ToLower(separators.Replace(s)) }
+
+func stamp(s string) (time.Time, bool) {
+	s = strings.TrimSpace(s)
+	for _, format := range []string{time.RFC3339Nano, "2006-01-02 15:04:05Z07:00", "2006-01-02 15:04:05 -0700",
+		"2006-01-02 15:04:05 UTC", "2006-01-02 15:04:05", "2006-01-02T15:04:05", "1/2/2006 3:04:05 PM", "1/2/2006 15:04:05", "Jan 2, 2006 3:04:05 PM", "Jan 2, 2006 15:04:05"} {
+		if t, err := time.Parse(format, s); err == nil && t.Year() >= 1970 && t.Year() < 2200 {
+			return t.UTC(), true
+		}
+	}
+	if n, err := strconv.ParseInt(s, 10, 64); err == nil && (len(s) == 10 || len(s) == 13) {
+		if len(s) == 10 {
+			n *= 1000
+		}
+		t := time.UnixMilli(n).UTC()
+		if t.Year() >= 1970 && t.Year() < 2200 {
+			return t, true
+		}
+	}
+	return time.Time{}, false
+}
+
+func classify(name string) string {
+	s := key(name)
+	for _, cat := range []struct {
+		name string
+		keys []string
+	}{
+		{"Registry", []string{"registry", "regkey"}},
+		{"Sign-in", []string{"logon", "login", "signin", "authentication", "logoff", "logout"}},
+		{"Network", []string{"connection", "network", "dns", "http", "socket"}},
+		{"File", []string{"file", "folder", "imageload", "download"}},
+		{"Process", []string{"process", "command", "script"}},
+	} {
+		for _, part := range cat.keys {
+			if strings.Contains(s, part) {
+				return cat.name
+			}
+		}
+	}
+	return "Other"
+}
+
+func display(s string) string {
+	r := []rune(s)
+	if len(r) > 240 {
+		return string(r[:239]) + "…"
+	}
+	return s
+}
+
+func Parse(raw []byte, source string) (Record, error) {
+	var obj map[string]any
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if !utf8.Valid(raw) || !json.Valid(raw) || d.Decode(&obj) != nil || len(obj) == 0 {
+		return Record{}, errors.New("expected a JSON event object")
+	}
+	fields := map[string]string{}
+	for k, v := range obj {
+		switch x := v.(type) {
+		case string:
+			fields[key(k)] = strings.TrimSpace(x)
+		case json.Number:
+			fields[key(k)] = x.String()
+		}
+	}
+	pick := func(names ...string) string {
+		for _, k := range names {
+			if v := fields[k]; v != "" {
+				return display(v)
+			}
+		}
+		return ""
+	}
+	var r Record
+	r.Raw = string(raw)
+	r.Source = source
+	for _, k := range []string{"actiontimeisostring", "timestamp", "timestamputc", "timegenerated", "eventtime", "eventtimeutc", "actiontime", "actiontimeutc", "time", "datetime", "datetimeutc", "date", "timeutc", "createddatetime"} {
+		if fields[k] == "" {
+			continue
+		}
+		if t, ok := stamp(fields[k]); ok {
+			r.ticks = t.UnixNano()
+			r.Time = t.Format(time.RFC3339Nano)
+			break
+		}
+	}
+	// Only the fields used by each table's scope predicate count as matches.
+	if strings.HasPrefix(source, "Device") {
+		host, _, _ := strings.Cut(fields["devicename"], ".")
+		r.identifiers = []string{host, fields["devicename"], fields["deviceid"]}
+	} else if source == "CloudAppEvents" {
+		r.identifiers = []string{fields["accountid"], fields["accountobjectid"]}
+	} else if strings.HasPrefix(source, "Identity") || source == "EntraIdSignInEvents" {
+		r.identifiers = []string{fields["accountupn"], fields["accountobjectid"], fields["targetaccountupn"], fields["targetaccountobjectid"]}
+	}
+	r.Device = pick("devicename", "computerdnsname", "machinename", "hostname", "device", "computername", "computer", "devicednsname", "machine", "deviceid", "machineid")
+	r.Account = pick("accountupn", "accountid", "userprincipalname", "upn", "accountname", "username", "user", "account", "initiatingprocessaccountupn", "initiatingprocessaccountname", "targetaccountupn", "targetaccountname", "accountdisplayname", "userid", "accountobjectid")
+	action := pick("actiontype", "activitytype", "eventtype", "action", "activity", "eventname", "operationname", "operation", "type", "title", "event")
+	if action == "" && source == "EntraIdSignInEvents" {
+		action = "Entra sign-in"
+	}
+	if action == "" && r.Time == "" && r.Device == "" && r.Account == "" {
+		return Record{}, errors.New("no recognized event fields")
+	}
+	if action == "" {
+		action = "Unspecified event"
+	}
+	r.Kind = classify(action)
+	if r.Kind == "Other" && !strings.Contains(source, ".") {
+		r.Kind = classify(source)
+	}
+	r.Activity = action
+	if !strings.Contains(action, " ") && !strings.ContainsAny(action, "._-") {
+		words := []rune(strings.ToLower(capitals.ReplaceAllString(action, "$1 $2")))
+		words[0] = unicode.ToUpper(words[0])
+		r.Activity = string(words)
+	}
+	switch r.Kind {
+	case "Network":
+		r.Detail = pick("remoteurl", "remoteip", "destinationipaddress", "destinationip", "url", "domainname", "ipaddress")
+	case "Registry":
+		r.Detail = pick("registrykey", "registryvaluename", "registryvaluedata")
+	case "Sign-in":
+		r.Detail = r.Account
+	case "File", "Process":
+		r.Detail = pick("filename", "processfilename", "targetfilename", "processname", "filepath", "folderpath")
+	}
+	if r.Detail == "" {
+		r.Detail = pick("details", "description", "activitydetails", "eventdescription", "actiondescription", "eventdetails", "filename", "application", "objectname", "initiatingprocessfilename", "remoteip", "ipaddress", "targetaccountupn", "url", "processcommandline")
+	}
+	return r, nil
+}
