@@ -92,7 +92,7 @@ The following checks used synthetic data on a Windows x64 development machine. T
 
 | Check | Observed result |
 | --- | --- |
-| Variable hunting limits | Simulated 3, 17, 30, 43, 60, 74, 89, 90, 122, 137, 175 and 180 days. The checks stayed within the requested dates. |
+| Variable hunting limits | Simulated 3, 17, 30, 43, 60, 74, 89, 90, 122, 137, 175 and 180 days. After a simulated 10-second delay, the first collection returned exactly the expected number of daily observations for each limit. Retry recovered the remaining days when access became available. All 180 observations matched fresh daily counts after recovery. |
 | 180-day recovery | An event per day was recovered across 27 download windows. With 90 days temporarily denied, retry filled only the gap and the reopened case had 180 events and zero duplicates. An empty older period stayed empty. |
 | Daily comparison | Two offsetting daily differences were identified despite matching overall totals. Source errors were reported separately. |
 | Windows schedule | Task Scheduler validated the task definition without registering a task. Simulated runs exercised an encrypted copy, identity checks, pausing and preservation after failures. |

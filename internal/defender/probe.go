@@ -7,6 +7,10 @@ import (
 	"time"
 )
 
+// Seven halvings cover a 90-day period. Reserve one more split for
+// the edge day when the service cutoff moved after the dates were chosen.
+const maxProbeSplits = 8
+
 func probe(ctx context.Context, r Reader, s Scope, table string, part span, stop *error, budget *int) []Check {
 	a, b := part.from, part.to
 	check := Check{Table: table, Provider: part.provider, From: iso(a), To: iso(b)}
@@ -23,11 +27,35 @@ func probe(ctx context.Context, r Reader, s Scope, table string, part span, stop
 	if err == nil {
 		rows, err = r.Query(ctx, q, a, b)
 	}
-	if errors.Is(err, errDateRange) && part.provider == hunting && *budget > 0 && b.Sub(a) > 24*time.Hour {
+	if errors.Is(err, errDateRange) && part.provider == hunting && *budget > 0 && b.Sub(a) > time.Minute {
+		// Test the newest minute before splitting a long rejected period.
+		// If even that check fails, keep the original gap. A fully expired
+		// period should not cost a series of increasingly small queries.
+		if *budget == maxProbeSplits && b.Sub(a) > 24*time.Hour {
+			var single int
+			latest := probe(ctx, r, s, table, span{part.provider, b.Add(-time.Minute), b}, stop, &single)
+			if latest[0].Issue != "" {
+				check.Issue = latest[0].Issue
+				return []Check{check}
+			}
+		}
 		*budget--
 		// Bisect on whole days relative to the newer edge. The branches
 		// tile the original half-open range without widening the request.
 		mid := b.Add(-max(1, b.Sub(a)/(48*time.Hour)) * 24 * time.Hour)
+		if b.Sub(a) <= 24*time.Hour {
+			// A rolling cutoff may have moved since the analyst picked
+			// the dates. Try just inside the nearest whole-day cutoff and
+			// check both sides so neither portion silently disappears.
+			mid = a.Add(time.Minute)
+			offset := time.Since(a) % (24 * time.Hour)
+			if offset > 0 && offset+time.Minute < b.Sub(a) {
+				mid = mid.Add(offset.Truncate(time.Millisecond))
+			}
+			// Avoid walking a fully unavailable day minute by minute.
+			var last int
+			budget = &last
+		}
 		newer := probe(ctx, r, s, table, span{part.provider, mid, b}, stop, budget)
 		if allFailed(newer) {
 			single := 0
@@ -60,6 +88,23 @@ func probe(ctx context.Context, r Reader, s Scope, table string, part span, stop
 	}
 	return []Check{check}
 }
+
+// Adjacent failures from the same date check are one gap in the review.
+// Download and retry still split each source into bounded request windows.
+func groupDateGaps(checks []Check) []Check {
+	out := checks[:0]
+	for _, v := range checks {
+		n := len(out)
+		if n > 0 && v.Issue == errDateRange.Error() && out[n-1].Issue == v.Issue &&
+			v.Table == out[n-1].Table && v.Provider == out[n-1].Provider && v.To == out[n-1].From {
+			out[n-1].From = v.From
+			continue
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
 func allFailed(checks []Check) bool {
 	for _, c := range checks {
 		if c.Issue == "" {

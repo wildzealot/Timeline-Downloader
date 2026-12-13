@@ -116,10 +116,10 @@ func TestVariableHistoryProbe(t *testing.T) {
 				}
 				return [][]byte{[]byte(`{"Expected":0}`)}, nil
 			})
-			budget := 6
+			budget := maxProbeSplits
 			var stop error
 			checks := probe(t.Context(), r, s, "DeviceEvents", span{hunting, a, b}, &stop, &budget)
-			if calls > 13 {
+			if calls > 2*maxProbeSplits+2 || !b.After(cutoff) && calls > 2 {
 				t.Fatal("too many fallback calls")
 			}
 			cursor := b
@@ -131,7 +131,7 @@ func TestVariableHistoryProbe(t *testing.T) {
 				if err != nil || (v.Issue == "" && cursor.Before(cutoff)) {
 					t.Fatal("claimed unavailable history", v)
 				}
-				if v.Issue != "" && cursor.After(cutoff.Add(24*time.Hour)) {
+				if v.Issue != "" && cursor.After(cutoff.Add(2*time.Minute)) {
 					t.Fatal("abandoned usable range", limit, v)
 				}
 			}
@@ -144,7 +144,7 @@ func TestVariableHistoryProbe(t *testing.T) {
 		calls := 0
 		r := fakeReader(func(context.Context, string, time.Time, time.Time) ([][]byte, error) { calls++; return nil, reason })
 		var stop error
-		budget := 6
+		budget := maxProbeSplits
 		checks := probe(t.Context(), r, s, "DeviceEvents", span{hunting, now.AddDate(0, 0, -90), now}, &stop, &budget)
 		if calls != 1 || len(checks) != 1 || checks[0].Issue == "" {
 			t.Fatal("multiplied denied calls")

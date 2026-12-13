@@ -304,8 +304,9 @@ func (c *Client) Preflight(ctx context.Context, s Scope, progress timeline.Progr
 			done++
 			// Only split explicit Graph date errors. Never multiply requests
 			// on permission denials, throttling, workspace errors or zeros.
-			budget := 6
-			p.Checks = append(p.Checks, probe(ctx, r, s, t, part, &stop, &budget)...)
+			budget := maxProbeSplits
+			checked := probe(ctx, r, s, t, part, &stop, &budget)
+			p.Checks = append(p.Checks, groupDateGaps(checked)...)
 		}
 	}
 	if err := ctx.Err(); err != nil {
