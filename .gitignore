@@ -24,3 +24,8 @@
 *.pfx
 *.p12
 .env*
+/windows-sso/bin/
+/windows-sso/obj/
+/internal/winlogin/payload/*.exe
+/internal/winlogin/payload/*.txt
+!/internal/winlogin/payload/README.txt

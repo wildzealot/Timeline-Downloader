@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"timeline-downloader/internal/winlogin"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
@@ -30,8 +31,50 @@ type Client struct {
 	cred         *azidentity.InteractiveBrowserCredential
 	account, app string
 	archive      *workspaceReader
+	native       windowsSession
 }
 
+type windowsSession interface {
+	policy.Transporter
+	Prepare(context.Context, string, string, string) error
+	Close()
+}
+
+func (c *Client) Close() {
+	if c != nil && c.native != nil {
+		c.native.Close()
+	}
+}
+
+func NativeSignIn(ctx context.Context, tenant, app string, details, choose bool) (*Client, error) {
+	if (tenant != "organizations" && !guid.MatchString(tenant)) || !guid.MatchString(app) {
+		return nil, errors.New("enter an approved Microsoft Entra desktop application and directory")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+	session, user, tid, err := winlogin.Connect(ctx, tenant, app, details, choose)
+	if err != nil {
+		return nil, err
+	}
+	return fromWindows(session, user, tid, tenant, app, details)
+}
+
+func fromWindows(s windowsSession, user, tid, tenant, app string, details bool) (*Client, error) {
+	if !guid.MatchString(tid) || (tenant != "organizations" && !strings.EqualFold(tenant, tid)) {
+		s.Close()
+		return nil, errors.New("Microsoft returned a different tenant. Select the requested organization")
+	}
+	if user == "" {
+		user = "Connected work account"
+	}
+	p := runtime.NewPipeline("timeline-downloader", "v0.3.0", runtime.PipelineOptions{}, &policy.ClientOptions{
+		Transport: s, Retry: retryOptions(),
+	})
+	return &Client{pipe: p, native: s, User: user, Tenant: tid, app: app, Details: details}, nil
+}
+func retryOptions() policy.RetryOptions {
+	return policy.RetryOptions{MaxRetries: 3, RetryDelay: 2 * time.Second, MaxRetryDelay: 2 * time.Minute, TryTimeout: 4 * time.Minute}
+}
 func Connect(ctx context.Context, tenant, app string) (*Client, error) {
 	return SignIn(ctx, tenant, app, false)
 }
@@ -68,11 +111,11 @@ func SignIn(ctx context.Context, tenant, app string, details bool) (*Client, err
 	return &Client{pipe: pipeline(cred, scopes), User: user, Tenant: record.TenantID, cred: cred, app: app, account: record.HomeAccountID, Details: details}, nil
 }
 func pipeline(cred azcore.TokenCredential, scopes []string) runtime.Pipeline {
-	return runtime.NewPipeline("timeline-downloader", "v0.2.0", runtime.PipelineOptions{
+	return runtime.NewPipeline("timeline-downloader", "v0.3.0", runtime.PipelineOptions{
 		PerRetry: []policy.Policy{runtime.NewBearerTokenPolicy(cred, scopes, nil)},
 	}, &policy.ClientOptions{
 		Transport: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
-		Retry:     policy.RetryOptions{MaxRetries: 3, RetryDelay: 2 * time.Second, MaxRetryDelay: 2 * time.Minute, TryTimeout: 4 * time.Minute},
+		Retry:     retryOptions(),
 	})
 }
 
@@ -81,6 +124,9 @@ var errTableAccess = errors.New("access denied (403). Check your hunting permiss
 var errAccess = errors.New("access denied or expired. Check delegated permissions, Defender roles and licensing, then reconnect")
 var errThrottled = errors.New("Microsoft Graph is still throttling requests after retries. Try again later")
 
+func authIssue(err error) bool {
+	return errors.Is(err, winlogin.ErrAuth) || errors.Is(err, winlogin.ErrEnded)
+}
 func (c *Client) Query(ctx context.Context, kql string, from, to time.Time) ([][]byte, error) {
 	req, err := runtime.NewRequest(ctx, http.MethodPost, endpoint)
 	if err != nil {
@@ -95,6 +141,9 @@ func (c *Client) Query(ctx context.Context, kql string, from, to time.Time) ([][
 		return nil, ctx.Err()
 	}
 	if err != nil {
+		if authIssue(err) {
+			return nil, errAccess
+		}
 		return nil, errors.New("could not reach Microsoft Graph after retries. Check your connection or sign in again")
 	}
 	defer response.Body.Close()

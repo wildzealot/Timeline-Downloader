@@ -13,6 +13,7 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/runtime"
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
+
 	"timeline-downloader/internal/timeline"
 	"timeline-downloader/internal/worker"
 )
@@ -39,7 +40,11 @@ func (s Scope) cut(now time.Time) int64 {
 	if s.Boundary > 0 {
 		return s.Boundary
 	}
-	cut := now.Add(-30 * 24 * time.Hour).UnixMilli()
+	days := 30
+	if s.Archive != "" && s.ArchiveAfter == 90 {
+		days = 90
+	}
+	cut := now.Add(-time.Duration(days) * 24 * time.Hour).UnixMilli()
 	if cut-s.From < 60000 {
 		return s.From
 	}
@@ -77,6 +82,29 @@ func (s Scope) parts(cut int64) []span {
 	m := time.UnixMilli(cut).UTC()
 	return []span{{hunting, m, b}, {name, a, m}}
 }
+
+// Keep the 30-day and 90-day checks disjoint even when a single source
+// serves both intervals. A busy recent period can mask missing history.
+func (s Scope) checks(p Plan, now time.Time) []span {
+	parts := s.parts(p.Boundary)
+	if s.Archive == "" || s.ArchiveAfter == 0 {
+		return parts
+	}
+	var out []span
+	for _, part := range parts {
+		end := part.to
+		for _, days := range []int{30, 90} {
+			cut := now.AddDate(0, 0, -days).Truncate(time.Millisecond).UTC()
+			if cut.Sub(part.from) > time.Minute && end.Sub(cut) > time.Minute {
+				out = append(out, span{part.provider, cut, end})
+				end = cut
+			}
+		}
+		out = append(out, span{part.provider, part.from, end})
+	}
+	return out
+}
+
 func query(table, predicate, provider string, a, b time.Time) string {
 	field := "Timestamp"
 	if provider == logs || provider == lake {
@@ -98,6 +126,13 @@ func (c *Client) prepare(ctx context.Context, s Scope, p Plan) (Reader, error) {
 		return nil, nil
 	}
 	if c.archive != nil && c.archive.kind == s.Archive && c.archive.id == s.Workspace && c.archive.name == s.Lake {
+		return c.archive, nil
+	}
+	if c.native != nil {
+		if err := c.native.Prepare(ctx, s.Archive, s.Workspace, s.Lake); err != nil {
+			return nil, err
+		}
+		c.archive = &workspaceReader{pipe: c.pipe, kind: s.Archive, id: s.Workspace, name: s.Lake}
 		return c.archive, nil
 	}
 	scopes := []string{"https://api.loganalytics.io/Data.Read"}
@@ -146,6 +181,9 @@ func (w *workspaceReader) Query(ctx context.Context, kql string, a, b time.Time)
 		return nil, ctx.Err()
 	}
 	if err != nil {
+		if authIssue(err) {
+			return nil, errAccess
+		}
 		return nil, errors.New("workspace request failed. Check the connection and sign in again")
 	}
 	defer res.Body.Close()
@@ -240,7 +278,8 @@ func decodeWorkspace(d *json.Decoder, isLake bool) ([][]byte, error) {
 }
 
 func (c *Client) Preflight(ctx context.Context, s Scope, progress timeline.Progress) (Plan, error) {
-	p, err := s.Validate(time.Now())
+	now := time.Now().UTC()
+	p, err := s.Validate(now)
 	if err != nil {
 		return p, err
 	}
@@ -248,7 +287,7 @@ func (c *Client) Preflight(ctx context.Context, s Scope, progress timeline.Progr
 	if err != nil {
 		return p, err
 	}
-	parts := s.parts(p.Boundary)
+	parts := s.checks(p, now)
 	for _, part := range parts {
 		var r Reader = c
 		field := "Timestamp"

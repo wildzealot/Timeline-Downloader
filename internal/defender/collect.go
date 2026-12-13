@@ -18,6 +18,7 @@ type Scope struct {
 	Devices, Accounts         []string
 	From, To, Boundary        int64
 	Archive, Workspace, Lake  string
+	ArchiveAfter              int
 	Alerts, Details, Extended bool
 	Tables                    []string
 }
@@ -70,6 +71,9 @@ func (s Scope) Validate(now time.Time) (Plan, error) {
 	}
 	if len(s.Accounts) > 0 {
 		plan.Tables = append(plan.Tables, accounts...)
+	}
+	if s.ArchiveAfter != 0 && s.ArchiveAfter != 30 && s.ArchiveAfter != 90 {
+		return plan, errors.New("choose a 30-day or 90-day history boundary")
 	}
 	if s.Archive != "" {
 		if (s.Archive != "logs" && s.Archive != "lake") || !guid.MatchString(s.Workspace) {

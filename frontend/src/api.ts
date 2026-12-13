@@ -97,6 +97,7 @@ export type Scope = {
   Workspace: string
   Lake: string
   Boundary: number
+  ArchiveAfter: number
 }
 export type Plan = {
   Tables: string[]
@@ -158,7 +159,7 @@ export type Analysis = {
 
 interface Desktop {
   Sample(): Promise<Report>
-  Connect(tenant: string, client: string, details: boolean): Promise<string>
+  Connect(tenant: string, client: string, details: boolean, method: string): Promise<string>
   Registration(): Promise<string[]>
   Notebook(): Promise<Book>
   Note(id: number, note: string): Promise<void>
@@ -170,6 +171,7 @@ interface Desktop {
   RemoveLocal(id: string): Promise<void>
   OpenCase(id: string): Promise<Report>
   Resume(extend: boolean): Promise<Report>
+  Refresh(): Promise<Report>
   Document(kind: string): Promise<string>
   Portal(kind: string, id: string): Promise<void>
   Disconnect(): Promise<void>

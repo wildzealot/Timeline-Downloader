@@ -379,7 +379,7 @@ export function Help({
           About Timeline Downloader
         </summary>
         <p>
-          Windows preview 0.2.0. Based on Timeline Downloader by Matthieu Gras, MIT license. This independent
+          Windows preview 0.3.0. Based on Timeline Downloader by Matthieu Gras, MIT license. This independent
           application is not affiliated with Microsoft.
         </p>
         <details>

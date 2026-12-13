@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0-windows7.0": {
+      "Microsoft.Identity.Client.Broker": {
+        "type": "Direct",
+        "requested": "[4.93.0, )",
+        "resolved": "4.93.0",
+        "contentHash": "nMuND8Qn3NOkXN4wl775U8cEWBM7ACaIuQkGmMRrqCLaAUdnrRVL3n4S+flFLpbfHyRvb/uskoc9VoE1iOKXRA==",
+        "dependencies": {
+          "Microsoft.Identity.Client": "4.93.0",
+          "Microsoft.Identity.Client.NativeInterop": "0.20.7"
+        }
+      },
+      "Microsoft.Identity.Client.NativeInterop": {
+        "type": "Direct",
+        "requested": "[0.20.8, )",
+        "resolved": "0.20.8",
+        "contentHash": "/V7Go1k3+2vcFgTnBIEiUqVPHiJivWPkDIIzpJbZ6ZbNN8iLFeDXCYwoN7fkyczNpqtyL8NKIyrmYEEdq2rO+g=="
+      },
+      "Microsoft.NET.ILLink.Tasks": {
+        "type": "Direct",
+        "requested": "[10.0.16, )",
+        "resolved": "10.0.16",
+        "contentHash": "Q9Ipt6b/cL2Kf6bxu432xjUUccvzBcsUq/4Ki8a+ZcDvs2Vz4U4jmVzt/iOKfFooEXmiLS4NQPgp/GmOny8y/Q=="
+      },
+      "Microsoft.Identity.Client": {
+        "type": "Transitive",
+        "resolved": "4.93.0",
+        "contentHash": "qZ/W3LlpFZS3ld7vHQLKNWOvPvrXbFwSmAKcwS/j5NKpNKzLYMSPuGAxGrhmO07ww0kSJkCYxrEP7dBey/f6eA==",
+        "dependencies": {
+          "Microsoft.IdentityModel.Abstractions": "8.14.0"
+        }
+      },
+      "Microsoft.IdentityModel.Abstractions": {
+        "type": "Transitive",
+        "resolved": "8.14.0",
+        "contentHash": "iwbCpSjD3ehfTwBhtSNEtKPK0ICun6ov7Ibx6ISNA9bfwIyzI2Siwyi9eJFCJBwxowK9xcA1mj+jBWiigeqgcQ=="
+      }
+    },
+    "net10.0-windows7.0/win-x64": {
+      "Microsoft.Identity.Client.NativeInterop": {
+        "type": "Direct",
+        "requested": "[0.20.8, )",
+        "resolved": "0.20.8",
+        "contentHash": "/V7Go1k3+2vcFgTnBIEiUqVPHiJivWPkDIIzpJbZ6ZbNN8iLFeDXCYwoN7fkyczNpqtyL8NKIyrmYEEdq2rO+g=="
+      }
+    }
+  }
+}

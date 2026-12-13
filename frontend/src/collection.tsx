@@ -1,5 +1,16 @@
 import { useState, useEffect } from 'react'
-import { ArrowLeft, ArrowRight, ChevronDown, Download, Info, LoaderCircle } from 'lucide-react'
+import {
+  ArrowLeft,
+  ArrowRight,
+  ChevronDown,
+  Download,
+  Info,
+  LoaderCircle,
+  Monitor,
+  Globe,
+  Copy,
+  Check,
+} from 'lucide-react'
 import { api, inputDate, localISO, message, num, utc, type Scope, type Plan, type Report } from './api'
 
 type Props = {
@@ -27,6 +38,46 @@ function split(s: string) {
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const day = 86400000
 
+function HistoryReview({ plan }: { plan: Plan }) {
+  const byRange = new Map<string, Plan['Checks']>()
+  for (const v of plan.Checks) {
+    const id = v.Provider + v.From + v.To
+    if (!byRange.has(id)) byRange.set(id, [])
+    byRange.get(id)!.push(v)
+  }
+  return (
+    <div className="history-review">
+      {Array.from(byRange.entries()).map(([id, items]) => {
+        const found = items.filter((x) => x.Rows > 0 && !x.Issue)
+        const missing = items.filter((x) => x.Issue).length
+        const empty = items.length - found.length - missing
+        const oldest = found
+          .map((x) => x.First)
+          .filter(Boolean)
+          .sort((a, b) => Date.parse(a) - Date.parse(b))[0]
+        const first = items[0]
+        return (
+          <div key={id} className={found.length ? 'observed' : 'uncertain'}>
+            <b>
+              {first.From.slice(0, 10)} – {first.To.slice(0, 10)} UTC
+            </b>
+            <span>
+              {first.Provider} · {found.length} with matches · {empty} empty · {missing} failed
+            </span>
+            <span>
+              {oldest
+                ? 'Earliest match ' + utc(oldest) + ' UTC'
+                : found.length
+                  ? 'Source returned matching records.'
+                  : 'No history confirmed for this interval.'}
+            </span>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 export function Collection({
   connected,
   setConnected,
@@ -39,6 +90,13 @@ export function Collection({
   signOnly,
   preferred,
 }: Props) {
+  const [method, selectMethod] = useState(() =>
+    localStorage.getItem('method') === 'browser' ? 'browser' : 'windows',
+  )
+  const [choose, pickAccount] = useState(false)
+  const [copied, copyRedirect] = useState(false)
+  const windows = method === 'windows'
+  const [after, changeAfter] = useState(30)
   const [step, setStep] = useState(connected && !signOnly ? 1 : 0)
   const [requestDetails, wantDetails] = useState(preferred || details)
   const [alerts, includeAlerts] = useState(true)
@@ -68,6 +126,9 @@ export function Collection({
       })
       .catch(() => {})
   }, [])
+  const redirect = windows
+    ? 'ms-appx-web://Microsoft.AAD.BrokerPlugin/' + (GUID.test(client.trim()) ? client.trim() : '{client_id}')
+    : 'http://localhost'
   const [devices, setDevices] = useState('')
   const [users, setUsers] = useState('')
   const tables = [
@@ -120,8 +181,16 @@ export function Collection({
           return
         }
         setSigning(true)
-        setConnected(await api.Connect(tenant.trim(), client.trim(), requestDetails))
+        setConnected(
+          await api.Connect(
+            tenant.trim(),
+            client.trim(),
+            requestDetails,
+            windows && choose ? 'choose' : method,
+          ),
+        )
         setDetails(requestDetails)
+        localStorage.setItem('method', method)
         if (remember) {
           localStorage.setItem('directory', tenant.trim())
           localStorage.setItem('application', client.trim())
@@ -143,6 +212,7 @@ export function Collection({
         }
         const scope: Scope = {
           Archive: wider ? archive : '',
+          ArchiveAfter: wider && archive ? (beyond90 ? after : 30) : 0,
           Workspace: wider && archive ? workspace.trim() : '',
           Lake: wider && archive === 'lake' ? lake.trim() : '',
           Alerts: alerts,
@@ -170,6 +240,7 @@ export function Collection({
       setSigning(false)
     }
   }
+  const beyond90 = period > 90 || (!period && Date.now() - inputDate(from) > 90 * day + 60000)
   const wider = period > 30 || (!period && Date.now() - inputDate(from) > 30 * day)
   return (
     <form
@@ -213,7 +284,48 @@ export function Collection({
             </div>
           ) : (
             <>
-              <p>Sign in through your browser with your work or school account.</p>
+              <div className="auth-methods">
+                <button
+                  type="button"
+                  disabled={signing}
+                  aria-pressed={windows}
+                  onClick={() => {
+                    selectMethod('windows')
+                    copyRedirect(false)
+                  }}
+                >
+                  <Monitor />
+                  Windows sign-in
+                </button>
+                <button
+                  type="button"
+                  disabled={signing}
+                  aria-pressed={!windows}
+                  onClick={() => {
+                    selectMethod('browser')
+                    copyRedirect(false)
+                  }}
+                >
+                  <Globe />
+                  Default browser
+                </button>
+              </div>
+              <p>
+                {windows
+                  ? 'Use your Windows work account. Microsoft may ask you to verify your identity.'
+                  : 'Use your regular browser to sign in with a work or school account. Private browsing is unnecessary.'}
+              </p>
+              {windows && (
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    disabled={signing}
+                    checked={choose}
+                    onChange={(e) => pickAccount(e.target.checked)}
+                  />
+                  Choose a different work account
+                </label>
+              )}
               <label>
                 Directory (tenant) ID
                 <input
@@ -232,7 +344,10 @@ export function Collection({
                   autoComplete="off"
                   disabled={signing}
                   value={client}
-                  onChange={(e) => setClient(e.target.value)}
+                  onChange={(e) => {
+                    setClient(e.target.value)
+                    copyRedirect(false)
+                  }}
                   placeholder="e.g. aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
                 />
               </label>
@@ -248,10 +363,27 @@ export function Collection({
                   <code>organizations</code> in the directory field to use your Microsoft directory.
                 </p>
                 <p>
-                  For a new registration, choose a single tenant, add a Mobile and desktop applications
-                  redirect URI of <code>http://localhost</code>, then grant admin consent for the Microsoft
-                  Graph delegated permission below. Your account also needs Defender hunting access.
+                  Ask IT to add the following redirect URI under Mobile and desktop applications for{' '}
+                  {windows ? 'Windows sign-in' : 'the default browser'}. Your user also needs Defender hunting
+                  access and consent for the permissions below.
                 </p>
+                <div className="redirect">
+                  <code>{redirect}</code>
+                  <button
+                    type="button"
+                    className="icon"
+                    aria-label="Copy redirect URI"
+                    disabled={windows && !GUID.test(client.trim())}
+                    onClick={() =>
+                      navigator.clipboard
+                        .writeText(redirect)
+                        .then(() => copyRedirect(true))
+                        .catch(() => error('Select the redirect URI and press Ctrl+C.'))
+                    }
+                  >
+                    {copied ? <Check /> : <Copy />}
+                  </button>
+                </div>
               </details>
               <label className="check">
                 <input
@@ -283,7 +415,10 @@ export function Collection({
               </div>
               {signing && (
                 <p role="status">
-                  Complete sign-in in your browser, then return here. Only this session will stay connected.
+                  {windows
+                    ? 'Complete any Microsoft prompt in Windows.'
+                    : 'Complete sign-in in your default browser, then return here.'}{' '}
+                  The app disconnects when you close it.
                 </p>
               )}
             </>
@@ -355,6 +490,17 @@ export function Collection({
                 {archive && (
                   <>
                     <label>
+                      Start workspace history
+                      <select
+                        value={beyond90 ? after : 30}
+                        disabled={!beyond90}
+                        onChange={(e) => changeAfter(+e.target.value)}
+                      >
+                        <option value={30}>After 30 days · standard hunting</option>
+                        <option value={90}>After 90 days · extended hunting</option>
+                      </select>
+                    </label>
+                    <label>
                       Workspace ID
                       <input
                         required
@@ -407,9 +553,7 @@ export function Collection({
               </details>
             )}
             {signing && (
-              <p role="status">
-                {progress || 'Checking access. Complete any Microsoft prompt in your browser.'}
-              </p>
+              <p role="status">{progress || 'Checking access. Complete any Microsoft sign-in prompt.'}</p>
             )}
             <p className={wider ? 'notice' : ''}>
               Defender usually retains 30 days of hunting data. Eligible tenants can have 90 days. A 180-day
@@ -461,7 +605,11 @@ export function Collection({
               This is a large in-memory investigation. Consider fewer tables or devices to reduce memory use.
             </p>
           )}
-          <p>Counts are estimates at review time. Empty results can also mean missing retention.</p>
+          <p>
+            These counts reflect the selected targets. Empty results cannot establish how much history was
+            retained.
+          </p>
+          <HistoryReview plan={review.plan} />
           {review.plan.Checks.every((c) => c.Issue) && (
             <p className="problem">
               No source responded successfully. Go back to change the range, permissions or workspace.
@@ -537,12 +685,12 @@ export function Collection({
           {signing ? (
             <>
               <LoaderCircle className="spin" />
-              {step === 0 ? 'Waiting for browser' : 'Checking sources'}
+              {step === 0 ? (windows ? 'Waiting for Windows' : 'Waiting for browser') : 'Checking sources'}
             </>
           ) : step === 0 && !connected ? (
             <>
               <span className="ms" />
-              Sign in with Microsoft
+              {windows ? 'Continue with Windows' : 'Sign in with Microsoft'}
             </>
           ) : step === 2 ? (
             <>

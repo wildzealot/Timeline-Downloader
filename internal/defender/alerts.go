@@ -35,6 +35,9 @@ func (c *Client) get(ctx context.Context, kind, id string) (json.RawMessage, err
 	}
 	res, err := c.pipe.Do(req)
 	if err != nil {
+		if authIssue(err) {
+			return nil, errAccess
+		}
 		return nil, errors.New("Graph unavailable")
 	}
 	defer res.Body.Close()

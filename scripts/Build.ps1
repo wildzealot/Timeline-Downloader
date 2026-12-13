@@ -27,6 +27,20 @@ try {
         $certificate = Get-ChildItem -CodeSigningCert -Path Cert:\CurrentUser\My | Where-Object Thumbprint -eq $SigningThumbprint
         if (!$certificate.HasPrivateKey) { throw 'The selected Windows code signing certificate is unavailable.' }
     }
+    $broker = 'internal/winlogin/payload/Timeline.SignIn.exe'
+    Push-Location windows-sso
+    try {
+        dotnet restore Timeline.SignIn.csproj --locked-mode --source https://api.nuget.org/v3/index.json
+        dotnet publish Timeline.SignIn.csproj -c Release --no-restore -o ../internal/winlogin/payload
+    } finally {
+        Pop-Location
+    }
+    if (!(Test-Path -LiteralPath $broker)) { throw 'Missing Windows sign-in component.' }
+    if ($SigningThumbprint) {
+        $signed = Set-AuthenticodeSignature -FilePath $broker -Certificate $certificate -HashAlgorithm SHA256 -TimestampServer $TimestampServer.AbsoluteUri
+        if ($signed.Status -ne 'Valid' -or !$signed.TimeStamperCertificate) { throw 'The Windows sign-in component could not be signed.' }
+    }
+    & $broker --self-test
     go mod download
     go mod verify
     npm.cmd --prefix frontend ci --no-fund --no-audit

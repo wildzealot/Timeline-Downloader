@@ -1,4 +1,4 @@
-Timeline Downloader 0.2.0 | Windows x64 preview
+Timeline Downloader 0.3.0 | Windows x64 preview
 
 Run Timeline-Downloader.exe. This public preview is unsigned and requires Microsoft Edge WebView2. Follow your organization's software policies. The service integrations were tested with simulated responses. Live Microsoft verification is pending.
 
@@ -8,22 +8,22 @@ The app starts with synthetic sample data. Choose Import files to open related J
 
 Collect from Microsoft
 
-1. Ask your administrator for an approved Entra desktop client and directory ID. A system browser sign-in uses the http://localhost desktop redirect, delegated Microsoft Graph ThreatHunting.Read.All with admin consent and your Defender hunting access.
-2. Choose New collection. The app can remember both public IDs. Only sign in through Microsoft. Never copy passwords, cookies or access tokens into the app.
+1. Ask IT for the directory and client IDs of an approved Entra desktop app. Windows sign-in needs the desktop redirect ms-appx-web://Microsoft.AAD.BrokerPlugin/{client_id} with the client ID in place of the braces and placeholder. IT must approve delegated Microsoft Graph ThreatHunting.Read.All and you need Defender hunting access.
+2. Open New collection, enter both public IDs and choose Continue with Windows. Use Choose a different work account if needed. Complete any Microsoft prompts. Private browsing is unnecessary. Never paste passwords, cookies or tokens into the app. Default browser is optional and needs the http://localhost desktop redirect.
 3. Optional alert and incident details require SecurityAlert.Read.All and SecurityIncident.Read.All with appropriate roles. Alert evidence can be collected using hunting access alone.
 4. Choose devices or users, tables and an interval in UTC. Use Check sources to review counts and observed dates, then Start collection. Working data uses memory. Consider narrowing large requests.
-5. Native hunting typically covers 30 days, or up to 90 for eligible tenants. A 180-day request requires previously retained data. Automatic uses Graph and the connected analytics context. For older history, select an existing Log Analytics workspace or the experimental Sentinel data lake connector. Additional permissions and Azure query charges can apply. No matches can reflect missing history. Portal and API coverage differ.
+5. Native hunting typically covers 30 days, or up to 90 for eligible tenants. A 180-day request requires previously retained data. Automatic uses Graph and the connected analytics context. For older history, select an existing Log Analytics workspace or the experimental Sentinel data lake connector. Start workspace history after 30 days unless 90 days of hunting access is confirmed. Check all three periods before collecting. Additional permissions and Azure query charges can apply. No matches can reflect missing history. Portal and API coverage differ.
 6. Review Coverage for incomplete windows, missing targets and exact duplicates. The app compares returned rows with source counts. This cannot prove every event was retained.
 
 Keep your work
 
-Live collections save local encrypted snapshots under %LOCALAPPDATA%\Timeline Downloader\Collections. Pause a run and open its latest snapshot in Investigations. Reconnect to the same tenant and select Resume collection. Retry gaps or Collect new activity extends an existing investigation without file transfers. No background service runs after the app closes.
+Live collections save local encrypted snapshots under %LOCALAPPDATA%\Timeline Downloader\Collections. Pause a run and open its latest snapshot in Investigations. Reconnect to the same tenant and select Resume collection. Retry gaps or Collect new activity extends an existing investigation without file transfers. For recent completed cases, you can enable daily collection in Investigations. It leaves the most recent 30 minutes for ingestion. Very late events can be missed. Keep the case open and stay connected. Switching cases, disconnecting, closing the app or a failed update stops the schedule.
 
 Save case preserves notes, bookmarks, findings and saved searches in an encrypted .tdcase file. Use Open case in Investigations with the original Windows account and PC. Updates to a working case require another save. Remove unneeded local snapshots in Investigations.
 
 Alerts & incidents shows source links separately from nearby activity. Entities lets you pivot between accounts, devices, files and network destinations, inspect a process tree, or compare intervals. Reports produces printable HTML and an evidence ZIP with a manifest and hashes. Reports and evidence cover the full investigation. Export also supports filtered JSON Lines and CSV summaries. These outputs are unencrypted. Store them securely and keep original files.
 
-Use Display & privacy for dark mode, compact rows, local time or clearing registration IDs. Disconnect clears the app connection. Your Microsoft browser session stays independent.
+Use Display & privacy for dark mode, compact rows, local time or clearing registration IDs. Disconnect clears the app connection. Your Windows and browser sign-ins stay independent. The app extracts the bundled Timeline.SignIn.exe under %LOCALAPPDATA%\Timeline Downloader\SignIn for Windows sign-in. Your organization's policies must permit both executables.
 
 For permissions, connector limits and file formats, see https://github.com/wildzealot/Timeline-Downloader
 

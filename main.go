@@ -47,6 +47,7 @@ type App struct {
 	client  *defender.Client
 	store   *timeline.Store
 	changed bool
+	rolling string
 }
 
 func (a *App) beforeClose(ctx context.Context) bool {
@@ -64,6 +65,7 @@ func (a *App) shutdown(ctx context.Context) {
 	a.Cancel()
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.client.Close()
 	a.client = nil
 	if a.store != nil {
 		a.store.Close()
@@ -94,27 +96,42 @@ func (a *App) progress(name string, done, total, rows int) {
 	runtime.EventsEmit(a.ctx, "progress", map[string]any{"Name": name, "Done": done, "Total": total, "Rows": rows})
 }
 
-func (a *App) Connect(tenant, clientID string, details bool) (string, error) {
+func (a *App) Connect(tenant, clientID string, details bool, method string) (string, error) {
 	ctx, finish, err := a.begin()
 	if err != nil {
 		return "", err
 	}
 	defer finish()
-	client, err := defender.SignIn(ctx, strings.TrimSpace(tenant), strings.TrimSpace(clientID), details)
+	var client *defender.Client
+	tenant, clientID = strings.TrimSpace(tenant), strings.TrimSpace(clientID)
+	switch method {
+	case "windows", "choose":
+		client, err = defender.NativeSignIn(ctx, tenant, clientID, details, method == "choose")
+	case "browser":
+		client, err = defender.SignIn(ctx, tenant, clientID, details)
+	default:
+		return "", errors.New("choose Windows or browser sign-in")
+	}
 	if err != nil {
 		return "", err
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if ctx.Err() != nil {
+		client.Close()
 		return "", ctx.Err()
 	}
+	a.client.Close()
 	a.client = client
 	return client.User, nil
 }
 
 func (a *App) Disconnect() {
 	a.mu.Lock()
+	if a.cancel != nil {
+		a.cancel()
+	}
+	a.client.Close()
 	a.client = nil
 	a.mu.Unlock()
 }
@@ -159,6 +176,7 @@ func (a *App) replace(ctx context.Context, mode string, fill func(*timeline.Stor
 		a.store.Close()
 	}
 	a.store = next
+	a.rolling = ""
 	a.changed = mode == "Microsoft Graph" && len(next.Work.Request) == 0
 	return next.Info, nil
 }
@@ -194,7 +212,7 @@ func (a *App) Collect(scope defender.Scope, chooseDestination bool) (timeline.Re
 			return timeline.Report{}, errors.New("choose a .tdcase file")
 		}
 	}
-	return a.download(ctx, client, scope, nil, destination)
+	return a.download(ctx, client, scope, nil, destination, false)
 }
 
 func (a *App) ImportFiles() (timeline.Report, error) {

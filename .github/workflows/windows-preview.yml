@@ -25,6 +25,9 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: windows-sso/global.json
       - name: Build, test and checksum
         shell: pwsh
         run: ./scripts/Build.ps1
@@ -53,5 +56,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          $tag = "v0.2.0-preview.ci.$env:GITHUB_RUN_NUMBER"
+          $tag = "v0.3.0-preview.ci.$env:GITHUB_RUN_NUMBER"
           gh release create $tag --draft --prerelease --target $env:GITHUB_SHA --title "Timeline Downloader $tag" --notes "Unsigned Windows x64 preview. The ZIP includes the quick start and notices. Review SHA256SUMS.txt. Microsoft Graph requires your own Entra desktop application and hunting access." Timeline-Downloader.exe Timeline-Downloader-windows-x64.zip SHA256SUMS.txt

@@ -238,7 +238,29 @@ func (a *App) OpenCase(id string) (timeline.Report, error) {
 
 // Resume from the active investigation, preserving work in a separate
 // authenticated snapshot. Never overwrite an analyst's original case.
-func (a *App) Resume(extend bool) (timeline.Report, error) {
+func (a *App) Resume(extend bool) (timeline.Report, error) { return a.continueCase(extend, false) }
+
+// Refresh is an opt-in foreground update. Leave a margin for ingestion,
+// and never silently start a historical workspace query after a long pause.
+func (a *App) Refresh() (timeline.Report, error) { return a.continueCase(true, true) }
+
+func nextInterval(scope defender.Scope, now time.Time, automatic bool) (defender.Scope, error) {
+	scope.From = scope.To
+	if automatic {
+		if scope.From < now.Add(-29*24*time.Hour).UnixMilli() {
+			return scope, errors.New("the last update is more than 29 days old. Review the history source before collecting again")
+		}
+		now = now.Add(-30 * time.Minute)
+		if scope.From >= now.UnixMilli() {
+			return scope, errors.New("waiting for the ingestion window. Try again later")
+		}
+	}
+	scope.To = now.UnixMilli()
+	scope.Boundary = 0
+	return scope, nil
+}
+
+func (a *App) continueCase(extend, automatic bool) (timeline.Report, error) {
 	ctx, finish, err := a.begin()
 	if err != nil {
 		return timeline.Report{}, err
@@ -261,12 +283,14 @@ func (a *App) Resume(extend bool) (timeline.Report, error) {
 		if s.Info.Paused || s.Info.Issues > 0 {
 			return timeline.Report{}, errors.New("retry incomplete windows before extending the timeline")
 		}
-		scope.From, scope.To = scope.To, time.Now().UTC().UnixMilli()
-		scope.Boundary = 0
+		scope, err = nextInterval(scope, time.Now().UTC(), automatic)
+		if err != nil {
+			return timeline.Report{}, err
+		}
 	}
-	return a.download(ctx, c, scope, s, "")
+	return a.download(ctx, c, scope, s, "", automatic)
 }
-func (a *App) download(ctx context.Context, c *defender.Client, scope defender.Scope, prior *timeline.Store, destination string) (timeline.Report, error) {
+func (a *App) download(ctx context.Context, c *defender.Client, scope defender.Scope, prior *timeline.Store, destination string, automatic bool) (timeline.Report, error) {
 	dir, err := library()
 	if err != nil {
 		return timeline.Report{}, err
@@ -274,7 +298,12 @@ func (a *App) download(ctx context.Context, c *defender.Client, scope defender.S
 	var nonce [8]byte
 	rand.Read(nonce[:])
 	path := filepath.Join(dir, fmt.Sprintf("%s-%x.tdcase", time.Now().UTC().Format("20060102-150405"), nonce))
-	return a.replace(ctx, "Microsoft Graph", func(s *timeline.Store) error {
+	if automatic && a.rolling != "" {
+		if candidate, err := localFile(a.rolling); err == nil {
+			path = candidate
+		}
+	}
+	result, runErr := a.replace(ctx, "Microsoft Graph", func(s *timeline.Store) error {
 		if prior != nil {
 			if !strings.EqualFold(prior.Info.Tenant, c.Tenant) {
 				return errors.New("reconnect to the original tenant")
@@ -312,4 +341,10 @@ func (a *App) download(ctx context.Context, c *defender.Client, scope defender.S
 		}
 		return err
 	})
+	if automatic && runErr == nil {
+		a.mu.Lock()
+		a.rolling = filepath.Base(path)
+		a.mu.Unlock()
+	}
+	return result, runErr
 }

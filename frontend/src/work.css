@@ -622,3 +622,71 @@ dialog:has(.collector) {
     margin-bottom: -1.3rem;
   }
 }
+
+.auth-methods {
+  display: flex;
+  gap: 0.65rem;
+  margin: 1rem 0;
+}
+.auth-methods button {
+  flex: 1;
+  font-size: 0.96rem;
+  padding: 0.64rem 0.75rem;
+}
+.auth-methods button[aria-pressed='true'],
+:root[data-theme='dark'] .auth-methods button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--mint);
+  color: var(--accent);
+}
+.redirect {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  justify-content: space-between;
+  background: var(--mint);
+  padding: 0.85rem;
+  border-radius: 7px;
+}
+.redirect code {
+  overflow-wrap: anywhere;
+}
+.history-review {
+  display: grid;
+  gap: 0.65rem;
+  margin: 0.75rem 0;
+}
+.history-review > div {
+  display: grid;
+  gap: 0.24rem;
+  padding: 0.76rem 0.95rem;
+  border-left: 3px solid var(--accent);
+  border-radius: 4px;
+  background: #edf7f7;
+  font-size: 0.91rem;
+}
+.history-review .uncertain {
+  border-color: #c18721;
+  background: #fff5dc;
+}
+.history-review span {
+  color: var(--muted);
+}
+[data-theme='dark'] .history-review > div {
+  background: #1f3246;
+}
+[data-theme='dark'] .history-review .uncertain {
+  background: #423923;
+}
+button.update-indicator {
+  font-size: 0.78rem;
+}
+@media (max-width: 730px) {
+  .auth-methods {
+    flex-wrap: wrap;
+  }
+  .update-indicator {
+    max-width: 90px;
+    white-space: normal;
+  }
+}

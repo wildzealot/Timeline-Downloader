@@ -90,6 +90,7 @@ function App() {
   const [dialog, setDialog] = useState<Dialog>()
   const [problem, error] = useState('')
   const [toast, notify] = useState('')
+  const [nextUpdate, schedule] = useState(0)
   const [connected, connection] = useState('')
   const [progress, setProgress] = useState<Progress | null>(null)
   const [task, setTask] = useState('')
@@ -141,6 +142,7 @@ function App() {
       last.current++
       setPage(undefined)
       setReport(r)
+      schedule(0)
       navigate('Timeline')
       change(false)
       selectAlert('')
@@ -192,6 +194,7 @@ function App() {
   }
   async function disconnect() {
     await api.Disconnect()
+    schedule(0)
     connection('')
     setDetails(false)
   }
@@ -231,6 +234,43 @@ function App() {
     const t = setTimeout(() => notify(''), 5500)
     return () => clearTimeout(t)
   }, [toast])
+  // Only the selected live case is eligible for an automatic update.
+  // Defer while editing or using another desktop operation.
+  useEffect(() => {
+    if (!connected) {
+      schedule(0)
+      return
+    }
+    if (!nextUpdate || dialog || !report) return
+    const timer = setTimeout(
+      () => {
+        if (loading.current) return
+        schedule(0)
+        void run(
+          'Updating collection',
+          () => api.Refresh(),
+          (r) => {
+            if (!r.Mode) return
+            setReport(r)
+            last.current++
+            api.Notebook().then(setBook).catch(fail)
+            api.Alerts().then(setAlerts).catch(fail)
+            if (r.Issues || r.Paused) {
+              open('coverage')
+              notify('Automatic updates stopped. Check coverage before continuing.')
+            } else {
+              schedule(Date.now() + 86400000)
+              notify(
+                'Saved the updated snapshot. Added ' + (r.Rows - report.Rows).toLocaleString() + ' records.',
+              )
+            }
+          },
+        )
+      },
+      Math.max(0, nextUpdate - Date.now()),
+    )
+    return () => clearTimeout(timer)
+  }, [nextUpdate, connected, dialog, report])
   const [narrow, compact] = useState(() => window.innerWidth <= 900)
   useEffect(() => {
     const watch = matchMedia('(max-width: 900px)')
@@ -323,6 +363,15 @@ function App() {
                 <span className={'tag ' + (report.Mode === 'Sample data' ? 'sample' : '')}>
                   {report.Mode}
                 </span>
+                {nextUpdate > 0 && (
+                  <button
+                    className="link update-indicator"
+                    title="Manage automatic updates"
+                    onClick={() => navigate('Investigations')}
+                  >
+                    Daily updates on
+                  </button>
+                )}
               </div>
               <p>
                 {book.Name && <>{book.Name} · </>}
@@ -347,6 +396,8 @@ function App() {
           {view === 'Investigations' && (
             <Investigations
               key={refresh}
+              nextUpdate={nextUpdate}
+              schedule={schedule}
               go={go}
               fail={fail}
               connected={connected}

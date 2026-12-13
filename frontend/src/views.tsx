@@ -51,6 +51,8 @@ export function Investigations({
   remove,
   connect,
   resume,
+  nextUpdate,
+  schedule,
   disconnect,
   details,
 }: Common & {
@@ -63,6 +65,8 @@ export function Investigations({
   edit: () => void
   remove: (n: string) => void
   connect: () => void
+  nextUpdate: number
+  schedule: (n: number) => void
   resume: (extend: boolean) => void
   disconnect: () => void
 }) {
@@ -168,6 +172,30 @@ export function Investigations({
                 </button>
               )}
             </div>
+            {!report.Paused && !report.Issues && (
+              <>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    disabled={
+                      !connected || (book.Details && !details) || Date.now() - report.End > 28 * 86400000
+                    }
+                    checked={!!nextUpdate}
+                    onChange={(e) => schedule(e.target.checked ? Date.now() + 86400000 : 0)}
+                  />
+                  Collect new activity daily while this case is open
+                </label>
+                <p className="quiet">
+                  {nextUpdate ? 'Next update around ' + new Date(nextUpdate).toLocaleString() + '. ' : ''}
+                  Updates use your active Microsoft account, leave 30 minutes for delayed events and save an
+                  encrypted local snapshot. Closing the app, changing cases or disconnecting stops updates.
+                  Very late events can be missed.
+                </p>
+                {Date.now() - report.End > 28 * 86400000 && (
+                  <p>Collect new activity first to bring this case up to date.</p>
+                )}
+              </>
+            )}
           </>
         )}
       </section>
