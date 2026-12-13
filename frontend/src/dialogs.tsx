@@ -1,3 +1,4 @@
+import { AccessHelp, guideFor, issueSummary, WorkAccess } from './access'
 import notices from './notices.txt?raw'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AlertCircle, ArrowRight, Check, ChevronDown, Download, LoaderCircle, X } from 'lucide-react'
@@ -12,6 +13,7 @@ import {
   type Filter,
   type Progress,
   type Report,
+  type Alert,
 } from './api'
 
 export function Modal({
@@ -51,8 +53,9 @@ export function Modal({
           </button>
         )}
       </div>
+      {problem && guideFor(problem) && <AccessHelp issues={[problem]} />}
       {children}
-      {problem && (
+      {problem && !guideFor(problem) && (
         <p className="problem" role="alert">
           <AlertCircle />
           {problem}
@@ -159,7 +162,7 @@ export function FilterForm({ filter, apply }: { filter: Filter; apply: (arg: Par
   )
 }
 
-export function Coverage({ report: r, save }: { report: Report; save: () => void }) {
+export function Coverage({ report: r, alerts, save }: { report: Report; alerts: Alert[]; save: () => void }) {
   return (
     <>
       <h3>
@@ -170,8 +173,11 @@ export function Coverage({ report: r, save }: { report: Report; save: () => void
       {r.Paused && (
         <p className="notice">Paused · Some intervals are still pending. Resume in Investigations.</p>
       )}
+      <AccessHelp
+        issues={[...r.Sources.map((s) => s.Issue), ...alerts.map((a) => a.Issue), ...(r.Warnings || [])]}
+      />
       {r.Warnings?.map((w) => (
-        <p key={w}>{w}</p>
+        <p key={w}>{issueSummary(w)}</p>
       ))}
       {r.Duplicates > 0 && <p>{num(r.Duplicates)} exact repeats preserved. Hide them under Filters.</p>}
       <p className={r.Skipped || r.Undated || r.Issues ? 'notice' : ''}>
@@ -211,7 +217,7 @@ export function Coverage({ report: r, save }: { report: Report; save: () => void
                 {s.Skipped} skipped · {s.Undated} undated
               </small>
             )}
-            {s.Issue && <small className="bad">{s.Issue}</small>}
+            {s.Issue && <small className="bad">{issueSummary(s.Issue)}</small>}
           </div>
         ))}
       </div>
@@ -335,6 +341,7 @@ export function Help({
         TSV, JSONL or NDJSON files, including gzip archives. Import related files together to investigate them
         in one view.
       </p>
+      <WorkAccess />
       <details>
         <summary>
           <ChevronDown />
@@ -379,7 +386,7 @@ export function Help({
           About Timeline Downloader
         </summary>
         <p>
-          Windows preview 0.3.0. Based on Timeline Downloader by Matthieu Gras, MIT license. This independent
+          Windows preview 0.4.0. Based on Timeline Downloader by Matthieu Gras, MIT license. This independent
           application is not affiliated with Microsoft.
         </p>
         <details>

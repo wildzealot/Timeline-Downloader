@@ -1,4 +1,4 @@
-Timeline Downloader 0.3.0 | Windows x64 preview
+Timeline Downloader 0.4.0 | Windows x64 preview
 
 Run Timeline-Downloader.exe. This public preview is unsigned and requires Microsoft Edge WebView2. Follow your organization's software policies. The service integrations were tested with simulated responses. Live Microsoft verification is pending.
 
@@ -7,6 +7,8 @@ Explore offline
 The app starts with synthetic sample data. Choose Import files to open related JSONL, NDJSON, CSV or TSV files together. Gzip is supported. Check Coverage for gaps and undated rows. Ctrl+F searches all event fields. Select a bar to zoom, a legend category to filter, or a red diamond to see alert evidence. Select a row to read the original JSON or add a note.
 
 Collect from Microsoft
+
+Open Help & about and choose Check work account access for five read-only checks. If an action is denied, read Required access and What you can check. Copy request for IT copies a summary without account names, registration IDs or events. It does not send anything.
 
 1. Ask IT for the directory and client IDs of an approved Entra desktop app. Windows sign-in needs the desktop redirect ms-appx-web://Microsoft.AAD.BrokerPlugin/{client_id} with the client ID in place of the braces and placeholder. IT must approve delegated Microsoft Graph ThreatHunting.Read.All and you need Defender hunting access.
 2. Open New collection, enter both public IDs and choose Continue with Windows. Use Choose a different work account if needed. Complete any Microsoft prompts. Private browsing is unnecessary. Never paste passwords, cookies or tokens into the app. Default browser is optional and needs the http://localhost desktop redirect.

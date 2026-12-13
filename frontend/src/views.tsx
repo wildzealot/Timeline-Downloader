@@ -1,3 +1,4 @@
+import { AccessHelp, guideFor } from './access'
 import { useState, useEffect, useMemo } from 'react'
 import {
   ArrowRight,
@@ -159,7 +160,12 @@ export function Investigations({
                   : 'Extend this timeline from its last end time to now, or retry missing alert details.'}{' '}
               Workspace queries may incur charges.
             </p>
-            {book.Details && !details && <p>Sign in with Graph alert details enabled for this case.</p>}
+            {book.Details && !details && (
+              <p>
+                Reconnect with Graph alert details enabled. This case needs SecurityAlert.Read.All and
+                SecurityIncident.Read.All.
+              </p>
+            )}
             <div className="actions">
               <button disabled={!connected || (book.Details && !details)} onClick={() => resume(false)}>
                 <Play />
@@ -346,7 +352,12 @@ export function Alerts({
             </div>
             <h2>{active.Title}</h2>
             <p>{active.Description || 'No explanation was returned with this alert.'}</p>
-            {active.Issue && <p className="notice">{active.Issue}</p>}
+            {active.Issue &&
+              (guideFor(active.Issue) ? (
+                <AccessHelp issues={[active.Issue]} />
+              ) : (
+                <p className="notice">{active.Issue}</p>
+              ))}
             <div className="actions">
               <button
                 className="primary"

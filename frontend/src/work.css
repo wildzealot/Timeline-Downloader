@@ -690,3 +690,96 @@ button.update-indicator {
     white-space: normal;
   }
 }
+
+.access-guide {
+  container-type: inline-size;
+  margin: 1.05rem 0;
+  padding: 1rem 1.1rem;
+  color: var(--ink);
+  background: #fff9ef;
+  border: 1px solid #e9d3ac;
+  border-left: 4px solid #bc7208;
+  border-radius: 8px;
+  font-size: 0.92rem;
+  line-height: 1.48;
+  overflow-wrap: anywhere;
+}
+.access-title,
+.access-copy {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.access-title > svg {
+  color: #aa6000;
+  width: 1.5rem;
+  height: 1.5rem;
+}
+.access-title strong {
+  font-size: 1.07rem;
+}
+.access-guide small {
+  color: var(--muted);
+  font-size: 0.87rem;
+  display: block;
+}
+.access-guide p {
+  margin: 0.65rem 0;
+  color: var(--ink);
+  font-size: inherit;
+  line-height: inherit;
+}
+.access-steps {
+  display: grid;
+  gap: 0.55rem;
+  padding-block: 0.8rem;
+  border-block: 1px solid #e9d3ac;
+}
+.access-steps > div {
+  display: grid;
+  grid-template-columns: 9.2rem minmax(0, 1fr);
+  gap: 0.75rem;
+}
+.access-steps b {
+  font-weight: 650;
+}
+.access-copy {
+  margin-top: 0.85rem;
+}
+.access-copy button {
+  padding: 0.4rem 0.75rem;
+  min-height: 2.3rem;
+  font-size: 0.88rem;
+}
+.work-access ol {
+  padding: 0 0 0 1.55rem;
+}
+.work-access li {
+  margin: 0.65rem 0;
+  line-height: 1.5;
+  font-size: 0.97rem;
+}
+.work-access li::marker {
+  color: var(--accent);
+  font-weight: 700;
+}
+[data-theme='dark'] .access-guide {
+  background: #2f2923;
+  border-color: #805c33;
+  border-left-color: #e9b367;
+}
+[data-theme='dark'] .access-title > svg {
+  color: #f1ba72;
+}
+[data-theme='dark'] .access-steps {
+  border-color: #805c33;
+}
+@container (max-width: 465px) {
+  .access-steps > div {
+    grid-template-columns: 1fr;
+    gap: 0.15rem;
+  }
+  .access-copy {
+    flex-wrap: wrap;
+  }
+}

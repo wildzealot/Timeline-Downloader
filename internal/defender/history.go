@@ -14,6 +14,7 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/runtime"
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
 
+	"timeline-downloader/internal/access"
 	"timeline-downloader/internal/timeline"
 	"timeline-downloader/internal/worker"
 )
@@ -120,7 +121,7 @@ type workspaceReader struct {
 
 func (c *Client) prepare(ctx context.Context, s Scope, p Plan) (Reader, error) {
 	if s.Details && !c.Details {
-		return nil, errors.New("reconnect with alert and incident access enabled")
+		return nil, errors.New("reconnect with Graph alert details enabled. This case requires delegated SecurityAlert.Read.All and SecurityIncident.Read.All in addition to ThreatHunting.Read.All")
 	}
 	if s.Archive == "" || p.Boundary <= s.From {
 		return nil, nil
@@ -130,7 +131,7 @@ func (c *Client) prepare(ctx context.Context, s Scope, p Plan) (Reader, error) {
 	}
 	if c.native != nil {
 		if err := c.native.Prepare(ctx, s.Archive, s.Workspace, s.Lake); err != nil {
-			return nil, err
+			return nil, identityIssue(historyAction(s.Archive), err, false)
 		}
 		c.archive = &workspaceReader{pipe: c.pipe, kind: s.Archive, id: s.Workspace, name: s.Lake}
 		return c.archive, nil
@@ -152,10 +153,10 @@ func (c *Client) prepare(ctx context.Context, s Scope, p Plan) (Reader, error) {
 		}
 		rec, err := cred.Authenticate(ctx, &opt)
 		if err != nil {
-			return nil, errors.New("workspace sign-in failed. Check consent and your workspace role, or choose the primary hunting source")
+			return nil, identityIssue(historyAction(s.Archive), err, true)
 		}
 		if !strings.EqualFold(c.Tenant, rec.TenantID) || rec.HomeAccountID != c.account {
-			return nil, errors.New("different account selected. Disconnect and sign in again")
+			return nil, access.New(historyAction(s.Archive), access.Mismatch, nil)
 		}
 	}
 	c.archive = &workspaceReader{pipe: pipeline(cred, scopes), kind: s.Archive, id: s.Workspace, name: s.Lake}
@@ -181,18 +182,13 @@ func (w *workspaceReader) Query(ctx context.Context, kql string, a, b time.Time)
 		return nil, ctx.Err()
 	}
 	if err != nil {
-		if authIssue(err) {
-			return nil, errAccess
-		}
-		return nil, errors.New("workspace request failed. Check the connection and sign in again")
+		return nil, serviceIssue(historyAction(w.kind), err, "workspace request failed. Check the connection or sign in again")
 	}
 	defer res.Body.Close()
 	switch res.StatusCode {
 	case 200:
-	case 401:
-		return nil, errAccess
-	case 403:
-		return nil, errTableAccess
+	case 401, 403:
+		return nil, denied(historyAction(w.kind), res.StatusCode)
 	case 429:
 		return nil, errThrottled
 	case 413, 504:

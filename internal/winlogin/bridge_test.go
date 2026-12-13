@@ -70,6 +70,22 @@ func TestCanceledCommandDoesNotLeakIntoNextRequest(t *testing.T) {
 	}
 }
 
+func TestOnlyKnownIdentityCodesReachTheParent(t *testing.T) {
+	var b bytes.Buffer
+	for _, code := range []string{"AADSTS90094", "AADSTS530035", "AADSTS50011: private context"} {
+		_ = json.NewEncoder(&b).Encode(reply{Error: code})
+	}
+	s := Session{output: bufio.NewReader(&b)}
+	if _, err := s.read(); !errors.Is(err, ErrSignIn) || !strings.Contains(err.Error(), "AADSTS90094") {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if _, err := s.read(); err == nil || strings.Contains(err.Error(), "AADSTS") || strings.Contains(err.Error(), "private") {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestTypedCommandUsesOnlyDataFields(t *testing.T) {
 	b, err := json.Marshal(request{Op: "hunt", Body: "sample"})
 	if err != nil {

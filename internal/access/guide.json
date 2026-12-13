@@ -1,0 +1,155 @@
+{
+  "actions": {
+    "Windows sign-in": {
+      "need": "An approved Entra desktop registration with the Windows broker redirect and delegated ThreatHunting.Read.All.",
+      "check": "Confirm both IDs in the approved app’s Overview. Choose the correct work account.",
+      "ask": "Ask the Entra app owner to check the Windows redirect, user assignment and admin consent."
+    },
+    "Browser sign-in": {
+      "need": "An approved Entra desktop registration with the http://localhost redirect and delegated ThreatHunting.Read.All.",
+      "check": "Check both IDs and choose the work account approved for this tenant.",
+      "ask": "Ask the Entra app owner to verify the desktop redirect, user assignment and admin consent."
+    },
+    "Windows sign-in with alert details": {
+      "need": "The Windows broker redirect and delegated ThreatHunting.Read.All, SecurityAlert.Read.All and SecurityIncident.Read.All.",
+      "check": "For timeline data alone, clear “Include Graph alert details and linked incidents” and sign in again.",
+      "ask": "Ask the Entra app owner to check the approved desktop registration and consent for the requested scopes."
+    },
+    "Browser sign-in with alert details": {
+      "need": "The http://localhost desktop redirect and delegated ThreatHunting.Read.All, SecurityAlert.Read.All and SecurityIncident.Read.All.",
+      "check": "For timeline data alone, clear “Include Graph alert details and linked incidents” and sign in again.",
+      "ask": "Ask the Entra app owner to check the approved desktop registration and consent for the requested scopes."
+    },
+    "Graph hunting": {
+      "need": "Delegated ThreatHunting.Read.All with admin consent and Defender Advanced hunting access to the selected table and target.",
+      "check": "Check the signed-in directory. Test the same table and authorized target in Defender → Hunting → Advanced hunting.",
+      "ask": "Ask Defender support to check licensing, table and device scope. Ask the Entra app owner to verify delegated consent."
+    },
+    "Graph alert details": {
+      "need": "Delegated SecurityAlert.Read.All with admin consent and a user role allowed to read the alert.",
+      "check": "Check whether the same work account can open the alert in Defender. Hunting evidence remains available.",
+      "ask": "Ask the app owner to check consent and the Defender team to verify alert visibility."
+    },
+    "Graph incident details": {
+      "need": "Delegated SecurityIncident.Read.All with admin consent and a user role allowed to read the incident.",
+      "check": "Check whether the same account can open the linked incident in Defender. Existing alert evidence is preserved.",
+      "ask": "Ask the app owner to check incident consent and the Defender team to verify incident visibility."
+    },
+    "Log Analytics": {
+      "need": "Delegated Log Analytics API Data.Read and query access to this workspace and the selected table.",
+      "check": "Confirm the workspace ID, directory and account. In Azure, check that the table is available in the intended workspace.",
+      "ask": "Ask the workspace owner to verify query and table access. Ask the app owner to check Data.Read consent."
+    },
+    "Sentinel data lake": {
+      "need": "An approved Sentinel data lake query service grant and permission to query the workspace and table. This connector is experimental.",
+      "check": "Check the workspace name, ID and account. Confirm the requested data is queryable in this tier.",
+      "ask": "Ask the Sentinel team to verify data lake query access and the app owner to check delegated service consent."
+    },
+    "Windows component": {
+      "need": "An interactive Windows desktop where both Timeline-Downloader.exe and the bundled Timeline.SignIn.exe are permitted.",
+      "check": "Verify that the complete preview is approved for this computer. Keep organizational security settings in place.",
+      "ask": "Ask endpoint support to review both executables and Windows Web Account Manager availability."
+    },
+    "Local files": {
+      "need": "Windows access to the selected file or folder. Saving cases and recovery snapshots requires write access.",
+      "check": "Check that the file is available and the destination permits saving. Use an approved location.",
+      "ask": "Ask endpoint or storage support to check file permissions and the approved storage policy."
+    }
+  },
+  "reasons": {
+    "HTTP 403": {
+      "title": "Access denied",
+      "detail": "The service did not identify which access check failed."
+    },
+    "HTTP 401": {
+      "title": "Sign in again",
+      "detail": "The service did not accept this sign-in. Reconnect with the original work account before retrying."
+    },
+    "Sign-in incomplete": {
+      "title": "Microsoft sign-in did not finish",
+      "detail": "No specific missing permission was reported. Check the Microsoft prompt before retrying."
+    },
+    "Session ended": {
+      "title": "Reconnect to continue",
+      "detail": "The session ended or Microsoft needs you to sign in again. Reconnect before retrying gaps."
+    },
+    "Account mismatch": {
+      "title": "The account or directory changed",
+      "detail": "Disconnect and choose the original work account in the approved directory."
+    },
+    "Launch failed": {
+      "title": "Windows could not start the sign-in component",
+      "detail": "A missing component or device policy can prevent launch."
+    },
+    "File access denied": {
+      "title": "Windows denied file access",
+      "detail": "Verify that the current Windows account can use the selected location."
+    },
+    "AADSTS65001": {
+      "title": "Consent is missing",
+      "detail": "Microsoft reported missing consent for the requested application or service. Verify the specific grant with the app owner."
+    },
+    "AADSTS90094": {
+      "title": "Administrator approval required",
+      "detail": "Microsoft requires consent from an authorized administrator for this request."
+    },
+    "AADSTS650057": {
+      "title": "The resource is missing from the registration",
+      "detail": "Ask the app owner to verify the requested API on the approved desktop registration."
+    },
+    "AADSTS70011": {
+      "title": "A requested permission is invalid",
+      "detail": "Ask the app owner to check the configured resource and delegated permissions."
+    },
+    "AADSTS50011": {
+      "title": "The redirect does not match",
+      "detail": "Check the URI under “Where do I find these IDs?” against the approved desktop registration."
+    },
+    "AADSTS500113": {
+      "title": "No redirect is registered",
+      "detail": "Ask the app owner to verify the desktop redirect URI for this sign-in method."
+    },
+    "AADSTS700016": {
+      "title": "Application not found in this directory",
+      "detail": "Recheck the client ID against the approved registration and verify the selected directory."
+    },
+    "AADSTS90002": {
+      "title": "Directory not found",
+      "detail": "Verify the Directory (tenant) ID for your work organization."
+    },
+    "AADSTS50020": {
+      "title": "This account cannot access the directory",
+      "detail": "Check the selected tenant and use the intended work account."
+    },
+    "AADSTS50105": {
+      "title": "App assignment required",
+      "detail": "Microsoft reported that this account lacks the required app assignment.",
+      "ask": "Ask the Entra app owner to review your assignment to this enterprise application."
+    },
+    "AADSTS53000": {
+      "title": "This device does not meet compliance requirements",
+      "detail": "Review your organization’s device compliance instructions.",
+      "ask": "Ask endpoint support to review device compliance."
+    },
+    "AADSTS53001": {
+      "title": "Device join required",
+      "detail": "Use a device that meets your organization’s sign-in requirements.",
+      "ask": "Ask endpoint support to verify the required device join status."
+    },
+    "AADSTS53003": {
+      "title": "Conditional Access blocked sign-in",
+      "detail": "Your organization’s sign-in policy blocked the request. Additional API consent alone may not resolve this.",
+      "ask": "Ask your identity team to review the Conditional Access decision for this sign-in."
+    },
+    "AADSTS50076": {
+      "title": "Additional verification required",
+      "detail": "Sign in again and complete the verification in the Microsoft prompt.",
+      "ask": "Contact identity support if verification cannot be completed."
+    },
+    "AADSTS50079": {
+      "title": "Verification setup required",
+      "detail": "Complete Microsoft’s required verification setup through your organization’s approved process.",
+      "ask": "Contact identity support if verification setup is unavailable."
+    }
+  }
+}

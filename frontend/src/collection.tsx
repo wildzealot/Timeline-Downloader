@@ -1,3 +1,4 @@
+import { AccessHelp, issueSummary } from './access'
 import { useState, useEffect } from 'react'
 import {
   ArrowLeft,
@@ -177,7 +178,9 @@ export function Collection({
           return
         }
         if ((tenant.trim() !== 'organizations' && !GUID.test(tenant.trim())) || !GUID.test(client.trim())) {
-          error('Check both IDs. Each should contain 32 hexadecimal characters and four hyphens.')
+          error(
+            'Use the Directory (tenant) ID and Application (client) ID from the approved Entra registration. Open “Where do I find these IDs?” for setup help.',
+          )
           return
         }
         setSigning(true)
@@ -245,6 +248,7 @@ export function Collection({
   return (
     <form
       className="collector"
+      onChange={() => error('')}
       onSubmit={(e) => {
         e.preventDefault()
         void next()
@@ -290,6 +294,7 @@ export function Collection({
                   disabled={signing}
                   aria-pressed={windows}
                   onClick={() => {
+                    error('')
                     selectMethod('windows')
                     copyRedirect(false)
                   }}
@@ -302,6 +307,7 @@ export function Collection({
                   disabled={signing}
                   aria-pressed={!windows}
                   onClick={() => {
+                    error('')
                     selectMethod('browser')
                     copyRedirect(false)
                   }}
@@ -411,7 +417,7 @@ export function Collection({
               )}
               <div className="hint">
                 <Info />
-                Requires delegated ThreatHunting.Read.All access.
+                Requires admin consent for delegated ThreatHunting.Read.All and Defender hunting access.
               </div>
               {signing && (
                 <p role="status">
@@ -521,8 +527,11 @@ export function Collection({
                       </label>
                     )}
                     <p>
-                      Use an existing workspace. Microsoft may request a second sign-in. Workspace queries can
-                      incur charges, including the access check.
+                      {archive === 'logs'
+                        ? 'Requires Log Analytics API Data.Read and table query access.'
+                        : 'Requires Sentinel data lake query access and service consent.'}{' '}
+                      Microsoft may request a second sign-in. Workspace queries can incur charges, including
+                      the access check.
                     </p>
                   </>
                 )}
@@ -609,6 +618,7 @@ export function Collection({
             These counts reflect the selected targets. Empty results cannot establish how much history was
             retained.
           </p>
+          <AccessHelp issues={review.plan.Checks.map((c) => c.Issue)} />
           <HistoryReview plan={review.plan} />
           {review.plan.Checks.every((c) => c.Issue) && (
             <p className="problem">
@@ -626,7 +636,7 @@ export function Collection({
                   {v.Provider} · {utc(v.From)} – {utc(v.To)} UTC
                 </small>
                 {v.Issue ? (
-                  <small className="bad">{v.Issue}</small>
+                  <small className="bad">{issueSummary(v.Issue)}</small>
                 ) : (
                   v.First && (
                     <small>

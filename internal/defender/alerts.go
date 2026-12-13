@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/runtime"
+	"timeline-downloader/internal/access"
 	"timeline-downloader/internal/timeline"
 )
 
@@ -33,12 +34,13 @@ func (c *Client) get(ctx context.Context, kind, id string) (json.RawMessage, err
 	if err != nil {
 		return nil, err
 	}
+	action := access.Alert
+	if kind == "incidents" {
+		action = access.Incident
+	}
 	res, err := c.pipe.Do(req)
 	if err != nil {
-		if authIssue(err) {
-			return nil, errAccess
-		}
-		return nil, errors.New("Graph unavailable")
+		return nil, serviceIssue(action, err, "Graph unavailable")
 	}
 	defer res.Body.Close()
 	if res.StatusCode != 200 {
@@ -46,7 +48,7 @@ func (c *Client) get(ctx context.Context, kind, id string) (json.RawMessage, err
 			return nil, errThrottled
 		}
 		if res.StatusCode == 403 || res.StatusCode == 401 {
-			return nil, errAccess
+			return nil, denied(action, res.StatusCode)
 		}
 		return nil, fmt.Errorf("Graph %s returned HTTP %d", kind, res.StatusCode)
 	}

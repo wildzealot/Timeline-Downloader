@@ -9,6 +9,7 @@ import (
 	"embed"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -17,6 +18,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"timeline-downloader/internal/access"
 )
 
 //go:embed payload/*
@@ -37,17 +40,19 @@ type reply struct {
 
 var ErrEnded = errors.New("Windows connection ended. Disconnect, then sign in again")
 var ErrAuth = errors.New("Windows needs you to reconnect. Sign in and retry the missing windows")
+var ErrSignIn = errors.New("Microsoft sign-in did not finish")
+var ErrAccount = errors.New("the work account changed")
 var messages = map[string]error{
 	"disconnected": ErrEnded, "reauth": ErrAuth,
 	"window":       errors.New("activate the Timeline Downloader window and retry Windows sign-in"),
-	"broker":       errors.New("Windows could not complete sign-in. Check the desktop application registration and its broker redirect URI"),
+	"broker":       ErrSignIn,
 	"registration": errors.New("enter the public application ID and directory from your Entra registration"),
-	"policy":       errors.New("Microsoft did not approve this request. Check the directory, broker redirect URI, consent and your organization's access policy"),
+	"policy":       ErrSignIn,
 	"canceled":     errors.New("Microsoft sign-in or the request was canceled"),
-	"account":      errors.New("the Microsoft account or directory changed. Reconnect using the original work account"),
+	"account":      ErrAccount,
 	"workspace":    errors.New("check the approved workspace details"),
 	"network":      errors.New("could not reach Microsoft. Check the connection"),
-	"unavailable":  errors.New("Windows sign-in is unavailable. Use an interactive Windows session and an approved installation"),
+	"unavailable":  access.New(access.Component, "Launch failed", nil),
 	"request":      errors.New("unsupported Microsoft request"),
 }
 
@@ -81,7 +86,7 @@ func (s *Session) Close() {
 func start() (*Session, error) {
 	path, err := companion()
 	if err != nil {
-		return nil, err
+		return nil, access.New(access.Component, "Launch failed", nil)
 	}
 	cmd := exec.Command(path)
 	configure(cmd)
@@ -97,7 +102,7 @@ func start() (*Session, error) {
 	if err = cmd.Start(); err != nil {
 		in.Close()
 		out.Close()
-		return nil, errors.New("Windows could not start Timeline.SignIn.exe. Check your organization's desktop app policy")
+		return nil, access.New(access.Component, "Launch failed", nil)
 	}
 	s := &Session{cmd: cmd, input: in, output: bufio.NewReaderSize(out, 32768), done: make(chan struct{})}
 	go func() { _ = cmd.Wait(); close(s.done) }()
@@ -117,6 +122,9 @@ func (s *Session) read() (reply, error) {
 		}
 	}
 	if res.Error != "" {
+		if access.IsSignal(res.Error) {
+			return reply{}, fmt.Errorf("%w · %s", ErrSignIn, res.Error)
+		}
 		if code := messages[res.Error]; code != nil {
 			return reply{}, code
 		}

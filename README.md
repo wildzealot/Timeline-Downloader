@@ -2,16 +2,16 @@
 
 Build a timeline of Microsoft Defender XDR activity on Windows. Follow a device or account from an alert to the surrounding events, inspect the original records and save an investigation you can reopen.
 
-**[Download for Windows x64](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.3.0-preview.1/Timeline-Downloader.exe)** · [ZIP with quick start](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.3.0-preview.1/Timeline-Downloader-windows-x64.zip) · [SHA-256 checksums](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.3.0-preview.1/SHA256SUMS.txt) · [Release notes](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.3.0-preview.1)
+**[Download for Windows x64](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.4.0-preview.1/Timeline-Downloader.exe)** · [ZIP with quick start](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.4.0-preview.1/Timeline-Downloader-windows-x64.zip) · [SHA-256 checksums](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.4.0-preview.1/SHA256SUMS.txt) · [Release notes](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.4.0-preview.1)
 
 > [!IMPORTANT]
-> **0.3.0 Preview 1 is unsigned.** Follow your organization's software policy. The [Windows build](https://github.com/wildzealot/Timeline-Downloader/actions/runs/49141263701) and simulated collection tests passed. Live Microsoft sign-in and 180-day coverage still need [tenant validation](docs/VALIDATION.md).
+> **0.4.0 Preview 1 is unsigned.** Follow your organization's software policy. The Windows build and simulated collection tests passed. Live Microsoft sign-in and 180-day coverage still need [tenant validation](docs/VALIDATION.md).
 
 | What would you like to do? | Start here |
 | --- | --- |
 | Learn the interface without signing in | [Try the sample](#try-the-sample) |
 | Work with files you already have | [Open existing files](#open-existing-files) |
-| Collect activity with your work account | [Check access](#can-i-use-my-work-account) · [Connect](#connect-to-microsoft-defender) |
+| Collect activity with your work account | [Five read-only checks](docs/CHECK-ACCESS.md) · [Connect](#connect-to-microsoft-defender) |
 | Investigate older activity | [Request up to 180 days](#request-up-to-180-days) |
 | Get help from IT or set up a team | [Copy an IT request](docs/ADMIN.md#request-for-it) · [Administrator guide](docs/ADMIN.md) |
 
@@ -36,7 +36,7 @@ Select **Import files** and choose related JSONL, NDJSON, CSV or TSV files toget
 
 **Yes, if your organization has already approved access for this app.** Windows single sign-on identifies you. Microsoft Entra controls what the app may request. Defender controls which data you may read.
 
-Check these three items before connecting.
+Follow the [five read-only checks](docs/CHECK-ACCESS.md) or open **Help & about → Check work account access**. These are the three requirements for a first collection.
 
 - Your organization permits this preview and its bundled Windows sign-in component on your PC.
 - You have the **Directory (tenant) ID** and **Application (client) ID** of an approved desktop registration for Timeline Downloader. The registration has the Windows sign-in redirect and [admin consent for delegated `ThreatHunting.Read.All`](https://learn.microsoft.com/en-us/graph/permissions-reference#threathuntingreadall).
@@ -102,6 +102,8 @@ Review **three periods** for each table. Check the last 30 days, days 31–90 an
 Save edits to an encrypted `.tdcase` file and reopen it on the same PC with the same Windows account. **Event exports, reports, evidence ZIPs and clipboard data are unencrypted.** Keep them in approved storage and out of public GitHub issues.
 
 ## Troubleshooting
+
+When Microsoft denies an action, the app explains the required access, checks you can make yourself and who can help. An **HTTP 403** confirms denial but may leave the cause unknown. **Copy request for IT** puts a short note on your clipboard without your IDs, account names or timeline records. Nothing is sent automatically. [Read an example](docs/CHECK-ACCESS.md#understand-an-access-message).
 
 | What you see | What to check |
 | --- | --- |

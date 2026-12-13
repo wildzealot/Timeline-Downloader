@@ -23,15 +23,20 @@ func TestPackagedWindowsSignIn(t *testing.T) {
 	if filepath.Base(path) != "Timeline.SignIn.exe" {
 		t.Fatal("unexpected companion")
 	}
+	// Simulate damage before running the executable. Windows can keep a
+	// recently exited image mapped briefly and prevent writing to that file.
+	if err = os.WriteFile(path, []byte("damaged"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	repaired, err := companion()
+	if err != nil || repaired != path {
+		t.Fatal("damaged cache was not replaced", err)
+	}
 	cmd := exec.Command(path, "--self-test")
 	configure(cmd)
 	msg, err := cmd.CombinedOutput()
 	if err != nil || !strings.Contains(string(msg), "fixed API routes ready") {
 		t.Fatal(err, string(msg))
-	}
-	// A damaged local copy must be replaced from the embedded package.
-	if err = os.WriteFile(path, []byte("damaged"), 0600); err != nil {
-		t.Fatal(err)
 	}
 	s, err := start()
 	if err != nil {

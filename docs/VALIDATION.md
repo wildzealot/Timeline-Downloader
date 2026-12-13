@@ -2,13 +2,15 @@
 
 # Live tenant validation
 
-**Status for 0.3.0 Preview 1** — Local and simulated checks passed. Windows sign-in to a real tenant and collection of real 180-day history are still unverified.
+**Status for 0.4.0 Preview 1** — Local and simulated checks passed. Windows sign-in to a real tenant and collection of real 180-day history are still unverified.
 
 Use this checklist on an authorized Windows workstation. You can complete it without sending the project maintainers tenant access, identifiers or raw data. Check sign-in, read access and historical coverage separately.
 
 ## Before the run
 
-- [ ] Verify that your organization approves the [unsigned preview](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.3.0-preview.1) and its sign-in component. Compare the executable with the [published checksum](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.3.0-preview.1/SHA256SUMS.txt). Leave normal browser and sign-in policies in place.
+Use the [five work account checks](CHECK-ACCESS.md) to separate what you can verify yourself from what needs an owner’s approval.
+
+- [ ] Verify that your organization approves the [unsigned preview](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.4.0-preview.1) and its sign-in component. Compare the executable with the [published checksum](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.4.0-preview.1/SHA256SUMS.txt). Leave normal browser and sign-in policies in place.
 - [ ] Confirm that the [desktop registration and delegated consent](ADMIN.md#configure-windows-sign-in) already exist. Have the two registration IDs ready to enter **locally**. If these are missing, use the [internal request](ADMIN.md#request-for-it).
 - [ ] Choose one authorized test device or account. Find one event in a table you can independently read in Defender, preferably within the past 24 hours. Record its UTC time, action and target in your approved internal notes.
 - [ ] For the history test, check that the same table and target have known activity in each period below. Confirm the existing source, permitted date range and any workspace query costs. You can finish the sign-in test even if older history is unavailable.

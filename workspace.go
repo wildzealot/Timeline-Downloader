@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"timeline-downloader/internal/access"
 	"timeline-downloader/internal/defender"
 	"timeline-downloader/internal/timeline"
 )
@@ -144,13 +145,13 @@ func (a *App) Document(kind string) (string, error) {
 	}
 	if kind == "case" {
 		if err = s.Save(ctx, path); err != nil {
-			return "", err
+			return "", access.Local(err)
 		}
 		a.mu.Lock()
 		a.changed = false
 		a.mu.Unlock()
 	} else if err = s.ReportFile(ctx, path, kind); err != nil {
-		return "", err
+		return "", access.Local(err)
 	}
 	return "Saved " + filepath.Base(path), nil
 }
@@ -160,7 +161,7 @@ func library() (string, error) {
 		return "", err
 	}
 	dir = filepath.Join(dir, "Timeline Downloader", "Collections")
-	return dir, os.MkdirAll(dir, 0700)
+	return dir, access.Local(os.MkdirAll(dir, 0700))
 }
 
 var localName = regexp.MustCompile("^[0-9]{8}-[0-9]{6}-[a-f0-9]{16}[.]tdcase$")
@@ -216,7 +217,7 @@ func (a *App) RemoveLocal(id string) error {
 	if err != nil {
 		return err
 	}
-	return os.Remove(path)
+	return access.Local(os.Remove(path))
 }
 func (a *App) OpenCase(id string) (timeline.Report, error) {
 	ctx, finish, err := a.begin()
@@ -329,6 +330,9 @@ func (a *App) download(ctx context.Context, c *defender.Client, scope defender.S
 		err := c.Download(ctx, scope, s, a.progress, checkpoint)
 		if err == nil && destination != "" {
 			if saveErr := s.Save(ctx, destination); saveErr != nil {
+				if errors.Is(saveErr, os.ErrPermission) {
+					s.Info.Warnings = append(s.Info.Warnings, access.Local(saveErr).Error())
+				}
 				s.Info.Warnings = append(s.Info.Warnings, "Could not save the additional copy. The encrypted local snapshot is still available. Use Save case to retry.")
 			}
 		}

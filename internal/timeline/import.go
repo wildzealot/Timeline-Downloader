@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"timeline-downloader/internal/access"
 	"unicode/utf8"
 
 	"golang.org/x/text/encoding/unicode"
@@ -46,7 +47,7 @@ func (s *Store) Import(ctx context.Context, files []string, progress Progress) e
 			}
 			src.Rows = 0
 			src.Undated = 0
-			src.Issue = err.Error() + " · File excluded"
+			src.Issue = access.Local(err).Error() + " · File excluded"
 		}
 		s.AddSource(src)
 	}

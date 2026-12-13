@@ -151,7 +151,7 @@ internal sealed class WindowsSession : IDisposable
         using var req = new HttpRequestMessage(r.Op is "alert" or "incident" ? HttpMethod.Get : HttpMethod.Post, url);
         if (req.Method == HttpMethod.Post) req.Content = new StringContent(r.Body, Encoding.UTF8, "application/json");
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auth.AccessToken);
-        req.Headers.UserAgent.ParseAdd("Timeline-Downloader/0.3.0");
+        req.Headers.UserAgent.ParseAdd("Timeline-Downloader/0.4.0");
         using var res = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
         if (res.Content.Headers.ContentLength > MaxResponse) return (new Reply(Status:413), []);
         using var data = new MemoryStream();
@@ -190,11 +190,32 @@ internal sealed class WindowsSession : IDisposable
 
 internal static class Program
 {
+    // Only public, recognized sign-in codes may cross the local process boundary.
+    // Authentication and access decisions stay with Microsoft.
+    private static readonly Lazy<HashSet<string>> Codes = new(() => {
+        using var stream = typeof(Program).Assembly.GetManifestResourceStream("access.json")!;
+        using var doc = JsonDocument.Parse(stream);
+        return doc.RootElement.GetProperty("reasons").EnumerateObject()
+            .Select(x => x.Name).Where(x => x.StartsWith("AADSTS", StringComparison.Ordinal)).ToHashSet();
+    });
+
+    private static string? PublicCode(MsalException e)
+    {
+        if (e is MsalServiceException service && service.ErrorCodesForLogging is { } codes)
+        {
+            foreach (var number in codes)
+                if (Codes.Value.Contains("AADSTS" + number)) return "AADSTS" + number;
+        }
+        var code = Regex.Match(e.Message, @"\bAADSTS[0-9]{4,8}\b").Value;
+        return Codes.Value.Contains(code) ? code : null;
+    }
+
     private static string Diagnostic(Exception e) => e switch
     {
         SignInException s => s.Code,
         OperationCanceledException => "canceled",
         MsalClientException m when m.ErrorCode is "authentication_canceled" or "user_canceled" => "canceled",
+        MsalException m when PublicCode(m) is { } code => code,
         MsalUiRequiredException => "reauth",
         MsalServiceException => "policy",
         MsalException => "broker",
@@ -212,6 +233,9 @@ internal static class Program
             try
             {
                 WindowsSession.SelfTest();
+                if (Diagnostic(new MsalServiceException("test", "AADSTS65001: sample context")) != "AADSTS65001" ||
+                    Diagnostic(new MsalServiceException("test", "AADSTS987654: sample context")) != "policy")
+                    return 1;
                 Console.WriteLine("Windows broker and fixed API routes ready");
                 return 0;
             }

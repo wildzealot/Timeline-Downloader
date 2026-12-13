@@ -17,6 +17,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
+	"timeline-downloader/internal/access"
 	"timeline-downloader/internal/defender"
 	"timeline-downloader/internal/timeline"
 )
@@ -157,14 +158,14 @@ func (a *App) replace(ctx context.Context, mode string, fill func(*timeline.Stor
 	var empty timeline.Report
 	next, err := timeline.New(mode)
 	if err != nil {
-		return empty, err
+		return empty, access.Local(err)
 	}
 	if err = fill(next); err == nil {
 		err = next.Summarize()
 	}
 	if err != nil {
 		next.Close()
-		return empty, err
+		return empty, access.Local(err)
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -296,7 +297,7 @@ func (a *App) Export(format string, f timeline.Filter) (string, error) {
 	}
 	count, err := store.Export(ctx, path, format, f)
 	if err != nil {
-		return "", err
+		return "", access.Local(err)
 	}
 	if format == "json" {
 		return "Saved " + filepath.Base(path), nil

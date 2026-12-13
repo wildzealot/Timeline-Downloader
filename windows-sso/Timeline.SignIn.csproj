@@ -13,9 +13,10 @@
     <Nullable>enable</Nullable>
     <DebugType>none</DebugType>
     <InvariantGlobalization>false</InvariantGlobalization>
-    <Version>0.3.0</Version>
+    <Version>0.4.0</Version>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../internal/access/guide.json" LogicalName="access.json" />
     <PackageReference Include="Microsoft.Identity.Client.Broker" Version="4.93.0" />
     <PackageReference Include="Microsoft.Identity.Client.NativeInterop" Version="0.20.8" />
   </ItemGroup>

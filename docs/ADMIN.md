@@ -6,11 +6,11 @@ The public preview connects to the Microsoft public cloud using the signed-in an
 
 ## Request for IT
 
-Copy this message into your internal request system. Include the [preview release](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.3.0-preview.1) for review.
+Copy this message into your internal request system. Include the [preview release](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.4.0-preview.1) for review.
 
 ```text
 Could you check whether our organization has approved Timeline Downloader
-0.3.0 Preview 1 for a read-only pilot? I want to test Windows sign-in and
+0.4.0 Preview 1 for a read-only pilot? I want to test Windows sign-in and
 one day of Defender activity for an authorized test device.
 
 Please confirm that our software policy permits the unsigned
@@ -41,7 +41,7 @@ An analyst who already meets these conditions can [test the existing configurati
 
 ## Configure Windows sign-in
 
-1. Review both files in the [release](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.3.0-preview.1). The preview includes an unsigned Windows x64 desktop application and a bundled, self-contained Microsoft Authentication Library (MSAL) component. Confirm endpoint policy permits both. Compare the downloaded executable with the [published SHA-256 digest](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.3.0-preview.1/SHA256SUMS.txt).
+1. Review both files in the [release](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.4.0-preview.1). The preview includes an unsigned Windows x64 desktop application and a bundled, self-contained Microsoft Authentication Library (MSAL) component. Confirm endpoint policy permits both. Compare the downloaded executable with the [published SHA-256 digest](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.4.0-preview.1/SHA256SUMS.txt).
 
    ```powershell
    Get-FileHash .\Timeline-Downloader.exe -Algorithm SHA256

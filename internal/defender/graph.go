@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"timeline-downloader/internal/access"
 	"timeline-downloader/internal/winlogin"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
@@ -54,7 +55,7 @@ func NativeSignIn(ctx context.Context, tenant, app string, details, choose bool)
 	defer cancel()
 	session, user, tid, err := winlogin.Connect(ctx, tenant, app, details, choose)
 	if err != nil {
-		return nil, err
+		return nil, identityIssue(access.Login(access.Windows, details), err, false)
 	}
 	return fromWindows(session, user, tid, tenant, app, details)
 }
@@ -62,12 +63,12 @@ func NativeSignIn(ctx context.Context, tenant, app string, details, choose bool)
 func fromWindows(s windowsSession, user, tid, tenant, app string, details bool) (*Client, error) {
 	if !guid.MatchString(tid) || (tenant != "organizations" && !strings.EqualFold(tenant, tid)) {
 		s.Close()
-		return nil, errors.New("Microsoft returned a different tenant. Select the requested organization")
+		return nil, access.New(access.Login(access.Windows, details), access.Mismatch, nil)
 	}
 	if user == "" {
 		user = "Connected work account"
 	}
-	p := runtime.NewPipeline("timeline-downloader", "v0.3.0", runtime.PipelineOptions{}, &policy.ClientOptions{
+	p := runtime.NewPipeline("timeline-downloader", "v0.4.0", runtime.PipelineOptions{}, &policy.ClientOptions{
 		Transport: s, Retry: retryOptions(),
 	})
 	return &Client{pipe: p, native: s, User: user, Tenant: tid, app: app, Details: details}, nil
@@ -99,10 +100,10 @@ func SignIn(ctx context.Context, tenant, app string, details bool) (*Client, err
 		return nil, errors.New("sign-in canceled or timed out")
 	}
 	if err != nil {
-		return nil, errors.New("sign-in did not finish. Check the browser message, IDs, desktop redirect URI and admin consent")
+		return nil, identityIssue(access.Login(access.Browser, details), err, true)
 	}
 	if !guid.MatchString(record.TenantID) || (tenant != "organizations" && !strings.EqualFold(record.TenantID, tenant)) {
-		return nil, errors.New("Microsoft returned a different tenant. Choose the requested directory")
+		return nil, access.New(access.Login(access.Browser, details), access.Mismatch, nil)
 	}
 	user := record.Username
 	if user == "" {
@@ -111,7 +112,7 @@ func SignIn(ctx context.Context, tenant, app string, details bool) (*Client, err
 	return &Client{pipe: pipeline(cred, scopes), User: user, Tenant: record.TenantID, cred: cred, app: app, account: record.HomeAccountID, Details: details}, nil
 }
 func pipeline(cred azcore.TokenCredential, scopes []string) runtime.Pipeline {
-	return runtime.NewPipeline("timeline-downloader", "v0.3.0", runtime.PipelineOptions{
+	return runtime.NewPipeline("timeline-downloader", "v0.4.0", runtime.PipelineOptions{
 		PerRetry: []policy.Policy{runtime.NewBearerTokenPolicy(cred, scopes, nil)},
 	}, &policy.ClientOptions{
 		Transport: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
@@ -141,18 +142,13 @@ func (c *Client) Query(ctx context.Context, kql string, from, to time.Time) ([][
 		return nil, ctx.Err()
 	}
 	if err != nil {
-		if authIssue(err) {
-			return nil, errAccess
-		}
-		return nil, errors.New("could not reach Microsoft Graph after retries. Check your connection or sign in again")
+		return nil, serviceIssue(access.Hunting, err, "could not reach Microsoft Graph after retries. Check your connection or sign in again")
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
 		switch response.StatusCode {
-		case 401:
-			return nil, errAccess
-		case 403:
-			return nil, errTableAccess
+		case 401, 403:
+			return nil, denied(access.Hunting, response.StatusCode)
 		case 413, 504:
 			return nil, errLimit
 		case 429:

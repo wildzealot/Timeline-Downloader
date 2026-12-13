@@ -556,7 +556,9 @@ function App() {
               start={(scope, copy) => load('Collecting events', () => api.Collect(scope, copy))}
             />
           )}
-          {dialog === 'coverage' && report && <Coverage report={report} save={() => save('json', true)} />}
+          {dialog === 'coverage' && report && (
+            <Coverage report={report} alerts={alerts} save={() => save('json', true)} />
+          )}
           {dialog === 'filters' && (
             <FilterForm
               filter={filter}
