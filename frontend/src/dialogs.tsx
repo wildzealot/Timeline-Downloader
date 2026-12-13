@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AlertCircle, ArrowRight, Check, ChevronDown, Download, LoaderCircle, X } from 'lucide-react'
 import {
   api,
+  type Book,
   categories,
   eventsLabel,
   inputDate,
@@ -166,12 +167,14 @@ export function FilterForm({ filter, apply }: { filter: Filter; apply: (arg: Par
 
 export function Coverage({
   report: r,
+  book,
   alerts,
   save,
   connected,
   compare,
 }: {
   report: Report
+  book: Book
   alerts: Alert[]
   save: () => void
   connected: boolean
@@ -207,7 +210,7 @@ export function Coverage({
           Check spelling, date range and access for these targets.
         </p>
       )}
-      <CompareCoverage report={r} connected={connected} run={compare} />
+      <CompareCoverage report={r} book={book} connected={connected} run={compare} />
       <HistoryByTable checks={fromCoverage(r)} end={r.End} />
       <div className="sources">
         {r.Sources.map((s, i) => (

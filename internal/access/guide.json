@@ -1,5 +1,15 @@
 {
   "actions": {
+    "Windows investigation": {
+      "need": "Use Windows sign-in with the original work account, directory and app registration.",
+      "check": "In Investigations, select Disconnect, then Connect Microsoft. If Windows picks the wrong account, select Choose a different work account.",
+      "ask": "Ask the app owner to confirm the original Windows desktop registration."
+    },
+    "Browser investigation": {
+      "need": "Use Default browser with the original work account, directory and app registration.",
+      "check": "In Investigations, select Disconnect, then Connect Microsoft. Choose the original account in your regular browser.",
+      "ask": "Ask the app owner to confirm the original browser registration."
+    },
     "Windows sign-in": {
       "need": "An approved Entra desktop registration with the Windows broker redirect and delegated ThreatHunting.Read.All.",
       "check": "Confirm both IDs in the approved app’s Overview. Choose the correct work account.",
@@ -76,6 +86,10 @@
     "Account mismatch": {
       "title": "The account or directory changed",
       "detail": "Disconnect and choose the original work account in the approved directory."
+    },
+    "Sign-in mismatch": {
+      "title": "The sign-in doesn’t match this case",
+      "detail": "You can review saved events offline. Reconnect to update the timeline or compare it with Microsoft."
     },
     "Launch failed": {
       "title": "Windows could not start the sign-in component",

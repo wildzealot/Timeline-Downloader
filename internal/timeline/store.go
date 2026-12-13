@@ -242,6 +242,16 @@ func (s *Store) histogram(ctx context.Context, f Filter) (Page, error) {
 	s.last = &aggregate{filter: f, page: p}
 	return p, nil
 }
+
+// Count uses the same half-open time range as the viewer without loading
+// events or building a histogram.
+func (s *Store) Count(ctx context.Context, f Filter) (int, error) {
+	where, args := f.clauses()
+	var n int
+	err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM events"+where, args...).Scan(&n)
+	return n, err
+}
+
 func (s *Store) Query(ctx context.Context, f Filter) (Page, error) {
 	p, err := s.histogram(ctx, f)
 	if err != nil {

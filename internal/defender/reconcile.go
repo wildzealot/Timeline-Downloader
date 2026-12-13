@@ -6,7 +6,6 @@ import (
 	"errors"
 	"slices"
 	"sort"
-	"strings"
 	"time"
 
 	"timeline-downloader/internal/timeline"
@@ -73,14 +72,8 @@ func comparisonParts(db *timeline.Store) (Scope, []comparisonPart, error) {
 }
 
 func (c *Client) Reconcile(ctx context.Context, db *timeline.Store, progress timeline.Progress) (*timeline.Reconciliation, error) {
-	if c == nil || db.Info.Tenant == "" || !strings.EqualFold(c.Tenant, db.Info.Tenant) {
-		return nil, errors.New("connect to the original Microsoft directory to compare counts")
-	}
-	if db.Work.OwnerBinding != "" {
-		identity, ok := c.DailyIdentity()
-		if !ok || db.Work.OwnerBinding != identity.Binding {
-			return nil, errors.New("reconnect with the original Windows work account and application to compare counts")
-		}
+	if err := c.CheckCase(db); err != nil {
+		return nil, err
 	}
 	scope, parts, err := comparisonParts(db)
 	if err != nil {

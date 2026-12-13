@@ -29,10 +29,11 @@ func (a *App) Registration() []string {
 }
 
 type Notebook struct {
-	Name, Findings     string
-	Searches           map[string]timeline.Filter
-	CanResume, Details bool
-	Schedulable        bool
+	Name, Findings        string
+	Searches              map[string]timeline.Filter
+	CanResume, Details    bool
+	Schedulable           bool
+	CaseMethod, LiveIssue string
 }
 
 func (a *App) Notebook() (Notebook, error) {
@@ -48,8 +49,19 @@ func (a *App) Notebook() (Notebook, error) {
 	for k, v := range work.Searches {
 		saved[k] = v
 	}
-	identity, hasWindows := a.client.DailyIdentity()
-	return Notebook{work.Name, work.Findings, saved, ok, scope.Details, hasWindows && identity.Binding == work.OwnerBinding}, nil
+	book := Notebook{Name: work.Name, Findings: work.Findings, Searches: saved, CanResume: ok, Details: scope.Details}
+	if ok {
+		book.CaseMethod = defender.CaseMethod(a.store)
+		if a.client != nil {
+			if err := a.client.CheckCase(a.store); err != nil {
+				book.LiveIssue = err.Error()
+			} else {
+				_, windows := a.client.DailyIdentity()
+				book.Schedulable = windows && book.CaseMethod == "windows"
+			}
+		}
+	}
+	return book, nil
 }
 func (a *App) edit(fn func(*timeline.Store) error) error {
 	a.mu.Lock()
@@ -254,13 +266,15 @@ func (a *App) Resume(extend bool) (timeline.Report, error) { return a.continueCa
 // and never silently start a historical workspace query after a long pause.
 func (a *App) Refresh() (timeline.Report, error) { return a.continueCase(true, true) }
 
+const ingestionDelay = 30 * time.Minute
+
 func nextInterval(scope defender.Scope, now time.Time, automatic bool) (defender.Scope, error) {
 	scope.From = scope.To
 	if automatic {
 		if scope.From < now.Add(-29*24*time.Hour).UnixMilli() {
 			return scope, errors.New("the last update is more than 29 days old. Review the history source before collecting again")
 		}
-		now = now.Add(-30 * time.Minute)
+		now = now.Add(-ingestionDelay)
 		if scope.From >= now.UnixMilli() {
 			return scope, errors.New("waiting for the ingestion window. Try again later")
 		}
@@ -306,6 +320,11 @@ func (a *App) continueCase(extend, automatic bool) (timeline.Report, error) {
 	return a.download(ctx, c, scope, s, "", automatic)
 }
 func (a *App) download(ctx context.Context, c *defender.Client, scope defender.Scope, prior *timeline.Store, destination string, automatic bool) (timeline.Report, error) {
+	if prior != nil {
+		if err := c.CheckCase(prior); err != nil {
+			return timeline.Report{}, err
+		}
+	}
 	dir, err := library()
 	if err != nil {
 		return timeline.Report{}, err
@@ -318,9 +337,6 @@ func (a *App) download(ctx context.Context, c *defender.Client, scope defender.S
 	}
 	result, runErr := a.replace(ctx, "Microsoft Graph", func(s *timeline.Store) error {
 		if prior != nil {
-			if !strings.EqualFold(prior.Info.Tenant, c.Tenant) {
-				return errors.New("reconnect to the original tenant")
-			}
 			if err := prior.Save(ctx, path); err != nil {
 				return err
 			}

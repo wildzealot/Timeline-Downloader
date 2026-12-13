@@ -1,6 +1,6 @@
 import { Schedules } from './schedules'
 import './daily.css'
-import { AccessHelp, guideFor } from './access'
+import { AccessHelp, CaseConnection, guideFor } from './access'
 import { useState, useEffect, useMemo } from 'react'
 import {
   ArrowRight,
@@ -77,6 +77,7 @@ export function Investigations({
   disconnect: () => void
 }) {
   const [jobs, setJobs] = useState<DailyStatus[]>([])
+  const canUpdate = connected && !book.LiveIssue && (!book.Details || details)
   const [list, setList] = useState<Local[]>([])
   const [discard, ask] = useState('')
   const [stats, setStats] = useState<Analysis>()
@@ -158,6 +159,7 @@ export function Investigations({
         </div>
         {book.CanResume && (
           <>
+            <CaseConnection book={book} connected={!!connected} />
             <p>
               {report.Paused
                 ? 'This collection was paused. Verified windows will be skipped.'
@@ -166,19 +168,19 @@ export function Investigations({
                   : 'Extend this timeline from its last end time to now, or retry missing alert details.'}{' '}
               Workspace queries may incur charges.
             </p>
-            {book.Details && !details && (
+            {book.Details && !details && (!connected || !book.LiveIssue) && (
               <p>
                 Reconnect with Graph alert details enabled. This case needs SecurityAlert.Read.All and
                 SecurityIncident.Read.All.
               </p>
             )}
             <div className="actions">
-              <button disabled={!connected || (book.Details && !details)} onClick={() => resume(false)}>
+              <button disabled={!canUpdate} onClick={() => resume(false)}>
                 <Play />
                 {report.Paused ? 'Resume collection' : 'Retry gaps'}
               </button>
               {!report.Paused && !report.Issues && (
-                <button disabled={!connected || (book.Details && !details)} onClick={() => resume(true)}>
+                <button disabled={!canUpdate} onClick={() => resume(true)}>
                   <RefreshCw />
                   Collect new activity
                 </button>
@@ -189,9 +191,7 @@ export function Investigations({
                 <label className="check">
                   <input
                     type="checkbox"
-                    disabled={
-                      !connected || (book.Details && !details) || Date.now() - report.End > 28 * 86400000
-                    }
+                    disabled={!canUpdate || Date.now() - report.End > 28 * 86400000}
                     checked={!!nextUpdate}
                     onChange={(e) => schedule(e.target.checked ? Date.now() + 86400000 : 0)}
                   />

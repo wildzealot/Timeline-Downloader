@@ -49,13 +49,25 @@ A **Custom range** or **Choose number of days** request can span up to 180 days.
 
 Zero matches, a permission denial or throttling never trigger date checks. If the session expires or throttling continues after normal retries, the app stops further requests to that source for the current pass. Check **Coverage** and use **Retry gaps** after the issue clears. A table denial still allows other tables to be checked.
 
-**Compare with source** reruns read-only counts on the original scope and compares them with rows in the local database. It groups by table and UTC day, including partial days at source and query boundaries. New queries can incur workspace costs. Reconnect to the original directory and use the same Windows identity for Windows-bound cases. Resolve gaps before comparing. The UI shows up to 100 exceptions. The saved coverage report includes all intervals. Save the case to retain the comparison. Extending a case clears stale results.
+**Compare with source** reruns read-only counts on the original scope and compares them with rows in the local database. It groups by table and UTC day, including partial days at source and query boundaries. New queries can incur workspace costs. [Reconnect to the case](#reconnecting-to-a-case) and resolve gaps before comparing. The UI shows up to 100 exceptions. The saved coverage report includes all intervals. Save the case to retain the comparison. Extending a case clears stale results.
 
 A count match checks the response for that request. It cannot establish that every event available in the portal was returned. Visibility, licensing, delayed ingestion, account aliases and retention affect the results. Portal-only events can differ from the supported APIs. The app never reads or replays portal sessions.
 
 For older or different portal activity, import authorized [Defender device timeline CSV exports](https://learn.microsoft.com/en-us/defender-xdr/entity-page-device) or existing JSONL files. Keep the source files for reference.
 
 A query from `09:00` to `10:00` UTC includes an event at `09:00`. An event at exactly `10:00` belongs in the next window. The two intervals can be joined without counting a boundary event twice. **Display & privacy** can show local time on the timeline. Collection, filter input, comparison boundaries and reports use UTC.
+
+## Reconnecting to a case
+
+Reopen your encrypted case on the original PC under the same Windows profile. You can read and annotate saved events offline. For a live update, retry or comparison, use the same Microsoft work account, directory, app registration and sign-in method used to collect the case.
+
+In builds after Preview 1, **Investigations** and **Coverage** explain a sign-in mismatch before a new query starts.
+
+1. In **Investigations**, select **Disconnect** if a different account is active. Disconnecting also pauses Windows schedules for that account.
+2. Select **Connect Microsoft**. When the case records its original method, the app selects **Windows sign-in** or **Default browser** for you. If Windows selects the wrong account, check **Choose a different work account**. Use the approved original registration.
+3. Return to **Investigations** to resume, retry or extend the case. For count comparisons, open **Coverage**. If the warning persists, use **Copy request for IT** to get a message without account or case details. Nothing is sent automatically.
+
+Older cases without an account reference still require the original directory. The app cannot verify who collected them or attach a new owner on retry. To set up a Windows schedule, collect a new case with Windows sign-in. Browser cases can update while the app is open.
 
 ## Recovery and future history
 
@@ -68,6 +80,8 @@ For a completed, recent case, use **Investigations → Collect new activity dail
 **Daily schedules** can continue after the application closes. Follow the [setup steps](HISTORY.md#let-windows-update-a-separate-copy). The visible Windows task is named `Timeline Downloader` followed by a generated identifier. It runs the same executable as the signed-in user. It passes only a mode and identifier. Encrypted settings and a separate encrypted case live in the snapshot folder. A schedule is tied to the original Windows profile, Microsoft account, tenant, application, case scope and executable location. Browser sign-in and older cases without that identity binding are ineligible.
 
 A scheduled run checks for new Graph activity from the last successful end time until 30 minutes before the run. The task requests catch-up after missed runs. It can update only while the user is signed in to Windows. If a required prompt, access failure, partial result or gap over 28 days prevents an update, check the last saved copy and the schedule status. Reconnect and check the missing dates manually. An incomplete run leaves the last successful case in place. Silent sign-in restrictions and changing source visibility can still cause gaps. A schedule cannot retrieve expired data.
+
+In builds after Preview 1, if Windows saves an update just before an interruption, the next scheduled run can recover the last successful date and added event count from the encrypted copy. It checks the account, targets and next interval before continuing. If the case has changed unexpectedly, check the paused schedule and review the saved case.
 
 There is no always-on service. For continuous future retention independent of this PC, a tenant administrator can separately configure [Defender streaming](https://learn.microsoft.com/en-us/defender-xdr/streaming-api) or Sentinel retention. Review access, coverage and costs first. The desktop app makes no tenant configuration changes.
 

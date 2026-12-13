@@ -21,7 +21,9 @@ Open Help & about and choose Check work account access for five read-only checks
 
 Keep your work
 
-Live collections save local encrypted snapshots under %LOCALAPPDATA%\Timeline Downloader\Collections. Pause a run and open its latest snapshot in Investigations. Reconnect to the same tenant and select Resume collection. Retry gaps or Collect new activity extends an existing investigation without file transfers. Choose Add new activity daily while this case is open during review or enable daily collection in Investigations for recent completed cases. It leaves the most recent 30 minutes for ingestion. Very late events can be missed. Keep the case open and stay connected. Switching cases, disconnecting, closing the app or a failed update stops this option.
+Live collections save encrypted snapshots under %LOCALAPPDATA%\Timeline Downloader\Collections. Open the latest snapshot in Investigations. You can review saved events offline. To update or compare the case, use Connect Microsoft with the original account, directory, app registration and sign-in method. If Windows picks the wrong account, select Choose a different work account.
+
+Use Resume collection after a pause, Retry gaps for incomplete periods or Collect new activity to extend the case. For recent completed cases, select Collect new activity daily while this case is open. It leaves the most recent 30 minutes for ingestion. Very late events can be missed. Switching cases, disconnecting, closing the app or a failed update stops this option.
 
 To update a separate encrypted copy after closing the app, use Windows sign-in and complete a recent collection. In Investigations, choose Schedule this case. Confirm the local time and Create Windows schedule. The task uses silent Windows sign-in and queries new Graph activity. Stay signed in to Windows. Open latest shows the saved copy. Disconnect pauses this account's schedules. Use Stop schedule and Stop and keep case before moving or upgrading the app. Check for overdue or paused tasks. On failure, resolve the problem and review the missing dates before starting a replacement.
 

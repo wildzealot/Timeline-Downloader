@@ -141,7 +141,7 @@ Check costs before querying a workspace. Even **Check sources** can incur Azure 
 | Narrow a busy timeline | Select a chart bar to zoom, a category to filter or a red diamond to see alert evidence. |
 | Follow an entity | Open **Entities** to explore devices, accounts, files, network activity and processes. Use **Compare** to inspect counts before and after a UTC time. |
 | Understand an alert | **Include alert evidence** uses hunting access. [Optional Graph permissions](docs/ADMIN.md#optional-access) add alert details and linked incidents. |
-| Recover interrupted work | Open the latest snapshot in **Investigations**, reconnect to the same tenant and select **Resume collection** or **Retry gaps**. |
+| Recover interrupted work | Open the latest snapshot in **Investigations**, reconnect with the original work account, app registration and sign-in method, then select **Resume collection** or **Retry gaps**. [Troubleshoot case access](docs/REFERENCE.md#reconnecting-to-a-case). |
 | Keep a live case current | Choose **Collect new activity** for a single update or opt into a daily schedule in **Investigations**. [How updates work](docs/REFERENCE.md#recovery-and-future-history). |
 | Share findings | **Export** can save filtered events. **Reports** covers the entire case, even with filters applied. |
 

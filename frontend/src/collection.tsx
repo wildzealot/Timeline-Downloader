@@ -38,6 +38,7 @@ type Props = {
   details: boolean
   setDetails: (v: boolean) => void
   signOnly: boolean
+  caseMethod: 'windows' | 'browser' | ''
   preferred: boolean
   longHistory: boolean
   assess: (a?: Assessment) => void
@@ -104,12 +105,13 @@ export function Collection({
   details,
   setDetails,
   signOnly,
+  caseMethod,
   preferred,
   longHistory,
   assess,
 }: Props) {
-  const [method, selectMethod] = useState(() =>
-    localStorage.getItem('method') === 'browser' ? 'browser' : 'windows',
+  const [method, selectMethod] = useState(
+    () => caseMethod || (localStorage.getItem('method') === 'browser' ? 'browser' : 'windows'),
   )
   const [choose, pickAccount] = useState(false)
   const [copied, copyRedirect] = useState(false)
@@ -382,6 +384,13 @@ export function Collection({
                   Default browser
                 </button>
               </div>
+              {caseMethod && method !== caseMethod && (
+                <p className="notice" role="status">
+                  To update this case, choose{' '}
+                  {caseMethod === 'browser' ? 'Default browser' : 'Windows sign-in'}. You can use either
+                  method for a new collection.
+                </p>
+              )}
               <p>
                 {windows
                   ? 'Use your Windows work account. Microsoft may ask you to verify your identity.'

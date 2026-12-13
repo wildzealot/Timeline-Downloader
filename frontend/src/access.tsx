@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { AlertCircle, Check, ChevronDown, Copy } from 'lucide-react'
 import catalog from '../../internal/access/guide.json'
+import type { Book } from './api'
 
 type Action = { need: string; check: string; ask: string }
 type Reason = { title: string; detail: string; ask?: string }
@@ -106,6 +107,30 @@ export function AccessHelp({ issues }: { issues: string[] }) {
   )
 }
 
+export function CaseConnection({ book, connected }: { book: Book; connected: boolean }) {
+  if (!connected) {
+    const method = book.CaseMethod === 'browser' ? 'Default browser' : 'Windows sign-in'
+    return (
+      <p>
+        To update or compare this case, open Investigations and reconnect
+        {book.CaseMethod ? (
+          <>
+            {' '}
+            using <strong>{method}</strong>
+          </>
+        ) : null}{' '}
+        with the original work account and registration. You can review saved events offline.
+      </p>
+    )
+  }
+  if (!book.LiveIssue) return null
+  return guideFor(book.LiveIssue) ? (
+    <AccessHelp issues={[book.LiveIssue]} />
+  ) : (
+    <p role="alert">Disconnect and reconnect to the original Microsoft directory for this case.</p>
+  )
+}
+
 export function issueSummary(issue: string) {
   const guide = guideFor(issue)
   return guide
@@ -144,8 +169,8 @@ export function WorkAccess() {
           queries may incur charges.
         </li>
         <li>
-          <b>Windows.</b> Check your software policy for the desktop app and Timeline.SignIn.exe. Ask
-          endpoint support if approval is unclear.
+          <b>Windows.</b> Check your software policy for the desktop app and Timeline.SignIn.exe. Ask endpoint
+          support if approval is unclear.
         </li>
       </ol>
       <p>

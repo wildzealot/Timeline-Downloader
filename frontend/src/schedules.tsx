@@ -51,19 +51,21 @@ export function Schedules({ report, book, connected, details, open, foreground, 
   }, [version, connected, changes])
   const reason = !book.CanResume
     ? 'Collect or reopen a live Windows case to schedule new activity.'
-    : !connected
-      ? 'Connect with the original Windows work account.'
-      : !book.Schedulable
-        ? 'Use Windows sign-in and a case collected by this account in version 0.6 or later.'
-        : book.Details && !details
-          ? 'Reconnect with Graph alert details enabled.'
-          : report.Issues || report.Paused
-            ? 'Finish the collection and resolve missing intervals first.'
-            : Date.now() - report.End > 28 * 86400000
-              ? 'Collect new activity to bring the case up to date.'
-              : foreground
-                ? 'Turn off daily updates while open before creating a Windows schedule.'
-                : ''
+    : book.CaseMethod === 'browser'
+      ? 'Browser cases can update while open. To schedule updates after closing the app, start a new case with Windows sign-in.'
+      : !connected
+        ? 'Connect with the original Windows work account.'
+        : !book.Schedulable
+          ? 'Use Windows sign-in and a case collected by this account in version 0.6 or later.'
+          : book.Details && !details
+            ? 'Reconnect with Graph alert details enabled.'
+            : report.Issues || report.Paused
+              ? 'Finish the collection and resolve missing intervals first.'
+              : Date.now() - report.End > 28 * 86400000
+                ? 'Collect new activity to bring the case up to date.'
+                : foreground
+                  ? 'Turn off daily updates while open before creating a Windows schedule.'
+                  : ''
   return (
     <section className="daily-panel" aria-label="Daily schedules">
       <div className="line">

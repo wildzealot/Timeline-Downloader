@@ -155,8 +155,11 @@ func (c *Client) download(ctx context.Context, s Scope, store *timeline.Store, p
 	if err != nil {
 		return err
 	}
-	if store.Info.Tenant != "" && !strings.EqualFold(store.Info.Tenant, c.Tenant) {
-		return errors.New("reconnect to the original tenant before resuming")
+	resuming := len(store.Work.Request) != 0 || store.Info.Tenant != "" || store.Work.OwnerBinding != ""
+	if resuming {
+		if err := c.CheckCase(store); err != nil {
+			return err
+		}
 	}
 	var archive Reader
 	if review == nil || review.useArchive {
@@ -165,14 +168,8 @@ func (c *Client) download(ctx context.Context, s Scope, store *timeline.Store, p
 			return err
 		}
 	}
-	if identity, ok := c.DailyIdentity(); ok {
-		if len(store.Work.Request) == 0 {
-			store.Work.OwnerBinding = identity.Binding
-		} else if store.Work.OwnerBinding != identity.Binding {
-			store.Work.OwnerBinding = ""
-		}
-	} else {
-		store.Work.OwnerBinding = ""
+	if !resuming {
+		store.Work.OwnerBinding = c.caseOwner()
 	}
 	store.Info.Comparison = nil
 	store.Info.Tenant, store.Info.Workspace = c.Tenant, s.Workspace

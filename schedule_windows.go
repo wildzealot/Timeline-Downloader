@@ -91,6 +91,13 @@ func createSchedule(id string, first time.Time) error {
 	if err != nil {
 		return err
 	}
+	return registerDailyTask(id, definition)
+}
+
+func registerDailyTask(id, definition string) error {
+	if !validSchedule(id) {
+		return errSchedule
+	}
 	return scheduler(func(_ *ole.IDispatch, folder *ole.IDispatch) error {
 		// TASK_CREATE only. Never replace an existing task with the same name.
 		task, err := oleutil.CallMethod(folder, "RegisterTask", taskName(id), definition, 2, nil, nil, 3, nil)
@@ -101,6 +108,24 @@ func createSchedule(id string, first time.Time) error {
 	})
 }
 
+// The automation interface can wrap a missing task in DISP_E_EXCEPTION.
+// Permission errors and other scheduler failures still need review.
+func taskNotFound(err error) bool {
+	const (
+		missing   = 0x80070002 // HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND)
+		exception = 0x80020009 // DISP_E_EXCEPTION
+	)
+	var failure *ole.OleError
+	if !errors.As(err, &failure) {
+		return false
+	}
+	if uint32(failure.Code()) == missing {
+		return true
+	}
+	var detail interface{ SCODE() uint32 }
+	return uint32(failure.Code()) == exception && errors.As(failure.SubError(), &detail) && detail.SCODE() == missing
+}
+
 func removeSchedule(id string) error {
 	if !validSchedule(id) {
 		return errSchedule
@@ -108,8 +133,7 @@ func removeSchedule(id string) error {
 	return scheduler(func(_ *ole.IDispatch, folder *ole.IDispatch) error {
 		task, err := oleutil.CallMethod(folder, "GetTask", taskName(id))
 		if err != nil {
-			var code *ole.OleError
-			if errors.As(err, &code) && uint32(code.Code()) == 0x80070002 {
+			if taskNotFound(err) {
 				return nil
 			}
 			return err
@@ -131,6 +155,8 @@ func removeSchedule(id string) error {
 		response, err := oleutil.CallMethod(folder, "DeleteTask", taskName(id), 0)
 		if err == nil {
 			response.Clear()
+		} else if taskNotFound(err) {
+			return nil
 		}
 		return err
 	})

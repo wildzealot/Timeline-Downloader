@@ -1,13 +1,15 @@
-import { type Report, num, utc } from './api'
-import { AccessHelp, issueSummary } from './access'
+import { type Book, type Report, num, utc } from './api'
+import { AccessHelp, CaseConnection, issueSummary } from './access'
 import { ListChecks, ChevronDown } from 'lucide-react'
 
 export function CompareCoverage({
   report,
+  book,
   connected,
   run,
 }: {
   report: Report
+  book: Book
   connected: boolean
   run: () => void
 }) {
@@ -70,8 +72,8 @@ export function CompareCoverage({
       )}
       {report.Issues || report.Paused ? (
         <p>Resolve gaps in Investigations before comparing counts.</p>
-      ) : !connected ? (
-        <p>Reconnect to the original directory in Investigations to compare counts.</p>
+      ) : !connected || book.LiveIssue ? (
+        <CaseConnection book={book} connected={connected} />
       ) : (
         <>
           <p>

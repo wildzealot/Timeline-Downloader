@@ -20,7 +20,8 @@ func (m *mockWindows) Prepare(ctx context.Context, kind, workspace, lake string)
 	m.archive = kind + ":" + workspace
 	return ctx.Err()
 }
-func (m *mockWindows) Close() { m.closed = true }
+func (m *mockWindows) Close()          { m.closed = true }
+func (m *mockWindows) Binding() string { return strings.Repeat("A", 64) }
 
 func TestWindowsEnforcesTenant(t *testing.T) {
 	session := &mockWindows{}

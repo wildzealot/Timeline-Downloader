@@ -10,6 +10,8 @@ The sample uses synthetic records. Opening a local file or searching a case proc
 
 During a live investigation, records can contain account and device names, addresses, process details, file paths, alert evidence and other sensitive information. The working database runs in memory. Saved cases, live checkpoints and schedule settings use encryption tied to the Windows profile. The app keeps display preferences and optionally the public application and directory identifiers in local WebView2 storage.
 
+New live cases keep a hashed reference to the Microsoft account, directory and application in encrypted case data. Windows schedules also keep this reference in their encrypted settings. Builds after Preview 1 extend the check to new browser cases. This lets the app check the sign-in before resuming a case. The reference cannot sign you in. The app leaves it out of reports, event exports and the support message.
+
 **Treat exports as sensitive.** Reports, CSV, JSON, evidence ZIPs and clipboard content are unencrypted. Your choice of storage location, backups, sync tools and sharing settings affects who can read them.
 
 ## When the app contacts Microsoft

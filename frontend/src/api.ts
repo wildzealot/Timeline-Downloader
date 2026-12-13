@@ -135,6 +135,8 @@ export type Book = {
   Findings: string
   Searches: Record<string, Filter>
   CanResume: boolean
+  CaseMethod: 'windows' | 'browser' | ''
+  LiveIssue: string
   Schedulable?: boolean
   Details: boolean
 }

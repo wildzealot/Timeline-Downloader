@@ -122,6 +122,18 @@ func TestClosedCaseDailyUpdate(t *testing.T) {
 	if err != nil || updated.Added != 1 || updated.Through != now.Add(-30*time.Minute).UnixMilli() {
 		t.Fatal(updated, err)
 	}
+	// Simulate losing power after the encrypted case was replaced but
+	// before its matching schedule metadata made it to disk.
+	if err := j.save(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := executeJob(dir, j.ID, now, update); err != nil || attempts != 1 {
+		t.Fatal("replayed a committed interval", err)
+	}
+	recovered, err := readJob(dir, j.ID)
+	if err != nil || recovered.DailyStatus != updated.DailyStatus {
+		t.Fatal("did not recover the committed status", err)
+	}
 	db, _ := timeline.New("reopen")
 	defer db.Close()
 	if err = db.Load(t.Context(), path); err != nil || db.Info.Rows != 1 {
@@ -148,6 +160,25 @@ func TestClosedCaseDailyUpdate(t *testing.T) {
 	}
 	if a.RemoveLocal(filepath.Base(path)) == nil {
 		t.Fatal("deleted scheduled snapshot")
+	}
+}
+
+func TestChangedUpdateDoesNotReplaceCase(t *testing.T) {
+	dir, j, now := jobFixture(t)
+	path := j.name(dir) + ".tdcase"
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = executeJob(dir, j.ID, now, func(_ context.Context, _ defender.DailyIdentity, req defender.Scope, db *timeline.Store) error {
+		req.Devices = []string{"changed.invalid"}
+		db.Info.End = req.To
+		db.Work.Request, _ = json.Marshal(req)
+		return nil
+	})
+	after, readErr := os.ReadFile(path)
+	if err == nil || readErr != nil || string(before) != string(after) {
+		t.Fatal("saved an update with an unexpected scope", err, readErr)
 	}
 }
 func TestJobPauseAndIdentity(t *testing.T) {

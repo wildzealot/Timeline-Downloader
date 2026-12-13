@@ -8,7 +8,7 @@ import (
 )
 
 func TestCatalogAndPrivacy(t *testing.T) {
-	for _, a := range []string{Hunting, Alert, Incident, Logs, Lake, Component, Files, Login(Windows, false), Login(Windows, true), Login(Browser, false), Login(Browser, true)} {
+	for _, a := range []string{Hunting, Alert, Incident, Logs, Lake, Component, Files, WindowsCase, BrowserCase, Login(Windows, false), Login(Windows, true), Login(Browser, false), Login(Browser, true)} {
 		entry := catalog.Actions[a]
 		if entry.Need == "" || entry.Check == "" || entry.Ask == "" {
 			t.Fatal(a)

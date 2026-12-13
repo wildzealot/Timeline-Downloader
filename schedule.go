@@ -271,6 +271,10 @@ func (a *App) StopDaily(id string) error {
 	if err != nil {
 		return err
 	}
+	return stopJob(dir, id)
+}
+
+func stopJob(dir, id string) error {
 	j, err := readJob(dir, id)
 	if err != nil {
 		return err
@@ -322,6 +326,18 @@ func runScheduled(id string) error {
 		return err
 	}
 	return executeJob(dir, id, time.Now(), updateFromGraph)
+}
+
+func (j dailyJob) matchesIncrement(req defender.Scope) bool {
+	// Collections without an archive or extended history normalize the
+	// boundary to zero. All others must stay on the recent Graph path.
+	recent := req.Boundary == req.From || (req.Archive == "" && !req.Extended && req.Boundary == 0)
+	return recent && req.From == j.Through && req.To > req.From && scopeHash(req) == j.Scope
+}
+
+func (j *dailyJob) advance(dir string, through int64, added int) error {
+	j.Added, j.Through, j.Last, j.Message = added, through, through+ingestionDelay.Milliseconds(), ""
+	return j.save(dir)
 }
 
 func executeJob(dir, id string, now time.Time, update updateFn) error {
@@ -386,9 +402,21 @@ func executeJob(dir, id string, now time.Time, update updateFn) error {
 	if scopeHash(req) != j.Scope || req.To < j.Through {
 		return stop("The scheduled case changed. Review the original targets and dates.")
 	}
-	// Catch up after a missed run. A crash after an atomic case save but
-	// before updating the status file must not cause a duplicate request.
-	if req.To >= now.Add(-30*time.Minute).UnixMilli() {
+	// A case save can commit before the status file does. Repair only
+	// the exact next interval from the saved evidence, without a new query.
+	if req.To > j.Through {
+		if !j.matchesIncrement(req) {
+			return stop("The scheduled case is missing an interval. Review its coverage and dates.")
+		}
+		added, err := db.Count(ctx, timeline.Filter{From: req.From, To: req.To})
+		if err != nil {
+			return stop("Could not verify the last saved interval. Review the encrypted case.")
+		}
+		if err := j.advance(dir, req.To, added); err != nil {
+			return err
+		}
+	}
+	if req.To >= now.Add(-ingestionDelay).UnixMilli() {
 		return nil
 	}
 	next, err := nextInterval(req, now, true)
@@ -405,7 +433,8 @@ func executeJob(dir, id string, now time.Time, update updateFn) error {
 		}
 		return stop("Update failed. Check Windows sign-in, the selected table permissions and connectivity. " + err.Error())
 	}
-	if db.Info.Paused || db.Info.Issues != 0 || db.Info.End != next.To || db.Info.Rows < previous {
+	committed, err := scheduleScope(db, j.Identity, now)
+	if err != nil || !j.matchesIncrement(committed) || committed.To != next.To || db.Info.Rows < previous {
 		for _, src := range db.Info.Sources {
 			if src.Issue != "" {
 				return stop("The previous snapshot was kept. " + src.Name + " · " + src.Issue)
@@ -419,6 +448,5 @@ func executeJob(dir, id string, now time.Time, update updateFn) error {
 	if db.Save(ctx, path) != nil {
 		return stop("Could not save the update. Check free space and Windows profile access.")
 	}
-	j.Added, j.Through, j.Last, j.Message = db.Info.Rows-previous, next.To, now.UnixMilli(), ""
-	return j.save(dir)
+	return j.advance(dir, next.To, db.Info.Rows-previous)
 }

@@ -77,6 +77,8 @@ function App() {
     Findings: '',
     Searches: {},
     CanResume: false,
+    CaseMethod: '',
+    LiveIssue: '',
     Details: false,
   })
   const [details, setDetails] = useState(false)
@@ -608,6 +610,7 @@ function App() {
               details={details}
               setDetails={setDetails}
               signOnly={dialog === 'connect'}
+              caseMethod={dialog === 'connect' ? book.CaseMethod : ''}
               preferred={dialog === 'connect' && book.Details}
               setConnected={(user) => {
                 api.Notebook().then(setBook).catch(fail)
@@ -628,6 +631,7 @@ function App() {
               alerts={alerts}
               save={() => save('json', true)}
               connected={!!connected}
+              book={book}
               compare={() =>
                 void run(
                   'Comparing daily counts',

@@ -38,6 +38,7 @@ type Client struct {
 
 type windowsSession interface {
 	policy.Transporter
+	Binding() string
 	Prepare(context.Context, string, string, string) error
 	Close()
 }
@@ -66,14 +67,14 @@ func NativeSignIn(ctx context.Context, tenant, app string, details, choose bool)
 type DailyIdentity struct{ Tenant, App, Binding string }
 
 func (c *Client) DailyIdentity() (DailyIdentity, bool) {
-	if c == nil {
+	if c == nil || c.native == nil {
 		return DailyIdentity{}, false
 	}
-	broker, ok := c.native.(interface{ Binding() string })
-	if !ok || len(broker.Binding()) != 64 {
+	binding := c.native.Binding()
+	if len(binding) != 64 {
 		return DailyIdentity{}, false
 	}
-	return DailyIdentity{c.Tenant, c.app, broker.Binding()}, true
+	return DailyIdentity{c.Tenant, c.app, binding}, true
 }
 
 func ConnectDaily(ctx context.Context, identity DailyIdentity, details bool) (*Client, error) {
@@ -88,7 +89,7 @@ func ConnectDaily(ctx context.Context, identity DailyIdentity, details bool) (*C
 }
 
 func fromWindows(s windowsSession, user, tid, tenant, app string, details bool) (*Client, error) {
-	if !guid.MatchString(tid) || (tenant != "organizations" && !strings.EqualFold(tenant, tid)) {
+	if len(s.Binding()) != 64 || !guid.MatchString(tid) || (tenant != "organizations" && !strings.EqualFold(tenant, tid)) {
 		s.Close()
 		return nil, access.New(access.Login(access.Windows, details), access.Mismatch, nil)
 	}
@@ -129,7 +130,7 @@ func SignIn(ctx context.Context, tenant, app string, details bool) (*Client, err
 	if err != nil {
 		return nil, identityIssue(access.Login(access.Browser, details), err, true)
 	}
-	if !guid.MatchString(record.TenantID) || (tenant != "organizations" && !strings.EqualFold(record.TenantID, tenant)) {
+	if record.HomeAccountID == "" || !guid.MatchString(record.TenantID) || (tenant != "organizations" && !strings.EqualFold(record.TenantID, tenant)) {
 		return nil, access.New(access.Login(access.Browser, details), access.Mismatch, nil)
 	}
 	user := record.Username
