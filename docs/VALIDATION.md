@@ -4,6 +4,8 @@
 
 **Status for 0.6.0 Preview 1** — Local and simulated checks passed. A trusted managed installation, live Windows sign-in, scheduled execution and collection of real 180-day history remain unverified.
 
+**After Preview 1**, Windows Task Scheduler successfully ran a temporary task with synthetic events in a separate process. Live silent sign-in and scheduled collection from Microsoft still require an authorized pilot. See [offline checks](#what-was-tested-offline) for the exact scope.
+
 Use this checklist on an authorized Windows workstation. You can complete it without sending the project maintainers tenant access, identifiers or raw data. Check sign-in, read access and historical coverage separately.
 
 ## Before the run
@@ -50,7 +52,7 @@ If a period failed, **Collect available intervals** leaves a gap. Confirm the da
 
 ## Optional workflow checks
 
-- To check **recovery**, pause after several successful windows. Open the latest encrypted snapshot in **Investigations**, reconnect to the same tenant and choose **Resume collection**. Verify the final counts against the source.
+- To check **recovery**, pause after several successful windows. Open the latest encrypted snapshot in **Investigations**, [reconnect with the original sign-in](REFERENCE.md#reconnecting-to-a-case) and choose **Resume collection**. Verify the final counts against the source.
 - To check **alert links**, connect with the approved optional permissions and compare a known alert and incident ID with Defender. Check that nearby activity is presented separately.
 - To check **updates while the app is open**, enable daily collection for a recent completed case. Keep it open, connected and idle through the next scheduled update. Verify that the end time advances, a snapshot is saved and notes and bookmarks remain. Disconnect and confirm that daily updates stop.
 
@@ -92,14 +94,31 @@ The following checks used synthetic data on a Windows x64 development machine. T
 
 | Check | Observed result |
 | --- | --- |
-| Variable hunting limits | Simulated 3, 17, 30, 43, 60, 74, 89, 90, 122, 137, 175 and 180 days. After a simulated 10-second delay, the first collection returned exactly the expected number of daily observations for each limit. Retry recovered the remaining days when access became available. All 180 observations matched fresh daily counts after recovery. |
+| Variable hunting limits after Preview 1 | All 180 integer limits from 1 through 180 days passed twice. One set held access fixed during collection. The second moved the cutoff before transfer and again before comparison. Each simulation checked the available events, reopened an encrypted case, retried after restoring access and accounted for all 180 saved observations without duplicates. Unavailable periods stayed distinct from count differences. |
 | Moving cutoff after Preview 1 | A simulated seven-day window became partly unavailable before the count or between the count and download. Both runs kept the two accessible events. Retrying only the gap recovered the other two. A separate comparison kept two matches and reported the older saved event as unavailable. These tests use synthetic data. |
 | Simultaneous table checks | Two simulated users each checked six tables with different limits, including an empty table and a denied table. A five-minute delay and ten seconds of clock drift left all expected daily observations visible. |
 | 180-day recovery | An event per day was recovered across 27 download windows. With 90 days temporarily denied, retry filled only the gap and the reopened case had 180 events and zero duplicates. An empty older period stayed empty. |
 | Daily comparison | Two offsetting daily differences were identified despite matching overall totals. Source errors were reported separately. |
-| Windows schedule | Task Scheduler validated the task definition without registering a task. Simulated runs exercised an encrypted copy, identity checks, pausing and preservation after failures. |
-| Managed package | Windows SDK packed and unpacked two version fixtures using the same current binaries. Hashes, version ordering, publisher changes and clean extraction were checked. The installed-package check used simulated metadata. No package was signed or installed. |
+| Reconnecting after Preview 1 | Synthetic Windows and browser identities exercised the original method, directory and account checks. A mismatched account could still read saved events. The app blocked updates, schedule creation and comparison. |
+| Windows schedule after Preview 1 | A real clock trigger launched the test binary as the signed-in user. The separate process added one synthetic event to an encrypted copy, preserved the original and kept the notes. Stopping the schedule removed the task and left the copy readable. Separate tests repaired stale status after an interrupted save and rejected changed targets. |
+| Managed package | Windows SDK packed and unpacked two version fixtures using the same current binaries. Hashes, version ordering, publisher changes and clean extraction were checked. With simulated installation and signature metadata, the check detected a wrong MSIX digest and independent changes to each installed executable. No package was signed or installed. |
 | Two million events | In one 75.75-second run, the first histogram and page took 1.00 seconds, text search took 1.13 seconds, encrypted save took 4.33 seconds and reopen took 32.57 seconds. The copy was about 114 MiB. Peak sampled process memory was about 2.22 GiB. |
+
+### Repeat the offline checks
+
+On Windows, run `go test -count=1 -run '^TestSimulatedHistoryRoundTrip$' ./internal/defender` for the 360 history scenarios plus denied and empty sources. The test uses simulated service responses and local encrypted case files.
+
+To verify Task Scheduler on a permitted interactive Windows test machine, run the following from a build checkout in a new PowerShell session. Stay signed in. This opt-in test creates a temporary visible task for one occurrence under the current user. It runs the Go test binary against a disposable case without contacting Microsoft or opening the app's case library. It checks that the task is removed and the case is still readable before clearing the fixture.
+
+```powershell
+$env:TD_VALIDATE_TASK = '1'
+$env:TD_TEST_SCHEDULE = '1'
+try {
+    go test -ldflags="-H=windowsgui" -run '^TestWindows(ScheduleDefinition|TaskRoundTrip)$' -count=1 -v -timeout=2m .
+} finally {
+    Remove-Item Env:TD_VALIDATE_TASK, Env:TD_TEST_SCHEDULE
+}
+```
 
 The scale test uses small records over 180 days. It includes the parser, in-memory database, paging, notes, bookmark and encrypted case recovery. It excludes network, rendering and service limits. Larger records or two cases open during replacement can require much more memory. To repeat, use a Windows build checkout with enough free memory and disk space.
 

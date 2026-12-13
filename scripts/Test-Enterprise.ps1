@@ -71,13 +71,39 @@ try {
             }
             $check = Join-Path $PSScriptRoot 'Test-ManagedInstallation.ps1'
             $result = @(& $check -ExpectedVersion $version -SigningThumbprint $thumb)
-            if ($result.Count -ne 2 -or !$result[1].SHA256) { throw 'Managed application check failed.' }
+            if ($result.Count -ne 2 -or !$result[1].SHA256 -or $result[0].PackageComparison -ne 'Not checked') {
+                throw 'Managed application check failed.'
+            }
+            $comparison = @{
+                ExpectedVersion = $version
+                SigningThumbprint = $thumb
+                ApprovedPackage = $package
+                PackageSHA256 = (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash
+            }
+            $verified = @(& $check @comparison)
+            if ($verified.Count -ne 2 -or @($verified | Where-Object PackageComparison -ne 'Matched').Count) {
+                throw 'Installed payload verification failed.'
+            }
+            $wrong = $comparison.Clone()
+            $wrong.PackageSHA256 = '0' * 64
+            Assert-ValidationRejection { & $check @wrong } 'The MSIX does not match*'
+            foreach ($name in 'Timeline-Downloader.exe','Timeline.SignIn.exe') {
+                # Simulate another build with the same signer and version.
+                $path = Join-Path $restored $name
+                try {
+                    [IO.File]::AppendAllText($path, 'changed')
+                    Assert-ValidationRejection { & $check @comparison } "Installed file $name differs*"
+                } finally {
+                    Copy-Item -LiteralPath (Join-Path $layout $name) -Destination $path -Force
+                }
+            }
+            Assert-EnterprisePayload $layout $restored
             Assert-ValidationRejection { & $check -ExpectedVersion $priorVersion -SigningThumbprint $thumb } 'The installed package version*'
             Assert-ValidationRejection { & $check -ExpectedVersion $version -SigningThumbprint ('B' * 40) } 'Check the approved signer*'
             $fixtureSignature.TimeStamperCertificate = $null
             Assert-ValidationRejection { & $check -ExpectedVersion $version -SigningThumbprint $thumb } 'Check the approved signer*'
         }
-        Write-Output 'Registration lock, signing requirement, MSIX hashes, upgrade identity, downgrade and change rejection, and extraction recovery passed. No installer was signed or installed.'
+        Write-Output 'Registration lock, signing requirement, MSIX and installed file hashes, upgrade identity, downgrade and change rejection, and extraction recovery passed. No installer was signed or installed.'
     } finally {
         $resolved = (Resolve-Path -LiteralPath $temp.FullName).Path
         if ($resolved -eq $temp.FullName -and (Split-Path -Leaf $resolved) -like 'timeline-validation-*' -and

@@ -108,15 +108,21 @@ $settings = @{
 Use an approved test PC and the same Windows profile throughout the test.
 
 1. Record the approved MSIX hash, certificate thumbprint and four-part version internally. Verify the package signature and checksum before distribution. Use the organization's deployment channel.
-2. After installation run the read-only check below in Windows PowerShell. Use the approved executable signer's thumbprint. The script checks the [current user's installed package](https://learn.microsoft.com/en-us/powershell/module/appx/get-appxpackage?view=windowsserver2025-ps), version, architecture and status. It checks both executable signatures, timestamps and publisher against the expected signer and prints their SHA-256 digests. It does not start the app.
+2. After installation run the read-only check below in Windows PowerShell. The script checks the [current user's installed package](https://learn.microsoft.com/en-us/powershell/module/appx/get-appxpackage?view=windowsserver2025-ps), version, architecture and status. It checks both executable signatures, timestamps and publisher against the expected signer. Supply the approved MSIX and the SHA-256 digest from the trusted build record. The script verifies the package digest, then compares the installed desktop app and sign-in helper to the files inside it. It leaves the installation and cases untouched.
 3. Launch the managed app. In the sample, add a bookmark and a note, then save a case to an approved location outside the package. Close and reopen it. Complete the [live sign-in checks](VALIDATION.md#verify-windows-sign-in) separately.
 4. Before upgrading, stop Windows schedules using **Stop and keep case**. Preserve required cases outside the package and verify they reopen under the same profile. Close the app. Keep the package name, publisher, architecture and application ID stable. Increase the version.
 5. Upgrade through the approved channel and repeat the checks using the new expected version. Verify the sample note and bookmark survived, then check sign-in and fresh coverage. Recreate approved schedules from the updated installation.
 6. If verification fails, pause deployment. Preserve the cases. Use IT's tested repair or replacement package and repeat the checks. Do not assume that removing a package preserves application data or that another profile can decrypt an existing case.
 
 ```powershell
-./scripts/Test-ManagedInstallation.ps1 -ExpectedVersion 0.6.0.0 -SigningThumbprint $env:TD_SIGNER_THUMBPRINT
+./scripts/Test-ManagedInstallation.ps1 `
+    -ExpectedVersion 0.6.0.0 `
+    -SigningThumbprint $env:TD_SIGNER_THUMBPRINT `
+    -ApprovedPackage $env:TD_APPROVED_MSIX_PATH `
+    -PackageSHA256 $env:TD_APPROVED_MSIX_SHA256
 ```
+
+Set the three environment variables to the approved executable signer's certificate thumbprint, the local path to the approved installer and the independently recorded package digest. Use the version from that same record. Require **Matched** for both files. Omitting both package arguments runs the signature and version checks alone. **Not checked** means that the installed files still need to be compared with the approved build.
 
 ## Daily collection permissions
 
