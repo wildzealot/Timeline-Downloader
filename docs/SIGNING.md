@@ -43,7 +43,7 @@ Open [Actions → SignPath Windows release](https://github.com/wildzealot/Timeli
 
 | Mode | Result |
 | --- | --- |
-| `rehearse` | Default. Builds both programs, exercises signature rejection and verifies the archive. No SignPath request, release or tag. |
+| `rehearse` | Default. Builds both programs, exercises signature rejection, verifies the archive and tests publication decisions offline. No SignPath request, release or tag. |
 | `signed-draft` | Requests two signatures, verifies them and creates a draft prerelease. Use this for the first approved run. |
 | `signed-prerelease` | Performs the same checks and publishes the verified prerelease automatically. |
 
@@ -51,9 +51,11 @@ Watch the run. For a signing run, review the repository, branch, commit, filenam
 
 1. Approve **Timeline.SignIn.exe** first. The desktop job verifies this signed helper, runs its offline test and embeds it.
 2. Approve **Timeline-Downloader.exe** from the same commit. The verification job compares both Windows program digests with the original build, verifies the publisher and timestamps and confirms the signed helper is embedded byte for byte.
-3. The release job uploads the executable, ZIP and checksum manifest as a draft. It checks every uploaded digest against the local build. In automatic mode it then publishes the prerelease and verifies its tag. For a signed draft, review the successful run and the draft notes before selecting **Publish release** on GitHub.
+3. The release job checks the main branch and proposed tag before and after uploading the executable, ZIP and checksum manifest to a draft. It checks each uploaded digest against the local build. In automatic mode it publishes the verified draft by its GitHub release ID. It then rechecks the public release ID, tag, revision and all three digests. For a signed draft, review the successful run, draft notes and current main revision before selecting **Publish release** on GitHub.
 
-Each signed preview receives a new tag such as `v0.6.0-preview.signed.2`. A failed verification or declined request stops publication. If an upload or verification fails after draft creation, keep the draft unpublished. Resolve the issue and start a **new workflow run** on the current main commit. Reviewers should decline stale or unexpected requests.
+Each signed preview receives a new tag such as `v0.6.0-preview.signed.2`. A declined request or a failed check before publication stops the release. Keep a failed draft unpublished. Resolve the issue and start a **new workflow run** on the current main commit. Reviewers should decline stale or unexpected requests. If a check fails after publication, the files may already be public. Inspect the release and its hashes immediately before distributing any links.
+
+To test the release decisions locally, run `./scripts/Test-SignPathRelease.ps1` in PowerShell 7. The same tests run on the verification runner. They use temporary files, simulated signature results and simulated GitHub responses. They never sign a binary, create a tag or contact a release service. The first live run still needs SignPath approval.
 
 ## What stays separate
 
