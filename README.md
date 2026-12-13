@@ -2,10 +2,10 @@
 
 Build a timeline of Microsoft Defender XDR activity on Windows. Follow a device or account from an alert to the surrounding events, inspect the original records and save an investigation you can reopen.
 
-**[Download for Windows x64](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.5.0-preview.1/Timeline-Downloader.exe)** · [ZIP with quick start](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.5.0-preview.1/Timeline-Downloader-windows-x64.zip) · [SHA-256 checksums](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.5.0-preview.1/SHA256SUMS.txt) · [Release notes](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.5.0-preview.1)
+**[Download for Windows x64](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.6.0-preview.1/Timeline-Downloader.exe)** · [ZIP with quick start](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.6.0-preview.1/Timeline-Downloader-windows-x64.zip) · [SHA-256 checksums](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.6.0-preview.1/SHA256SUMS.txt) · [Release notes](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.6.0-preview.1)
 
 > [!IMPORTANT]
-> **0.5.0 Preview 1 is unsigned.** If signed software is required, use the [managed installation guide](docs/ADMIN.md#build-a-signed-managed-installer) with your IT team. Follow your organization's software policy. The Windows build and simulated collection tests passed. Live Microsoft sign-in and 180-day coverage still need [tenant validation](docs/VALIDATION.md).
+> **0.6.0 Preview 1 is unsigned.** If signed software is required, use the [managed installation guide](docs/ADMIN.md#build-a-signed-managed-installer) with your IT team. Follow your organization's software policy. The Windows build and simulated collection tests passed. Live Microsoft sign-in, scheduled runs and 180-day coverage still need [tenant validation](docs/VALIDATION.md). [See the offline test results](docs/VALIDATION.md#what-was-tested-offline).
 
 | What would you like to do? | Start here |
 | --- | --- |
@@ -83,7 +83,7 @@ For user activity, enter a sign-in name or Entra object ID under **User accounts
 
 ## Request up to 180 days
 
-Choose **Readiness → Check 180-day history**, or select **Last 180 days** in a new collection. Choose a source under **History older than 30 days**. The app queries available data directly. No export or import is required.
+Choose **Readiness → Check 180-day history**, or select **Last 180 days** in a new collection. For a different window, select **Time range (UTC) → Choose number of days** and enter 1–180, or select **Custom range**. Start with **History source → Automatic · Microsoft Graph**. There is no need to configure streaming, export files or know your retention policy in advance.
 
 | Source | When to choose it |
 | --- | --- |
@@ -91,13 +91,13 @@ Choose **Readiness → Check 180-day history**, or select **Last 180 days** in a
 | **Log Analytics workspace** | Your organization already retains the selected tables in a specific queryable workspace. Enter its workspace ID. |
 | **Sentinel data lake** | Experimental. Use only with an approved workspace, query access and a separate validation plan. |
 
-Check costs before querying a workspace. Even **Check sources** can incur Azure charges. For a specific workspace, switch to workspace history after 30 days unless you have confirmed 90-day hunting access for every selected table.
+Check costs before querying a workspace. Even **Check sources** can incur Azure charges. If you already use a workspace, **Choose the boundary** lets you set the handoff in days. Base it on the shortest confirmed hunting range in the selection. Run tables separately when they need different settings.
 
 [Defender can display 180 days in the portal](https://learn.microsoft.com/en-us/defender-xdr/data-privacy). [Advanced hunting](https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-overview) typically covers 30 days, or up to 90 for eligible data. Older events must already be queryable. [Enabling extended retention today](https://learn.microsoft.com/en-us/azure/sentinel/manage-table-tiers-retention-isoc) cannot recover expired history.
 
 **Without Sentinel**, choose **Automatic** first. See [how to check for existing history and build a longer record](docs/HISTORY.md). Daily collection can accumulate events going forward. It cannot retrieve data that has already expired.
 
-Review **three periods** for each table. Check the last 30 days, days 31–90 and days 91–180 separately. An empty period may mean a quiet device or missing history. A failed query leaves a gap. To verify the full range, [compare known events and counts](docs/VALIDATION.md#verify-180-days-without-file-transfers), including a record close to day 180.
+**Check sources** tests each table for the signed-in analyst. A full request checks the most recent 30 days, days 31–90 and days 91–180 separately. When Graph explicitly rejects a time range, the app tries smaller intervals within your request. The earliest match shows what was observed. Empty periods can mean quiet days or unavailable history. Failed checks stay visible as gaps. To verify the full range, [compare known events and counts](docs/VALIDATION.md#verify-180-days-without-file-transfers), including a record close to day 180.
 
 <details>
 <summary>See an example where only the first two periods returned matches</summary>
@@ -111,7 +111,22 @@ Review **three periods** for each table. Check the last 30 days, days 31–90 an
 - If sign-in requests additional consent for alert or incident details, **Try hunting only** requests just the hunting permission. You can still include alert evidence where available.
 - **Collect available intervals** collects only the table periods that passed. Missing intervals remain in **Coverage**. After access is restored, use **Investigations → Retry gaps**. If all checks fail, collection stays disabled.
 - **Review the last 30 days only** returns to the scope screen with the targets preserved. Review and confirm the shorter request yourself.
-- To accumulate future history, select **Add new activity daily while this case is open** during review or enable it later in **Investigations**. A completed case and an active connection are required. [Read how updates and checkpoints work](docs/REFERENCE.md#recovery-and-future-history).
+## Check your results and keep collecting
+
+**Compare with the source.** After a completed live collection, choose **Coverage → Compare with source**. A fresh query compares saved and current counts for each table by UTC day. Check **Different** and **Unavailable** first. **Both empty** leaves retention unconfirmed. Equal counts alone cannot confirm identical records.
+
+**Collect after closing the app.** After a recent collection using Windows sign-in, choose **Investigations → Schedule this case**. Pick a local time and confirm **Create Windows schedule**. Stay signed in to Windows. **Open latest** shows the separate encrypted copy. **Stop schedule → Stop and keep case** removes the Windows task and retains the copy. Stop it before moving the executable or upgrading.
+
+**Only while using the app.** Select **Add new activity daily while this case is open** during review to use the active connection instead. Closing the app stops this option. [Learn how both modes work](docs/HISTORY.md#accumulate-history-without-file-transfers).
+
+<details>
+<summary>See the daily comparison and Windows schedule with example data</summary>
+
+![Comparison flags two daily differences despite a matching overall total](docs/images/source-comparison.png)
+
+![Daily Windows schedules and the encrypted copy in Investigations](docs/images/daily-schedules.png)
+
+</details>
 
 ## Investigate and save
 
@@ -121,7 +136,7 @@ Review **three periods** for each table. Check the last 30 days, days 31–90 an
 | Follow an entity | Open **Entities** to explore devices, accounts, files, network activity and processes. Use **Compare** to inspect counts before and after a UTC time. |
 | Understand an alert | **Include alert evidence** uses hunting access. [Optional Graph permissions](docs/ADMIN.md#optional-access) add alert details and linked incidents. |
 | Recover interrupted work | Open the latest snapshot in **Investigations**, reconnect to the same tenant and select **Resume collection** or **Retry gaps**. |
-| Keep a live case current | Choose **Collect new activity** or enable daily updates in **Investigations**. Daily updates require an open, connected case. [How updates work](docs/REFERENCE.md#recovery-and-future-history). |
+| Keep a live case current | Choose **Collect new activity** for a single update or opt into a daily schedule in **Investigations**. [How updates work](docs/REFERENCE.md#recovery-and-future-history). |
 | Share findings | **Export** can save filtered events. **Reports** covers the entire case, even with filters applied. |
 
 Save edits to an encrypted `.tdcase` file and reopen it on the same PC with the same Windows account. **Event exports, reports, evidence ZIPs and clipboard data are unencrypted.** Keep them in approved storage and out of public GitHub issues.

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -26,6 +27,12 @@ import (
 var assets embed.FS
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "--daily" {
+		if len(os.Args) != 3 || runScheduled(os.Args[2]) != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	a := &App{}
 	err := wails.Run(&options.App{
 		Title: "Timeline Downloader", Width: 1480, Height: 970, MinWidth: 940, MinHeight: 620,
@@ -130,14 +137,21 @@ func (a *App) Connect(tenant, clientID string, details bool, method string) (str
 	return client.User, nil
 }
 
-func (a *App) Disconnect() {
+func (a *App) Disconnect() error {
 	a.mu.Lock()
+	who, scheduled := a.client.DailyIdentity()
 	if a.cancel != nil {
 		a.cancel()
 	}
 	a.client.Close()
 	a.client = nil
 	a.mu.Unlock()
+	if scheduled {
+		if err := pauseAccount(who); err != nil {
+			return errors.New("disconnected. Check scheduled updates in Investigations because Windows could not pause every task")
+		}
+	}
+	return nil
 }
 
 func (a *App) Plan(scope defender.Scope) (defender.Plan, error) {

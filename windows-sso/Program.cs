@@ -1,4 +1,5 @@
 using System.Net;
+using System.Security.Cryptography;
 using System.Net.Http.Headers;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -17,7 +18,7 @@ internal sealed record Request(
 
 internal sealed record Reply(
     string Error = "", string User = "", string Tenant = "", int Status = 0,
-    string Retry = "", int Size = 0);
+    string Retry = "", int Size = 0, string Binding = "");
 
 internal sealed class SignInException(string code) : Exception
 {
@@ -33,7 +34,7 @@ internal sealed class WindowsSession : IDisposable
     private IAccount? account;
     private string directory = "";
     private string workspace = "", lake = "", archive = "";
-    private bool details;
+    private bool details, scheduled;
     private const int MaxResponse = 96 << 20;
     private const string Graph = "https://graph.microsoft.com/v1.0/security/";
     private static readonly string[] Hunting = ["https://graph.microsoft.com/ThreatHunting.Read.All"];
@@ -83,7 +84,7 @@ internal sealed class WindowsSession : IDisposable
         }
         if (result is null)
         {
-            if (!interactive) throw new SignInException("reauth");
+            if (!interactive || scheduled) throw new SignInException("reauth");
             var prompt = client.AcquireTokenInteractive(scopes);
             if (account != null) prompt = prompt.WithAccount(account).WithTenantId(directory);
             if (choose) prompt = prompt.WithPrompt(Prompt.SelectAccount);
@@ -103,15 +104,34 @@ internal sealed class WindowsSession : IDisposable
     {
         if (client != null || !GuidValue(r.Client) || (r.Tenant != "organizations" && !GuidValue(r.Tenant)))
             throw new SignInException("registration");
-        if (r.Window == 0 || r.Owner == 0 ||
+        scheduled = r.Op == "daily";
+        if (scheduled)
+        {
+            if (r.Window != 0 || r.Choose || !GuidValue(r.Tenant) || !Environment.UserInteractive ||
+                !Regex.IsMatch(r.Reference, @"\A[A-F0-9]{64}\z"))
+                throw new SignInException("account");
+        }
+        else if (r.Window == 0 || r.Owner == 0 ||
             GetWindowThreadProcessId((nint)r.Window, out var owner) == 0 || owner != r.Owner)
             throw new SignInException("window");
         details = r.Details;
         directory = r.Tenant;
         client = Create(r.Client, r.Tenant, (nint)r.Window);
-        var signedIn = await Authorize(details ? Full : Hunting, true, r.Choose, ct);
-        return new Reply(User: signedIn.Account.Username ?? "", Tenant: directory);
+        var signedIn = await Authorize(details ? Full : Hunting, !scheduled, r.Choose, ct);
+        // A stable fingerprint binds a future silent sign-in to this exact
+        // desktop client, directory and account. It cannot authenticate anyone.
+        string binding = Fingerprint(r.Client, directory, signedIn.Account.HomeAccountId.Identifier);
+        if (scheduled && binding != r.Reference)
+        {
+            account = null;
+            throw new SignInException("account");
+        }
+        return new Reply(User: signedIn.Account.Username ?? "", Tenant: directory, Binding: binding);
     }
+
+    internal static string Fingerprint(string app, string tenant, string user) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+            string.Join("|", app, tenant, user).ToLowerInvariant())));
 
     private static string Destination(Request r, bool allowDetails, string active, string id, string name) =>
         r.Op switch
@@ -134,10 +154,11 @@ internal sealed class WindowsSession : IDisposable
 
     public async Task<(Reply,byte[])> Execute(Request r, CancellationToken ct)
     {
-        if (r.Op == "connect") return (await Connect(r, ct), []);
+        if (r.Op is "connect" or "daily") return (await Connect(r, ct), []);
         if (account is null) throw new SignInException("disconnected");
         if (r.Op == "prepare")
         {
+            if (scheduled) throw new SignInException("request");
             if (!GuidValue(r.Workspace) || (r.Reference != "logs" && r.Reference != "lake") ||
                 (r.Reference == "lake" && !Regex.IsMatch(r.Lake, @"\A[a-zA-Z0-9][a-zA-Z0-9-]{2,61}[a-zA-Z0-9]\z")))
                 throw new SignInException("workspace");
@@ -151,7 +172,7 @@ internal sealed class WindowsSession : IDisposable
         using var req = new HttpRequestMessage(r.Op is "alert" or "incident" ? HttpMethod.Get : HttpMethod.Post, url);
         if (req.Method == HttpMethod.Post) req.Content = new StringContent(r.Body, Encoding.UTF8, "application/json");
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auth.AccessToken);
-        req.Headers.UserAgent.ParseAdd("Timeline-Downloader/0.5.0");
+        req.Headers.UserAgent.ParseAdd("Timeline-Downloader/0.6.0");
         using var res = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
         if (res.Content.Headers.ContentLength > MaxResponse) return (new Reply(Status:413), []);
         using var data = new MemoryStream();
@@ -175,6 +196,10 @@ internal sealed class WindowsSession : IDisposable
         var lib = NativeLibrary.Load("msalruntime.dll", typeof(WindowsSession).Assembly, null);
         NativeLibrary.Free(lib);
         _ = Create(Guid.NewGuid().ToString(), "organizations", 0);
+        var identity = Fingerprint("client", "directory", "user");
+        if (identity.Length != 64 || identity == Fingerprint("client", "other", "user") ||
+            identity == Fingerprint("client", "directory", "other") || identity == Fingerprint("other", "directory", "user"))
+            throw new SignInException("account");
         if (Destination(new Request("alert",Reference:"a-b"),true,"","","") != Graph+"alerts_v2/a-b")
             throw new SignInException("request");
         foreach (var invalid in new []{new Request("alert",Reference:"../other"), new Request("incident", Reference:"a/2"),

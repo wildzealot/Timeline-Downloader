@@ -2,7 +2,7 @@
 
 # Live tenant validation
 
-**Status for 0.5.0 Preview 1** — Local and simulated checks passed. Windows sign-in to a real tenant and collection of real 180-day history are still unverified.
+**Status for 0.6.0 Preview 1** — Local and simulated checks passed. A trusted managed installation, live Windows sign-in, scheduled execution and collection of real 180-day history remain unverified.
 
 Use this checklist on an authorized Windows workstation. You can complete it without sending the project maintainers tenant access, identifiers or raw data. Check sign-in, read access and historical coverage separately.
 
@@ -10,7 +10,7 @@ Use this checklist on an authorized Windows workstation. You can complete it wit
 
 Use the [five work account checks](CHECK-ACCESS.md) to separate what you can verify yourself from what needs an owner’s approval.
 
-- [ ] For a managed deployment, verify the approved package signer, version and hash against IT's internal record. Check the ID fields are replaced by an organization-managed notice. For the public download, verify that your organization approves the [unsigned preview](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.5.0-preview.1) and its sign-in component. Compare the executable with the [published checksum](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.5.0-preview.1/SHA256SUMS.txt). Leave normal browser and sign-in policies in place.
+- [ ] For a managed deployment, verify the approved package signer, version and hash against IT's internal record. Check the ID fields are replaced by an organization-managed notice. For the public download, verify that your organization approves the [unsigned preview](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.6.0-preview.1) and its sign-in component. Compare the executable with the [published checksum](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.6.0-preview.1/SHA256SUMS.txt). Leave normal browser and sign-in policies in place.
 - [ ] Confirm that the [desktop registration and delegated consent](ADMIN.md#configure-windows-sign-in) already exist. Have the two registration IDs ready to enter **locally**. If these are missing, use the [internal request](ADMIN.md#request-for-it).
 - [ ] Choose one authorized test device or account. Find one event in a table you can independently read in Defender, preferably within the past 24 hours. Record its UTC time, action and target in your approved internal notes.
 - [ ] For the history test, check that the same table and target have known activity in each period below. Confirm the existing source, permitted date range and any workspace query costs. You can finish the sign-in test even if older history is unavailable.
@@ -27,7 +27,7 @@ If approval is requested or access is denied, record which step stopped. Review 
 
 ## Verify 180 days without file transfers
 
-1. Open **Readiness → Check 180-day history** for the same target and table. Select **Automatic** for the available Graph history, or select the approved workspace for older history. Keep **Start workspace history** at 30 days unless you have independently confirmed extended hunting access to 90 days for the selected table.
+1. Open **Readiness → Check 180-day history** for the same target and table. Select **Automatic** for the available Graph history, or select the approved workspace for older history. No stream or Sentinel workspace is required for **Automatic**. If using a specific workspace, set **Start workspace history** to the confirmed handoff for this table. For other day counts, select **Choose the boundary**.
 2. Choose **Check sources**. Expand the table under **Observed history by table**. Record the exact UTC boundaries, source and counts shown for each period. Independently check the same target and table in the authorized Defender or workspace interface. Use the same inclusive start and exclusive end. Keep identifiers, counts and timestamps in your internal record.
 
    | Period | What to compare |
@@ -41,11 +41,25 @@ If approval is requested or access is denied, record which step stopped. Review 
 
 If a period failed, **Collect available intervals** leaves a gap. Confirm the dates remain visible in **Coverage**. After access is restored, choose **Retry gaps** and compare the new coverage. If no period succeeded, check that **Start collection** stays disabled. Avoid changing access settings just to simulate a failure.
 
+## Verify different access ranges
+
+1. Repeat the check for each participating analyst and table. Use **Choose number of days** to test the expected limit and, where authorized, dates on either side. Preserve the original results in approved internal storage.
+2. Record the oldest matching event, empty time ranges and any failed checks separately. An accepted query can return fewer days than requested. An explicit time-range error can cause additional checks for smaller intervals.
+3. After a complete live collection, choose **Coverage → Compare with source**. Investigate each **Different** and **Unavailable** result. Review partial UTC days at the edges. Check actual event identities and counts independently in Defender. Matching daily counts cannot establish that the same records were returned.
+4. Save the encrypted case, reopen it and check that the comparison survived. Collect new activity and check that the old comparison has cleared.
+
 ## Optional workflow checks
 
 - To check **recovery**, pause after several successful windows. Open the latest encrypted snapshot in **Investigations**, reconnect to the same tenant and choose **Resume collection**. Verify the final counts against the source.
 - To check **alert links**, connect with the approved optional permissions and compare a known alert and incident ID with Defender. Check that nearby activity is presented separately.
-- To check **daily updates**, enable daily collection for a recent completed case. Keep it open, connected and idle through the next scheduled update. Verify that the end time advances, a snapshot is saved and notes and bookmarks remain. Disconnect and confirm that daily updates stop.
+- To check **updates while the app is open**, enable daily collection for a recent completed case. Keep it open, connected and idle through the next scheduled update. Verify that the end time advances, a snapshot is saved and notes and bookmarks remain. Disconnect and confirm that daily updates stop.
+
+## Verify a Windows schedule
+
+1. Follow the [schedule setup](HISTORY.md#let-windows-update-a-separate-copy) with an authorized pilot case. Confirm the task in Windows Task Scheduler belongs to the expected user and uses the approved executable.
+2. Close the app, leave Windows signed in and check after the chosen local time. Confirm no Microsoft prompt appeared, the end time advanced and **Open latest** shows expected activity. Verify the original case was unchanged.
+3. Reconnect with the same account, choose **Disconnect** and confirm the schedule is paused. Choose **Stop and keep case**. Check that the Windows task is gone and the case still opens.
+4. On a permitted test PC, complete the [managed upgrade and recovery checks](ADMIN.md#verify-a-managed-installation-or-upgrade) before wider deployment.
 
 ## Report the result
 
@@ -63,10 +77,37 @@ Days 31–90                     matched / mismatch / unverified
 Days 91–180                    matched / mismatch / unverified
 Known event near day 180       matched / missing / unavailable
 Incomplete collection windows  none / present / untested
+Daily source comparison        matched / differences / unavailable / untested
+Closed-app scheduled run       passed / blocked / untested
+Signed install and upgrade     passed / blocked / untested
 Step that stopped, if any
 Sanitized error code, if any
 ```
 
 A passing run applies only to the tested tenant, data sources, tables and dates. It cannot establish parity with every event visible in the Defender portal.
+
+## What was tested offline
+
+The following checks used synthetic data on a Windows x64 development machine. They establish local behavior only.
+
+| Check | Observed result |
+| --- | --- |
+| Variable hunting limits | Simulated 3, 17, 30, 43, 60, 74, 89, 90, 122, 137, 175 and 180 days. The checks stayed within the requested dates. |
+| 180-day recovery | An event per day was recovered across 27 download windows. With 90 days temporarily denied, retry filled only the gap and the reopened case had 180 events and zero duplicates. An empty older period stayed empty. |
+| Daily comparison | Two offsetting daily differences were identified despite matching overall totals. Source errors were reported separately. |
+| Windows schedule | Task Scheduler validated the task definition without registering a task. Simulated runs exercised an encrypted copy, identity checks, pausing and preservation after failures. |
+| Managed package | Windows SDK packed and unpacked two version fixtures using the same current binaries. Hashes, version ordering, publisher changes and clean extraction were checked. The installed-package check used simulated metadata. No package was signed or installed. |
+| Two million events | In one 75.75-second run, the first histogram and page took 1.00 seconds, text search took 1.13 seconds, encrypted save took 4.33 seconds and reopen took 32.57 seconds. The copy was about 114 MiB. Peak sampled process memory was about 2.22 GiB. |
+
+The scale test uses small records over 180 days. It includes the parser, in-memory database, paging, notes, bookmark and encrypted case recovery. It excludes network, rendering and service limits. Larger records or two cases open during replacement can require much more memory. To repeat, use a Windows build checkout with enough free memory and disk space.
+
+```powershell
+$env:TIMELINE_SCALE_TEST = '1'
+try {
+    go test ./internal/timeline -count=1 -timeout 40m -run '^TestLargeInvestigation$' -v
+} finally {
+    Remove-Item Env:TIMELINE_SCALE_TEST
+}
+```
 
 [Back to the user guide](../README.md) · [Admin setup](ADMIN.md) · [Coverage details](REFERENCE.md#what-coverage-means)

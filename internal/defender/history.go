@@ -43,8 +43,8 @@ func (s Scope) cut(now time.Time) int64 {
 		return s.Boundary
 	}
 	days := 30
-	if s.Archive != "" && s.ArchiveAfter == 90 {
-		days = 90
+	if s.Archive != "" && s.ArchiveAfter > 0 {
+		days = s.ArchiveAfter
 	}
 	cut := now.Add(-time.Duration(days) * 24 * time.Hour).UnixMilli()
 	if cut-s.From < 60000 {
@@ -288,52 +288,24 @@ func (c *Client) Preflight(ctx context.Context, s Scope, progress timeline.Progr
 		return p, archiveErr
 	}
 	parts := s.checks(p, now)
+	done := 0
 	for _, part := range parts {
 		var r Reader = c
-		field := "Timestamp"
-		if part.provider != hunting {
-			r = archive
-			field = "TimeGenerated"
-		}
 		var stop error
 		if part.provider != hunting {
+			r = archive
 			stop = archiveErr
 		}
 		for _, t := range p.Tables {
 			if ctx.Err() != nil {
 				return p, ctx.Err()
 			}
-			progress(t, len(p.Checks), len(p.Tables)*len(parts), 0)
-			chk := Check{Table: t, Provider: part.provider, From: iso(part.from), To: iso(part.to)}
-			q := query(t, s.predicate(t), part.provider, part.from, part.to) + " | summarize Expected=count(), First=min(" + field + "), Last=max(" + field + ")"
-			var rows [][]byte
-			err = stop
-			if err == nil {
-				rows, err = r.Query(ctx, q, part.from, part.to)
-			}
-			var result struct {
-				Expected    json.Number
-				First, Last string
-			}
-			if err == nil {
-				if len(rows) != 1 || json.Unmarshal(rows[0], &result) != nil {
-					err = errors.New("missing count")
-				} else {
-					var count int64
-					count, err = result.Expected.Int64()
-					if count < 0 {
-						err = errors.New("invalid count")
-					}
-					chk.Rows, chk.First, chk.Last = int(count), result.First, result.Last
-				}
-			}
-			if err != nil {
-				if errors.Is(err, errAccess) || errors.Is(err, errThrottled) {
-					stop = err
-				}
-				chk.Issue = err.Error()
-			}
-			p.Checks = append(p.Checks, chk)
+			progress(t, done, len(p.Tables)*len(parts), 0)
+			done++
+			// Only split explicit Graph date errors. Never multiply requests
+			// on permission denials, throttling, workspace errors or zeros.
+			budget := 6
+			p.Checks = append(p.Checks, probe(ctx, r, s, t, part, &stop, &budget)...)
 		}
 	}
 	if err := ctx.Err(); err != nil {

@@ -18,22 +18,66 @@ try {
     if (!$rejected) { throw 'Enterprise build allowed missing signing inputs.' }
     $tools = Get-EnterpriseTools
     $temp = [IO.Directory]::CreateTempSubdirectory('timeline-validation-')
-    $package = Join-Path $temp.FullName 'validation.msix'
-    $layout = Join-Path $temp.FullName 'layout'
-    $unpacked = Join-Path $temp.FullName 'unpacked'
     try {
         $version = (Get-Content -Raw -LiteralPath wails.json | ConvertFrom-Json).info.productVersion + '.0'
-        New-EnterpriseLayout $layout 'release/Timeline-Downloader.exe' 'internal/winlogin/payload/Timeline.SignIn.exe' 'CN=Test & Validation' 'Test & Validation' $version
         $pack = Join-Path $tools 'MakeAppx.exe'
-        & $pack pack /d $layout /p $package /h SHA256
-        & $pack unpack /p $package /d $unpacked
-        foreach ($item in Get-ChildItem -LiteralPath $layout -File -Recurse) {
-            $dest = Join-Path $unpacked ([IO.Path]::GetRelativePath($layout, $item.FullName))
-            if ((Get-FileHash -LiteralPath $item.FullName).Hash -ne (Get-FileHash -LiteralPath $dest).Hash) {
-                throw "Round-trip hash mismatch for $($item.Name)."
-            }
+        $priorVersion = '0.5.0.0'
+        # Use the same synthetic publisher and current executables for both version fixtures.
+        foreach ($v in $priorVersion,$version) {
+            $package = Join-Path $temp.FullName "$v.msix"
+            $layout = Join-Path $temp.FullName "layout-$v"
+            $unpacked = Join-Path $temp.FullName "unpacked-$v"
+            New-EnterpriseLayout $layout 'release/Timeline-Downloader.exe' 'internal/winlogin/payload/Timeline.SignIn.exe' 'CN=Test & Validation' 'Test & Validation' $v
+            & $pack pack /d $layout /p $package /h SHA256
+            & $pack unpack /p $package /d $unpacked
+            Assert-EnterprisePayload $layout $unpacked
         }
-        Write-Output 'Registration lock, signing requirement, MSIX layout and unpacked hashes passed. No installer was signed or installed.'
+        $old = Join-Path $temp.FullName "unpacked-$priorVersion/AppxManifest.xml"
+        $new = Join-Path $unpacked 'AppxManifest.xml'
+        Assert-EnterpriseUpgrade $old $new
+        function Assert-ValidationRejection([scriptblock]$Action, [string]$Expected) {
+            try { & $Action } catch {
+                if ($_.Exception.Message -like $Expected) { return }
+                throw
+            }
+            throw "Expected rejection matching $Expected."
+        }
+        Assert-ValidationRejection { Assert-EnterpriseUpgrade $new $new } 'An in-place upgrade*'
+        Assert-ValidationRejection { Assert-EnterpriseUpgrade $new $old } 'An in-place upgrade*'
+        $changed = Join-Path $temp.FullName 'changed.xml'
+        $manifest = [xml](Get-Content -Raw -LiteralPath $new)
+        $manifest.Package.Identity.Publisher = 'CN=Different'
+        $manifest.Save($changed)
+        Assert-ValidationRejection { Assert-EnterpriseUpgrade $old $changed } 'Package identity changed at Publisher*'
+        $notice = Join-Path $unpacked 'QUICKSTART.txt'
+        Add-Content -LiteralPath $notice -Value 'fixture'
+        Assert-ValidationRejection { Assert-EnterprisePayload $layout $unpacked } 'Package content mismatch*'
+        $restored = Join-Path $temp.FullName 'restored'
+        & $pack unpack /p $package /d $restored
+        Assert-EnterprisePayload $layout $restored
+        # Test the read-only pilot check with scoped fixture responses. No Windows
+        # installation or certificate store is modified.
+        & {
+            $fixture = [pscustomobject]@{ Version=$version; Architecture='X64'; Status='Ok'; InstallLocation=$restored; Publisher='CN=Test & Validation' }
+            $thumb = 'A' * 40
+            $fixtureSignature = [pscustomobject]@{
+                Status='Valid'
+                TimeStamperCertificate=$true
+                SignerCertificate=[pscustomobject]@{ Thumbprint=$thumb; Subject=$fixture.Publisher }
+            }
+            function Get-AppxPackage([string]$Name) { if ($Name -eq 'TimelineDownloader.Desktop') { $fixture } }
+            function Get-AuthenticodeSignature([string]$LiteralPath) {
+                if (Test-Path -LiteralPath $LiteralPath -PathType Leaf) { $fixtureSignature }
+            }
+            $check = Join-Path $PSScriptRoot 'Test-ManagedInstallation.ps1'
+            $result = @(& $check -ExpectedVersion $version -SigningThumbprint $thumb)
+            if ($result.Count -ne 2 -or !$result[1].SHA256) { throw 'Managed application check failed.' }
+            Assert-ValidationRejection { & $check -ExpectedVersion $priorVersion -SigningThumbprint $thumb } 'The installed package version*'
+            Assert-ValidationRejection { & $check -ExpectedVersion $version -SigningThumbprint ('B' * 40) } 'Check the approved signer*'
+            $fixtureSignature.TimeStamperCertificate = $null
+            Assert-ValidationRejection { & $check -ExpectedVersion $version -SigningThumbprint $thumb } 'Check the approved signer*'
+        }
+        Write-Output 'Registration lock, signing requirement, MSIX hashes, upgrade identity, downgrade and change rejection, and extraction recovery passed. No installer was signed or installed.'
     } finally {
         $resolved = (Resolve-Path -LiteralPath $temp.FullName).Path
         if ($resolved -eq $temp.FullName -and (Split-Path -Leaf $resolved) -like 'timeline-validation-*' -and

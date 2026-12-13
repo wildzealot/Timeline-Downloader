@@ -72,6 +72,38 @@ function New-EnterpriseLayout {
     Set-Content -LiteralPath (Join-Path $Stage 'AppxManifest.xml') -Value $xml -Encoding utf8NoBOM
 }
 
+# Validate the files that Windows will unpack, including the signed binaries.
+function Assert-EnterprisePayload {
+    param([string]$Stage, [string]$Extracted)
+    foreach ($item in Get-ChildItem -LiteralPath $Stage -File -Recurse) {
+        $relative = [IO.Path]::GetRelativePath($Stage, $item.FullName)
+        $dest = Join-Path $Extracted $relative
+        if (!(Test-Path -LiteralPath $dest -PathType Leaf) -or
+            (Get-FileHash -LiteralPath $item.FullName).Hash -ne (Get-FileHash -LiteralPath $dest).Hash) {
+            throw "Package content mismatch for $relative."
+        }
+    }
+}
+
+function Assert-EnterpriseUpgrade {
+    param([string]$Previous, [string]$Next)
+    $before = ([xml](Get-Content -Raw -LiteralPath $Previous)).Package
+    $after = ([xml](Get-Content -Raw -LiteralPath $Next)).Package
+    foreach ($key in 'Name','Publisher','ProcessorArchitecture','ResourceId') {
+        if ($before.Identity.$key -cne $after.Identity.$key) {
+            throw "Package identity changed at $key."
+        }
+    }
+    foreach ($key in 'Id','Executable') {
+        if ($before.Applications.Application.$key -cne $after.Applications.Application.$key) {
+            throw "Application identity changed at $key."
+        }
+    }
+    if ([version]$after.Identity.Version -le [version]$before.Identity.Version) {
+        throw 'An in-place upgrade requires a higher version.'
+    }
+}
+
 function New-EnterpriseInstaller {
     param([string]$Tools,[string]$Executable,[string]$Broker,[Security.Cryptography.X509Certificates.X509Certificate2]$Certificate,[uri]$Server)
     $version = (Get-Content -Raw -LiteralPath 'wails.json' | ConvertFrom-Json).info.productVersion + '.0'
@@ -85,6 +117,10 @@ function New-EnterpriseInstaller {
         & (Join-Path $Tools 'MakeAppx.exe') pack /d $stage /p $package /h SHA256
         if ($LASTEXITCODE -ne 0) { throw 'Windows SDK package validation failed.' }
         Set-EnterpriseSignature $Tools $package $Certificate.Thumbprint $Server
+        $extracted = Join-Path $folder.FullName 'verified'
+        & (Join-Path $Tools 'MakeAppx.exe') unpack /p $package /d $extracted
+        if ($LASTEXITCODE -ne 0) { throw 'The signed package could not be reopened.' }
+        Assert-EnterprisePayload $stage $extracted
         $out = New-Item -ItemType Directory -Path "release/enterprise/$version" -Force
         $target = Join-Path $out.FullName $file
         Copy-Item -LiteralPath $package -Destination $target -Force

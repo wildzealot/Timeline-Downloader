@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -33,6 +32,7 @@ type Notebook struct {
 	Name, Findings     string
 	Searches           map[string]timeline.Filter
 	CanResume, Details bool
+	Schedulable        bool
 }
 
 func (a *App) Notebook() (Notebook, error) {
@@ -48,7 +48,8 @@ func (a *App) Notebook() (Notebook, error) {
 	for k, v := range work.Searches {
 		saved[k] = v
 	}
-	return Notebook{work.Name, work.Findings, saved, ok, scope.Details}, nil
+	identity, hasWindows := a.client.DailyIdentity()
+	return Notebook{work.Name, work.Findings, saved, ok, scope.Details, hasWindows && identity.Binding == work.OwnerBinding}, nil
 }
 func (a *App) edit(fn func(*timeline.Store) error) error {
 	a.mu.Lock()
@@ -222,6 +223,9 @@ func (a *App) RemoveLocal(id string) error {
 	if err != nil {
 		return err
 	}
+	if _, err := os.Lstat(strings.TrimSuffix(path, ".tdcase") + ".schedule"); !os.IsNotExist(err) {
+		return errors.New("stop the schedule before deleting its saved case")
+	}
 	return access.Local(os.Remove(path))
 }
 func (a *App) OpenCase(id string) (timeline.Report, error) {
@@ -263,6 +267,11 @@ func nextInterval(scope defender.Scope, now time.Time, automatic bool) (defender
 	}
 	scope.To = now.UnixMilli()
 	scope.Boundary = 0
+	if automatic {
+		// All automatically collected data must stay in the Graph path,
+		// even when the case uses a short custom workspace boundary.
+		scope.Boundary = scope.From
+	}
 	return scope, nil
 }
 
@@ -301,9 +310,7 @@ func (a *App) download(ctx context.Context, c *defender.Client, scope defender.S
 	if err != nil {
 		return timeline.Report{}, err
 	}
-	var nonce [8]byte
-	rand.Read(nonce[:])
-	path := filepath.Join(dir, fmt.Sprintf("%s-%x.tdcase", time.Now().UTC().Format("20060102-150405"), nonce))
+	path := filepath.Join(dir, freshID()+".tdcase")
 	if automatic && a.rolling != "" {
 		if candidate, err := localFile(a.rolling); err == nil {
 			path = candidate

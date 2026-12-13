@@ -40,9 +40,9 @@ type request struct {
 	Workspace, Lake, Reference, Body string
 }
 type reply struct {
-	Error, User, Tenant, Retry string
-	Status, Size               int
-	data                       []byte
+	Error, User, Tenant, Retry, Binding string
+	Status, Size                        int
+	data                                []byte
 }
 
 var ErrEnded = errors.New("Windows connection ended. Disconnect, then sign in again")
@@ -64,12 +64,13 @@ var messages = map[string]error{
 }
 
 type Session struct {
-	mu     sync.Mutex
-	cmd    *exec.Cmd
-	input  io.WriteCloser
-	output *bufio.Reader
-	done   chan struct{}
-	closed bool
+	mu      sync.Mutex
+	cmd     *exec.Cmd
+	input   io.WriteCloser
+	output  *bufio.Reader
+	done    chan struct{}
+	closed  bool
+	binding string
 }
 
 func (s *Session) Close() {
@@ -190,7 +191,30 @@ func Connect(ctx context.Context, tenant, app string, details, choose bool) (*Se
 		}
 		return nil, "", "", err
 	}
+	s.binding = r.Binding
 	return s, r.User, r.Tenant, nil
+}
+
+func (s *Session) Binding() string { return s.binding }
+
+func ConnectDaily(ctx context.Context, tenant, app, binding string, details bool) (*Session, string, string, error) {
+	if len(binding) != 64 || tenant == "organizations" {
+		return nil, "", "", ErrAccount
+	}
+	s, err := start()
+	if err != nil {
+		return nil, "", "", err
+	}
+	result, err := s.call(ctx, request{Op: "daily", Tenant: tenant, Client: app, Reference: binding, Details: details})
+	if err != nil || result.Binding != binding || !strings.EqualFold(result.Tenant, tenant) {
+		s.Close()
+		if err == nil {
+			err = ErrAccount
+		}
+		return nil, "", "", err
+	}
+	s.binding = result.Binding
+	return s, result.User, result.Tenant, nil
 }
 
 func (s *Session) Prepare(ctx context.Context, kind, id, name string) error {

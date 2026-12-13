@@ -251,8 +251,9 @@ export function Readiness({ connected, assessment, history, open, help }: Props)
         )}
         <h3>Build a longer history</h3>
         <p>
-          Enable daily updates during review or later in Investigations. Keep the case open and connected. The
-          app saves new activity in encrypted snapshots.
+          Enable daily updates while the case is open. With Windows sign-in, you can also schedule an
+          encrypted copy in Investigations. It can update while the app is closed and you are signed in to
+          Windows.
         </p>
         <button onClick={open}>
           Open Investigations

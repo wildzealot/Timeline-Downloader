@@ -6,11 +6,11 @@ The public preview connects to the Microsoft public cloud using the signed-in an
 
 ## Request for IT
 
-Copy this message into your internal request system. Include the [preview release](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.5.0-preview.1) for review.
+Copy this message into your internal request system. Include the [preview release](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.6.0-preview.1) for review.
 
 ```text
 Could you check whether our organization has approved Timeline Downloader
-0.5.0 Preview 1 for a read-only pilot? I want to test Windows sign-in and
+0.6.0 Preview 1 for a read-only pilot? I want to test Windows sign-in and
 one day of Defender activity for an authorized test device.
 
 Please confirm the approved deployment path for the desktop app and
@@ -43,7 +43,7 @@ An analyst who already meets these conditions can [test the existing configurati
 
 ## Configure Windows sign-in
 
-1. Review both files in the [release](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.5.0-preview.1). The preview includes an unsigned Windows x64 desktop application and a bundled, self-contained Microsoft Authentication Library (MSAL) component. Confirm endpoint policy permits both. Compare the downloaded executable with the [published SHA-256 digest](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.5.0-preview.1/SHA256SUMS.txt).
+1. Review both files in the [release](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.6.0-preview.1). The preview includes an unsigned Windows x64 desktop application and a bundled, self-contained Microsoft Authentication Library (MSAL) component. Confirm endpoint policy permits both. Compare the downloaded executable with the [published SHA-256 digest](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.6.0-preview.1/SHA256SUMS.txt).
 
    ```powershell
    Get-FileHash .\Timeline-Downloader.exe -Algorithm SHA256
@@ -97,11 +97,30 @@ $settings = @{
 ./scripts/Build.ps1 @settings
 ```
 
-4. The build signs and timestamps the helper before embedding it, signs the desktop executable, creates an [MSIX package](https://learn.microsoft.com/en-us/windows/msix/desktop/desktop-to-uwp-manual-conversion) and [signs the installer](https://learn.microsoft.com/en-us/windows/msix/package/sign-app-package-using-signtool). It verifies each signature and rejects missing timestamps. Distribute only the newly verified MSIX and checksum in `release/enterprise/<version>`. Keep the build checkout private. Never publish its intermediate executables.
+4. The build signs and timestamps the helper before embedding it, signs the desktop executable, creates an [MSIX package](https://learn.microsoft.com/en-us/windows/msix/desktop/desktop-to-uwp-manual-conversion) and [signs the installer](https://learn.microsoft.com/en-us/windows/msix/package/sign-app-package-using-signtool). It verifies each signature, rejects missing timestamps and checks the extracted payload against the staged files before copying the installer. Distribute only the newly verified MSIX and checksum in `release/enterprise/<version>`. Keep the build checkout private. Never publish its intermediate executables.
 5. Use your approved distribution channel to test installation, launch, signature trust, packaged Windows sign-in and updates. **Readiness** should show **Managed**. The installation supplies the approved directory and application IDs. The desktop backend rejects different IDs. It loads only the adjacent helper matching its embedded copy. The client and directory IDs are public identifiers visible in the application.
 6. Complete [tenant validation](VALIDATION.md) on a permitted test PC. Check the location and lifecycle of packaged app data before upgrades or removal. Preserve cases according to policy. Keep the package identity and publisher stable and increment the package version for upgrades.
 
-**Validation scope.** After a portable build, `./scripts/Test-Enterprise.ps1` checks the registration lock, missing signing inputs and SDK packaging with disposable files. It never signs, installs or publishes a package. Successful deployment and live Microsoft access require separate validation with your organization's certificate, policy and tenant.
+**Validation scope.** After a portable build, `./scripts/Test-Enterprise.ps1` checks the registration lock, missing signing inputs and SDK packaging with disposable files. It also checks upgrade identity and version ordering, detects altered contents and verifies fresh extraction from a clean package. It never signs, installs or publishes a package. Successful deployment and live Microsoft access require separate validation with your organization's certificate, policy and tenant.
+
+## Verify a managed installation or upgrade
+
+Use an approved test PC and the same Windows profile throughout the test.
+
+1. Record the approved MSIX hash, certificate thumbprint and four-part version internally. Verify the package signature and checksum before distribution. Use the organization's deployment channel.
+2. After installation run the read-only check below in Windows PowerShell. Use the approved executable signer's thumbprint. The script checks the [current user's installed package](https://learn.microsoft.com/en-us/powershell/module/appx/get-appxpackage?view=windowsserver2025-ps), version, architecture and status. It checks both executable signatures, timestamps and publisher against the expected signer and prints their SHA-256 digests. It does not start the app.
+3. Launch the managed app. In the sample, add a bookmark and a note, then save a case to an approved location outside the package. Close and reopen it. Complete the [live sign-in checks](VALIDATION.md#verify-windows-sign-in) separately.
+4. Before upgrading, stop Windows schedules using **Stop and keep case**. Preserve required cases outside the package and verify they reopen under the same profile. Close the app. Keep the package name, publisher, architecture and application ID stable. Increase the version.
+5. Upgrade through the approved channel and repeat the checks using the new expected version. Verify the sample note and bookmark survived, then check sign-in and fresh coverage. Recreate approved schedules from the updated installation.
+6. If verification fails, pause deployment. Preserve the cases. Use IT's tested repair or replacement package and repeat the checks. Do not assume that removing a package preserves application data or that another profile can decrypt an existing case.
+
+```powershell
+./scripts/Test-ManagedInstallation.ps1 -ExpectedVersion 0.6.0.0 -SigningThumbprint $env:TD_SIGNER_THUMBPRINT
+```
+
+## Daily collection permissions
+
+Scheduling is optional. Windows must allow this user to create a visible [interactive task](https://learn.microsoft.com/en-us/windows/win32/taskschd/security-contexts-for-running-tasks) and to run the selected executable at its installed path. The task uses the signed-in profile and the same approved delegated Microsoft access. There is no service account, saved password, private browser, tenant change or separate streaming destination. If policy blocks Task Scheduler or silent sign-in, use the open-case option. Verify packaging rules for app data and scheduled execution on a pilot PC before deployment.
 
 ## What runs on the workstation?
 
@@ -109,6 +128,6 @@ Use an interactive x64 session on Windows 11 or Windows 10 (version 1809 or late
 
 In Windows mode, the component asks Windows to sign the user in, makes the selected Microsoft requests and returns account identity, directory ID, query results and status to the desktop app. The interface never needs a password, session cookie or token. A workspace may require an additional Microsoft prompt for the same account.
 
-**Disconnect** ends the app connection. Existing Windows and browser sign-ins remain under Microsoft control. Optional saved IDs and display settings use local WebView2 storage. Clear saved IDs in **Display & privacy**. See [case storage and exports](REFERENCE.md#file-formats-and-data-handling) before using organizational data.
+**Disconnect** ends the app connection and pauses Windows schedules associated with that Windows sign-in. Closing the app leaves Windows schedules in place. Existing Windows and browser sign-ins remain under Microsoft control. Optional saved IDs and display settings use local WebView2 storage. Clear saved IDs in **Display & privacy**. See [case storage and exports](REFERENCE.md#file-formats-and-data-handling) before using organizational data.
 
 [Run the validation checklist](VALIDATION.md) · [Return to collection instructions](../README.md#connect-to-microsoft-defender)

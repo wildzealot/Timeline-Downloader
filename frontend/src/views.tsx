@@ -1,3 +1,5 @@
+import { Schedules } from './schedules'
+import './daily.css'
 import { AccessHelp, guideFor } from './access'
 import { useState, useEffect, useMemo } from 'react'
 import {
@@ -36,6 +38,7 @@ import {
   type Report,
   type Book,
   type Local,
+  type DailyStatus,
 } from './api'
 
 type Common = { go: (f: Partial<Filter>) => void; fail: (e: unknown) => void }
@@ -53,6 +56,7 @@ export function Investigations({
   connect,
   resume,
   nextUpdate,
+  manageDaily,
   schedule,
   disconnect,
   details,
@@ -66,11 +70,13 @@ export function Investigations({
   edit: () => void
   remove: (n: string) => void
   connect: () => void
+  manageDaily: (start: boolean, run: () => Promise<unknown>) => void
   nextUpdate: number
   schedule: (n: number) => void
   resume: (extend: boolean) => void
   disconnect: () => void
 }) {
+  const [jobs, setJobs] = useState<DailyStatus[]>([])
   const [list, setList] = useState<Local[]>([])
   const [discard, ask] = useState('')
   const [stats, setStats] = useState<Analysis>()
@@ -206,52 +212,64 @@ export function Investigations({
         )}
       </section>
       <section className="panel sheet">
+        <Schedules
+          changes={setJobs}
+          action={manageDaily}
+          connected={connected}
+          book={book}
+          details={details}
+          report={report}
+          open={open}
+          foreground={!!nextUpdate}
+        />
         <h2>Local snapshots</h2>
         <p>
           Live collections save encrypted checkpoints here. Open one to continue an interrupted collection.
           Save later edits separately.
         </p>
-        {!list.length && (
+        {!list.filter((x) => !jobs.some((j) => j.ID + '.tdcase' === x.ID)).length && (
           <div className="blank">
             <FolderLock />
             <h3>No live collections yet</h3>
             <p>Completed and interrupted runs will appear here.</p>
           </div>
         )}
-        {list.map((x) => (
-          <div className="item" key={x.ID}>
-            {discard === x.ID ? (
-              <>
-                <span>Delete this local snapshot permanently?</span>
-                <button onClick={() => ask('')}>Keep</button>
-                <button
-                  className="danger"
-                  onClick={() =>
-                    api
-                      .RemoveLocal(x.ID)
-                      .then(() => {
-                        setList(list.filter((row) => row.ID !== x.ID))
-                        ask('')
-                      })
-                      .catch(fail)
-                  }
-                >
-                  Delete
-                </button>
-              </>
-            ) : (
-              <>
-                <button className="link" title={x.ID} onClick={() => open(x.ID)}>
-                  {displayTime(x.Time)} {zone()}
-                </button>
-                <small>{(x.Bytes / 1048576).toFixed(2)} MB</small>
-                <button className="icon" title="Delete snapshot" onClick={() => ask(x.ID)}>
-                  <Trash2 />
-                </button>
-              </>
-            )}
-          </div>
-        ))}
+        {list
+          .filter((x) => !jobs.some((j) => j.ID + '.tdcase' === x.ID))
+          .map((x) => (
+            <div className="item" key={x.ID}>
+              {discard === x.ID ? (
+                <>
+                  <span>Delete this local snapshot permanently?</span>
+                  <button onClick={() => ask('')}>Keep</button>
+                  <button
+                    className="danger"
+                    onClick={() =>
+                      api
+                        .RemoveLocal(x.ID)
+                        .then(() => {
+                          setList(list.filter((row) => row.ID !== x.ID))
+                          ask('')
+                        })
+                        .catch(fail)
+                    }
+                  >
+                    Delete
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button className="link" title={x.ID} onClick={() => open(x.ID)}>
+                    {displayTime(x.Time)} {zone()}
+                  </button>
+                  <small>{(x.Bytes / 1048576).toFixed(2)} MB</small>
+                  <button className="icon" title="Delete snapshot" onClick={() => ask(x.ID)}>
+                    <Trash2 />
+                  </button>
+                </>
+              )}
+            </div>
+          ))}
       </section>
     </div>
   )

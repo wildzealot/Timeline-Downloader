@@ -89,7 +89,7 @@ func TestWindowsThreePeriodPreflightAndCollection(t *testing.T) {
 
 func TestHistoryBoundaryValidation(t *testing.T) {
 	s := scopeFor(30 * 24 * time.Hour)
-	s.ArchiveAfter = 75
+	s.ArchiveAfter = 180
 	if _, err := s.Validate(time.Now()); err == nil {
 		t.Fatal("invalid boundary")
 	}

@@ -61,6 +61,32 @@ func NativeSignIn(ctx context.Context, tenant, app string, details, choose bool)
 	return fromWindows(session, user, tid, tenant, app, details)
 }
 
+// DailyIdentity contains public registration identifiers and an account
+// fingerprint. Only the Windows broker can authorize subsequent requests.
+type DailyIdentity struct{ Tenant, App, Binding string }
+
+func (c *Client) DailyIdentity() (DailyIdentity, bool) {
+	if c == nil {
+		return DailyIdentity{}, false
+	}
+	broker, ok := c.native.(interface{ Binding() string })
+	if !ok || len(broker.Binding()) != 64 {
+		return DailyIdentity{}, false
+	}
+	return DailyIdentity{c.Tenant, c.app, broker.Binding()}, true
+}
+
+func ConnectDaily(ctx context.Context, identity DailyIdentity, details bool) (*Client, error) {
+	if !guid.MatchString(identity.Tenant) || !guid.MatchString(identity.App) || len(identity.Binding) != 64 {
+		return nil, winlogin.ErrAccount
+	}
+	session, user, tid, err := winlogin.ConnectDaily(ctx, identity.Tenant, identity.App, identity.Binding, details)
+	if err != nil {
+		return nil, identityIssue(access.Login(access.Windows, details), err, false)
+	}
+	return fromWindows(session, user, tid, identity.Tenant, identity.App, details)
+}
+
 func fromWindows(s windowsSession, user, tid, tenant, app string, details bool) (*Client, error) {
 	if !guid.MatchString(tid) || (tenant != "organizations" && !strings.EqualFold(tenant, tid)) {
 		s.Close()
@@ -69,7 +95,7 @@ func fromWindows(s windowsSession, user, tid, tenant, app string, details bool) 
 	if user == "" {
 		user = "Connected work account"
 	}
-	p := runtime.NewPipeline("timeline-downloader", "v0.5.0", runtime.PipelineOptions{}, &policy.ClientOptions{
+	p := runtime.NewPipeline("timeline-downloader", "v0.6.0", runtime.PipelineOptions{}, &policy.ClientOptions{
 		Transport: s, Retry: retryOptions(),
 	})
 	return &Client{pipe: p, native: s, User: user, Tenant: tid, app: app, Details: details}, nil
@@ -113,7 +139,7 @@ func SignIn(ctx context.Context, tenant, app string, details bool) (*Client, err
 	return &Client{pipe: pipeline(cred, scopes), User: user, Tenant: record.TenantID, cred: cred, app: app, account: record.HomeAccountID, Details: details}, nil
 }
 func pipeline(cred azcore.TokenCredential, scopes []string) runtime.Pipeline {
-	return runtime.NewPipeline("timeline-downloader", "v0.5.0", runtime.PipelineOptions{
+	return runtime.NewPipeline("timeline-downloader", "v0.6.0", runtime.PipelineOptions{
 		PerRetry: []policy.Policy{runtime.NewBearerTokenPolicy(cred, scopes, nil)},
 	}, &policy.ClientOptions{
 		Transport: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
@@ -121,6 +147,7 @@ func pipeline(cred azcore.TokenCredential, scopes []string) runtime.Pipeline {
 	})
 }
 
+var errDateRange = errors.New("Graph rejected this date range. Check the available history for this table")
 var errLimit = errors.New("response exceeded the service limit")
 var errTableAccess = errors.New("access denied (403). Check your hunting permissions and table access")
 var errAccess = errors.New("access denied or expired. Check delegated permissions, Defender roles and licensing, then reconnect")
@@ -160,6 +187,9 @@ func (c *Client) Query(ctx context.Context, kql string, from, to time.Time) ([][
 			msg := strings.ToLower(body.Error.Message)
 			if strings.Contains(msg, "result") && (strings.Contains(msg, "exceed") || strings.Contains(msg, "too large") || strings.Contains(msg, "truncat")) {
 				return nil, errLimit
+			}
+			if strings.Contains(msg, "retention") || strings.Contains(msg, "time range") || strings.Contains(msg, "date range") || strings.Contains(msg, "timespan") {
+				return nil, errDateRange
 			}
 			return nil, errors.New("query rejected (400). Check table availability, licensing and date range")
 		}

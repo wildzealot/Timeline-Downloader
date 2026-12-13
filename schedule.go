@@ -1,0 +1,424 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"timeline-downloader/internal/defender"
+	"timeline-downloader/internal/timeline"
+	"timeline-downloader/internal/vault"
+)
+
+var errSchedule = errors.New("invalid daily update reference")
+
+// Public panel data is separate from the encrypted local account binding.
+type DailyStatus struct {
+	ID, Name, At, State, Message string
+	Through, Last                int64
+	Added                        int
+}
+type dailyJob struct {
+	DailyStatus
+	Identity   defender.DailyIdentity
+	Scope      [32]byte
+	Executable string
+}
+
+func validSchedule(id string) bool        { return localName.MatchString(id + ".tdcase") }
+func taskName(id string) string           { return "Timeline Downloader " + id }
+func (j dailyJob) name(dir string) string { return filepath.Join(dir, j.ID) }
+func (j dailyJob) save(dir string) error {
+	if !validSchedule(j.ID) {
+		return errSchedule
+	}
+	return vault.Save(context.Background(), j.name(dir)+".schedule", func(w io.Writer) error { return json.NewEncoder(w).Encode(j) })
+}
+func readJob(dir, id string) (dailyJob, error) {
+	var j dailyJob
+	if !validSchedule(id) {
+		return j, errSchedule
+	}
+	filename := filepath.Join(dir, id+".schedule")
+	info, err := os.Lstat(filename)
+	if err != nil || !info.Mode().IsRegular() {
+		return j, errSchedule
+	}
+	if err = vault.Load(filename, func(r io.Reader) error { return json.NewDecoder(io.LimitReader(r, 65536)).Decode(&j) }); err != nil || j.ID != id {
+		return dailyJob{}, errors.New("cannot read the schedule with this Windows profile. Check Task Scheduler and the encrypted case")
+	}
+	return j, nil
+}
+
+func (j dailyJob) paused(dir string) bool {
+	_, err := os.Lstat(j.name(dir) + ".stop")
+	return !os.IsNotExist(err)
+}
+
+func jobIDs(dir string) ([]string, error) {
+	list, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	ids := []string{}
+	for _, file := range list {
+		if id, ok := strings.CutSuffix(file.Name(), ".schedule"); ok && validSchedule(id) && file.Type().IsRegular() {
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
+}
+
+func (a *App) Schedules() ([]DailyStatus, error) {
+	dir, err := library()
+	if err != nil {
+		return nil, err
+	}
+	ids, err := jobIDs(dir)
+	if err != nil {
+		return nil, err
+	}
+	exe, _ := os.Executable()
+	statuses := []DailyStatus{}
+	for _, id := range ids {
+		j, err := readJob(dir, id)
+		if err != nil {
+			statuses = append(statuses, DailyStatus{ID: id, Name: taskName(id), State: "Review", Message: err.Error()})
+			continue
+		}
+		if j.paused(dir) {
+			j.State = "Paused"
+			if j.Message == "" {
+				j.Message = "Open the saved case and set up a new schedule after reconnecting."
+			}
+		} else if !strings.EqualFold(exe, j.Executable) {
+			j.State, j.Message = "Review", "The application location changed. Stop this schedule and set it up again from the saved case."
+		} else if unlock, err := claim(j.name(dir) + ".run"); err != nil {
+			j.State = "Updating"
+		} else {
+			unlock()
+			if time.Since(time.UnixMilli(j.Through)) > 49*time.Hour && j.State == "Scheduled" {
+				j.State, j.Message = "Overdue", "Check the Windows task, device availability and your sign-in."
+			}
+		}
+		statuses = append(statuses, j.DailyStatus)
+	}
+	return statuses, nil
+}
+
+// Never schedule a different tenant, a browser login or a case whose original
+// account cannot be verified. Old case files remain readable in the viewer.
+func scheduleScope(s *timeline.Store, who defender.DailyIdentity, now time.Time) (defender.Scope, error) {
+	var req defender.Scope
+	if s == nil || s.Info.Paused || s.Info.Issues != 0 || json.Unmarshal(s.Work.Request, &req) != nil || req.To != s.Info.End {
+		return req, errors.New("finish a live collection and resolve missing intervals before scheduling")
+	}
+	if len(who.Binding) != 64 || s.Work.OwnerBinding != who.Binding || !strings.EqualFold(s.Info.Tenant, who.Tenant) {
+		return req, errors.New("schedule a case collected by this Windows sign-in, application and directory")
+	}
+	if err := checkRegistration(who.Tenant, who.App); err != nil {
+		return req, err
+	}
+	if req.To > now.UnixMilli() || req.To < now.Add(-28*24*time.Hour).UnixMilli() {
+		return req, errors.New("review the missing dates and collect recent activity before scheduling")
+	}
+	return req, nil
+}
+
+func scopeHash(s defender.Scope) [32]byte {
+	s.From, s.To, s.Boundary = 0, 0, 0
+	b, _ := json.Marshal(s)
+	return sha256.Sum256(b)
+}
+
+func firstDaily(now time.Time, at string) (time.Time, error) {
+	clock, err := time.Parse("15:04", at)
+	if err != nil || clock.Format("15:04") != at {
+		return time.Time{}, errors.New("select a daily time")
+	}
+	start := time.Date(now.Year(), now.Month(), now.Day(), clock.Hour(), clock.Minute(), 0, 0, now.Location())
+	if !start.After(now.Add(time.Minute)) {
+		start = start.AddDate(0, 0, 1)
+	}
+	return start, nil
+}
+
+func (a *App) StartDaily(name, at string) (DailyStatus, error) {
+	ctx, end, err := a.begin()
+	if err != nil {
+		return DailyStatus{}, err
+	}
+	defer end()
+	a.mu.Lock()
+	s, client := a.store, a.client
+	a.mu.Unlock()
+	who, ok := client.DailyIdentity()
+	if !ok {
+		return DailyStatus{}, errors.New("connect with Windows sign-in to schedule updates after closing the app")
+	}
+	req, err := scheduleScope(s, who, time.Now())
+	if err != nil {
+		return DailyStatus{}, err
+	}
+	if req.Details && !client.Details {
+		return DailyStatus{}, errors.New("reconnect with alert and incident details enabled for this case")
+	}
+	name = strings.TrimSpace(name)
+	if name == "" || len([]rune(name)) > 70 {
+		return DailyStatus{}, errors.New("enter a schedule name of 1 to 70 characters")
+	}
+	first, err := firstDaily(time.Now(), at)
+	if err != nil {
+		return DailyStatus{}, err
+	}
+	dir, err := library()
+	if err != nil {
+		return DailyStatus{}, err
+	}
+	// Test the exact future sign-in path before creating a Windows task.
+	check, err := defender.ConnectDaily(ctx, who, req.Details)
+	if err != nil {
+		return DailyStatus{}, fmt.Errorf("Windows could not sign in silently as the same account. Use updates while open or reconnect. %w", err)
+	}
+	check.Close()
+	j := dailyJob{Identity: who, Scope: scopeHash(req), DailyStatus: DailyStatus{Name: name, At: at, Through: req.To, State: "Scheduled"}}
+	j.Executable, err = os.Executable()
+	if err != nil {
+		return DailyStatus{}, err
+	}
+	j.ID = freshID()
+	if err = installJob(ctx, dir, j, first, s.Save, createSchedule); err != nil {
+		return DailyStatus{}, err
+	}
+	return j.DailyStatus, nil
+}
+
+func freshID() string {
+	var nonce [8]byte
+	rand.Read(nonce[:])
+	return fmt.Sprintf("%s-%x", time.Now().UTC().Format("20060102-150405"), nonce)
+}
+
+func installJob(ctx context.Context, dir string, j dailyJob, first time.Time, save func(context.Context, string) error, install func(string, time.Time) error) error {
+	if !validSchedule(j.ID) {
+		return errSchedule
+	}
+	base := j.name(dir)
+	unlock, err := claim(base + ".run")
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	for _, ext := range []string{".schedule", ".tdcase", ".stop"} {
+		if _, err := os.Lstat(base + ext); !os.IsNotExist(err) {
+			return errSchedule
+		}
+	}
+	if err = save(ctx, base+".tdcase"); err != nil {
+		return err
+	}
+	if err = j.save(dir); err != nil {
+		os.Remove(base + ".tdcase")
+		return err
+	}
+	if ctx.Err() != nil || install(j.ID, first) != nil {
+		os.Remove(base + ".schedule")
+		os.Remove(base + ".tdcase")
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return errors.New("Windows could not register a daily task for this user. Check Task Scheduler permissions with IT. Updates while open remain available")
+	}
+	return nil
+}
+
+func pauseAccount(who defender.DailyIdentity) error {
+	dir, err := library()
+	if err != nil {
+		return err
+	}
+	ids, err := jobIDs(dir)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if j, err := readJob(dir, id); err == nil && j.Identity == who {
+			if err = os.WriteFile(j.name(dir)+".stop", nil, 0600); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// A stop marker also cancels any worker that is currently waiting for Microsoft.
+// All saved records survive stopping or re-registering a schedule.
+func (a *App) StopDaily(id string) error {
+	_, end, err := a.begin()
+	if err != nil {
+		return err
+	}
+	defer end()
+	dir, err := library()
+	if err != nil {
+		return err
+	}
+	j, err := readJob(dir, id)
+	if err != nil {
+		return err
+	}
+	base := j.name(dir)
+	if err = os.WriteFile(base+".stop", nil, 0600); err != nil {
+		return err
+	}
+	deadline := time.Now().Add(12 * time.Second)
+	for {
+		unlock, err := claim(base + ".run")
+		if err == nil {
+			defer unlock()
+			break
+		}
+		if time.Now().After(deadline) {
+			return errors.New("stop requested. Wait for the current update to exit, then choose Stop again")
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	if err = removeSchedule(id); err != nil {
+		return errors.New("updates paused. Ask IT to check and remove the Windows task named " + taskName(id))
+	}
+	if err = os.Remove(base + ".schedule"); err != nil {
+		return err
+	}
+	_ = os.Remove(base + ".stop")
+	return nil
+}
+
+type updateFn func(context.Context, defender.DailyIdentity, defender.Scope, *timeline.Store) error
+
+func updateFromGraph(ctx context.Context, who defender.DailyIdentity, scope defender.Scope, s *timeline.Store) error {
+	client, err := defender.ConnectDaily(ctx, who, scope.Details)
+	if err != nil {
+		return fmt.Errorf("Windows sign-in needs attention. Reconnect with the original work account. %w", err)
+	}
+	defer client.Close()
+	// A checkpoint must never replace the last verified scheduled snapshot.
+	return client.Download(ctx, scope, s, func(string, int, int, int) {}, func(bool) error { return nil })
+}
+
+func runScheduled(id string) error {
+	if !validSchedule(id) {
+		return errSchedule
+	}
+	dir, err := library()
+	if err != nil {
+		return err
+	}
+	return executeJob(dir, id, time.Now(), updateFromGraph)
+}
+
+func executeJob(dir, id string, now time.Time, update updateFn) error {
+	if !validSchedule(id) {
+		return errSchedule
+	}
+	unlock, err := claim(filepath.Join(dir, id+".run"))
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	j, err := readJob(dir, id)
+	if err != nil {
+		return err
+	}
+	if j.paused(dir) || j.State == "Paused" {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Minute)
+	defer cancel()
+	monitor := j
+	go func() {
+		every := time.NewTicker(time.Second)
+		defer every.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-every.C:
+				if monitor.paused(dir) {
+					cancel()
+					return
+				}
+			}
+		}
+	}()
+	stop := func(message string) error {
+		j.State, j.Message, j.Last = "Paused", message, now.UnixMilli()
+		if err := j.save(dir); err != nil {
+			_ = os.WriteFile(j.name(dir)+".stop", nil, 0600)
+			return err
+		}
+		return errors.New(message)
+	}
+	exe, err := os.Executable()
+	if err != nil || !strings.EqualFold(exe, j.Executable) {
+		return stop("The installed app changed. Set up this schedule again.")
+	}
+	db, err := timeline.New("Scheduled collection")
+	if err != nil {
+		return stop("Could not allocate a workspace. Check available memory.")
+	}
+	defer db.Close()
+	path := j.name(dir) + ".tdcase"
+	if info, err := os.Lstat(path); err != nil || !info.Mode().IsRegular() || db.Load(ctx, path) != nil {
+		return stop("Cannot open the encrypted snapshot. Check the Windows profile and local storage.")
+	}
+	req, err := scheduleScope(db, j.Identity, now)
+	if err != nil {
+		return stop(err.Error())
+	}
+	if scopeHash(req) != j.Scope || req.To < j.Through {
+		return stop("The scheduled case changed. Review the original targets and dates.")
+	}
+	// Catch up after a missed run. A crash after an atomic case save but
+	// before updating the status file must not cause a duplicate request.
+	if req.To >= now.Add(-30*time.Minute).UnixMilli() {
+		return nil
+	}
+	next, err := nextInterval(req, now, true)
+	if err != nil {
+		return stop(err.Error())
+	}
+	previous := db.Info.Rows
+	if j.paused(dir) {
+		return nil
+	}
+	if err = update(ctx, j.Identity, next, db); err != nil {
+		if ctx.Err() != nil {
+			return stop("The update stopped before completion. The previous snapshot was kept.")
+		}
+		return stop("Update failed. Check Windows sign-in, the selected table permissions and connectivity. " + err.Error())
+	}
+	if db.Info.Paused || db.Info.Issues != 0 || db.Info.End != next.To || db.Info.Rows < previous {
+		for _, src := range db.Info.Sources {
+			if src.Issue != "" {
+				return stop("The previous snapshot was kept. " + src.Name + " · " + src.Issue)
+			}
+		}
+		return stop("Some windows were incomplete. The previous snapshot was kept. Recheck access and coverage.")
+	}
+	if j.paused(dir) || ctx.Err() != nil {
+		return nil
+	}
+	if db.Save(ctx, path) != nil {
+		return stop("Could not save the update. Check free space and Windows profile access.")
+	}
+	j.Added, j.Through, j.Last, j.Message = db.Info.Rows-previous, next.To, now.UnixMilli(), ""
+	return j.save(dir)
+}

@@ -211,7 +211,11 @@ function App() {
     notify('Updated. Save the case to keep your changes.')
   }
   async function disconnect() {
-    await api.Disconnect()
+    try {
+      await api.Disconnect()
+    } catch (ex) {
+      fail(ex)
+    }
     schedule(0)
     connection('')
     assess(undefined)
@@ -314,6 +318,8 @@ function App() {
     report?.Paused ||
     (report?.Warnings?.length || 0) > 1 ||
     report?.Issues ||
+    report?.Comparison?.Unavailable ||
+    report?.Comparison?.Different ||
     report?.Undated ||
     report?.Skipped ||
     report?.Unmatched?.length
@@ -441,6 +447,16 @@ function App() {
             <Investigations
               key={refresh}
               nextUpdate={nextUpdate}
+              manageDaily={(start, call) =>
+                void run(start ? 'Creating Windows schedule' : 'Stopping daily updates', call, () => {
+                  reload((n) => n + 1)
+                  notify(
+                    start
+                      ? 'Windows schedule created. The encrypted copy will update separately.'
+                      : 'Schedule removed. The latest snapshot is in Investigations.',
+                  )
+                })
+              }
               schedule={schedule}
               go={go}
               fail={fail}
@@ -594,6 +610,7 @@ function App() {
               signOnly={dialog === 'connect'}
               preferred={dialog === 'connect' && book.Details}
               setConnected={(user) => {
+                api.Notebook().then(setBook).catch(fail)
                 assess(undefined)
                 connection(user)
               }}
@@ -606,7 +623,23 @@ function App() {
             />
           )}
           {dialog === 'coverage' && report && (
-            <Coverage report={report} alerts={alerts} save={() => save('json', true)} />
+            <Coverage
+              report={report}
+              alerts={alerts}
+              save={() => save('json', true)}
+              connected={!!connected}
+              compare={() =>
+                void run(
+                  'Comparing daily counts',
+                  () => api.CompareCounts(),
+                  (r) => {
+                    setReport(r)
+                    change(true)
+                    open('coverage')
+                  },
+                )
+              }
+            />
           )}
           {dialog === 'filters' && (
             <FilterForm

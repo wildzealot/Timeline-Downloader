@@ -16,6 +16,22 @@ export type Entry = {
   AlertID: string
 }
 export type Report = {
+  Comparison?: {
+    Checked: string
+    Matched: number
+    Empty: number
+    Different: number
+    Unavailable: number
+    Intervals: {
+      Table: string
+      Provider: string
+      From: string
+      To: string
+      Saved: number
+      Service: number
+      Issue: string
+    }[]
+  }
   Mode: string
   Paused: boolean
   Captured: string
@@ -119,7 +135,18 @@ export type Book = {
   Findings: string
   Searches: Record<string, Filter>
   CanResume: boolean
+  Schedulable?: boolean
   Details: boolean
+}
+export type DailyStatus = {
+  ID: string
+  Name: string
+  At: string
+  State: string
+  Message: string
+  Through: number
+  Last: number
+  Added: number
 }
 export type Local = { ID: string; Time: string; Bytes: number }
 export type Alert = {
@@ -178,6 +205,7 @@ export function registration([tenant, client, policy]: string[]) {
 
 interface Desktop {
   Readiness(): Promise<Environment>
+  CompareCounts(): Promise<Report>
   Sample(): Promise<Report>
   Connect(tenant: string, client: string, details: boolean, method: string): Promise<string>
   Registration(): Promise<string[]>
@@ -188,6 +216,9 @@ interface Desktop {
   Alerts(): Promise<Alert[]>
   Analyze(kind: string, q: string, cut: number): Promise<Analysis>
   Library(): Promise<Local[]>
+  Schedules(): Promise<DailyStatus[]>
+  StartDaily(name: string, at: string): Promise<DailyStatus>
+  StopDaily(id: string): Promise<void>
   RemoveLocal(id: string): Promise<void>
   OpenCase(id: string): Promise<Report>
   Resume(extend: boolean): Promise<Report>

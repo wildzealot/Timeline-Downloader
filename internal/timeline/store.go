@@ -37,6 +37,7 @@ type Source struct {
 }
 
 type Report struct {
+	Comparison                     *Reconciliation `json:",omitempty"`
 	Mode                           string
 	Captured, Tenant, Workspace    string
 	Warnings                       []string

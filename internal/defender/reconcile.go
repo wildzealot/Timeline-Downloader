@@ -1,0 +1,189 @@
+package defender
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+
+	"timeline-downloader/internal/timeline"
+)
+
+type comparisonPart struct {
+	table string
+	span
+}
+
+var incompleteCase = errors.New("finish collection and retry gaps before comparing counts")
+var invalidSummary = errors.New("the service returned an incomplete daily summary")
+
+// Make a new read-only query with a different aggregation from collection.
+// Derive the exact target predicates from the validated saved request.
+func comparisonParts(db *timeline.Store) (Scope, []comparisonPart, error) {
+	var s Scope
+	if db.Info.Paused || db.Info.Issues != 0 || json.Unmarshal(db.Work.Request, &s) != nil || s.To != db.Info.End || db.Info.Start > s.From || s.To > time.Now().UnixMilli() {
+		return s, nil, incompleteCase
+	}
+	plan, err := s.Validate(time.UnixMilli(s.To))
+	if err != nil {
+		return s, nil, err
+	}
+	byTable := map[string][]span{}
+	for _, src := range db.Info.Sources {
+		if !slices.Contains(plan.Tables, src.Name) || src.Issue != "" ||
+			!(src.Provider == hunting || src.Provider == logs && s.Archive == "logs" || src.Provider == lake && s.Archive == "lake") {
+			return s, nil, incompleteCase
+		}
+		a, e1 := time.Parse(time.RFC3339Nano, src.From)
+		b, e2 := time.Parse(time.RFC3339Nano, src.To)
+		if e1 != nil || e2 != nil || !a.Before(b) || b.Sub(a) > chunk {
+			return s, nil, incompleteCase
+		}
+		byTable[src.Name] = append(byTable[src.Name], span{src.Provider, a.UTC(), b.UTC()})
+	}
+	var parts []comparisonPart
+	for _, table := range plan.Tables {
+		windows := byTable[table]
+		sort.Slice(windows, func(i, j int) bool { return windows[i].from.Before(windows[j].from) })
+		cursor := time.UnixMilli(db.Info.Start)
+		for _, w := range windows {
+			if !cursor.Equal(w.from) {
+				return s, nil, incompleteCase
+			}
+			cursor = w.to
+			i := len(parts) - 1
+			if i >= 0 && parts[i].table == table && parts[i].provider == w.provider && w.to.Sub(parts[i].from) <= 30*24*time.Hour {
+				parts[i].to = w.to
+			} else {
+				parts = append(parts, comparisonPart{table, w})
+			}
+		}
+		if !cursor.Equal(time.UnixMilli(db.Info.End)) {
+			return s, nil, incompleteCase
+		}
+	}
+	if len(parts) == 0 {
+		return s, nil, incompleteCase
+	}
+	s.Details = false // comparing event counts never requests extra alert scopes
+	return s, parts, nil
+}
+
+func (c *Client) Reconcile(ctx context.Context, db *timeline.Store, progress timeline.Progress) (*timeline.Reconciliation, error) {
+	if c == nil || db.Info.Tenant == "" || !strings.EqualFold(c.Tenant, db.Info.Tenant) {
+		return nil, errors.New("connect to the original Microsoft directory to compare counts")
+	}
+	if db.Work.OwnerBinding != "" {
+		identity, ok := c.DailyIdentity()
+		if !ok || db.Work.OwnerBinding != identity.Binding {
+			return nil, errors.New("reconnect with the original Windows work account and application to compare counts")
+		}
+	}
+	scope, parts, err := comparisonParts(db)
+	if err != nil {
+		return nil, err
+	}
+	var archive Reader
+	for _, p := range parts {
+		if p.provider != hunting {
+			archive, err = c.prepare(ctx, scope, Plan{Boundary: scope.To})
+			if err != nil {
+				return nil, err
+			}
+			break
+		}
+	}
+	return compareCounts(ctx, scope, db, parts, c, archive, progress)
+}
+
+func serviceCounts(ctx context.Context, reader Reader, s Scope, p comparisonPart) (map[int64]int, error) {
+	field := "Timestamp"
+	if p.provider != hunting {
+		field = "TimeGenerated"
+	}
+	q := query(p.table, s.predicate(p.table), p.provider, p.from, p.to) + " | summarize Total=count() by Bucket=bin(" + field + ", 1d)"
+	rows, err := reader.Query(ctx, q, p.from, p.to)
+	if err != nil {
+		return nil, err
+	}
+	result := map[int64]int{}
+	for _, raw := range rows {
+		var row struct {
+			Total  json.Number
+			Bucket string
+		}
+		if json.Unmarshal(raw, &row) != nil {
+			return nil, invalidSummary
+		}
+		n, e1 := row.Total.Int64()
+		day, e2 := time.Parse(time.RFC3339Nano, row.Bucket)
+		id := day.Unix() / 86400
+		_, duplicated := result[id]
+		if e1 != nil || e2 != nil || duplicated || n < 0 || !day.Truncate(24*time.Hour).Equal(day) || !day.Before(p.to) || !day.Add(24*time.Hour).After(p.from) {
+			return nil, invalidSummary
+		}
+		result[id] = int(n)
+	}
+	return result, nil
+}
+
+func compareCounts(ctx context.Context, s Scope, db *timeline.Store, parts []comparisonPart, graph, archive Reader, progress timeline.Progress) (*timeline.Reconciliation, error) {
+	result := &timeline.Reconciliation{Checked: iso(time.Now())}
+	stopped := map[string]error{}
+	for i, p := range parts {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		progress(p.table, i, len(parts), db.Info.Rows)
+		saved, err := db.DailyCounts(ctx, p.table, p.from, p.to)
+		if err != nil {
+			return nil, err
+		}
+		r := graph
+		if p.provider != hunting {
+			r = archive
+		}
+		var counts map[int64]int
+		err = stopped[p.provider]
+		if err == nil {
+			err = stopped[p.provider+p.table]
+		}
+		if err == nil {
+			counts, err = serviceCounts(ctx, r, s, p)
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if errors.Is(err, errAccess) || errors.Is(err, errThrottled) {
+			stopped[p.provider] = err
+		}
+		if errors.Is(err, errTableAccess) {
+			stopped[p.provider+p.table] = err
+		}
+		for a := p.from; a.Before(p.to); {
+			b := a.Truncate(24 * time.Hour).Add(24 * time.Hour)
+			if b.After(p.to) {
+				b = p.to
+			}
+			id := a.Unix() / 86400
+			d := timeline.ComparisonDay{Table: p.table, Provider: p.provider, From: iso(a), To: iso(b), Saved: saved[id], Service: counts[id]}
+			switch {
+			case err != nil:
+				d.Issue = err.Error()
+				result.Unavailable++
+			case d.Saved != d.Service:
+				result.Different++
+			case d.Saved == 0:
+				result.Empty++
+			default:
+				result.Matched++
+			}
+			result.Intervals = append(result.Intervals, d)
+			a = b
+		}
+	}
+	return result, nil
+}

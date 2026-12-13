@@ -10,7 +10,7 @@ func TestDailyUpdateBoundaries(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	scope := defender.Scope{Devices: []string{"device"}, To: now.Add(-24 * time.Hour).UnixMilli(), Boundary: now.Add(-30 * 24 * time.Hour).UnixMilli(), Archive: "logs", Workspace: "11111111-1111-1111-1111-111111111111", ArchiveAfter: 30}
 	next, err := nextInterval(scope, now, true)
-	if err != nil || next.From != scope.To || next.To != now.Add(-30*time.Minute).UnixMilli() || next.Boundary != 0 {
+	if err != nil || next.From != scope.To || next.To != now.Add(-30*time.Minute).UnixMilli() || next.Boundary != scope.To {
 		t.Fatal(err, next)
 	}
 	plan, err := next.Validate(now)

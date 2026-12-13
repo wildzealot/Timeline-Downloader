@@ -72,8 +72,8 @@ func (s Scope) Validate(now time.Time) (Plan, error) {
 	if len(s.Accounts) > 0 {
 		plan.Tables = append(plan.Tables, accounts...)
 	}
-	if s.ArchiveAfter != 0 && s.ArchiveAfter != 30 && s.ArchiveAfter != 90 {
-		return plan, errors.New("choose a 30-day or 90-day history boundary")
+	if s.ArchiveAfter < 0 || s.ArchiveAfter > 179 {
+		return plan, errors.New("choose a history boundary between 1 and 179 days")
 	}
 	if s.Archive != "" {
 		if (s.Archive != "logs" && s.Archive != "lake") || !guid.MatchString(s.Workspace) {
@@ -165,6 +165,16 @@ func (c *Client) download(ctx context.Context, s Scope, store *timeline.Store, p
 			return err
 		}
 	}
+	if identity, ok := c.DailyIdentity(); ok {
+		if len(store.Work.Request) == 0 {
+			store.Work.OwnerBinding = identity.Binding
+		} else if store.Work.OwnerBinding != identity.Binding {
+			store.Work.OwnerBinding = ""
+		}
+	} else {
+		store.Work.OwnerBinding = ""
+	}
+	store.Info.Comparison = nil
 	store.Info.Tenant, store.Info.Workspace = c.Tenant, s.Workspace
 	s.Boundary = p.Boundary
 	store.Work.Request, _ = json.Marshal(s)

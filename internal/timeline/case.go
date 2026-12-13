@@ -12,6 +12,7 @@ import (
 // The collection request contains identifiers and scope only. Authentication
 // state is owned by the desktop session and cannot be serialized here.
 type Work struct {
+	OwnerBinding   string `json:",omitempty"`
 	Name, Findings string
 	Searches       map[string]Filter
 	Request        json.RawMessage

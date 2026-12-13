@@ -115,6 +115,9 @@ export function Collection({
   const [copied, copyRedirect] = useState(false)
   const windows = method === 'windows'
   const [after, changeAfter] = useState(30)
+  const [customAfter, setCustomAfter] = useState(45)
+  const [days, setDays] = useState(45)
+  const [customDays, editDays] = useState(false)
   const [step, setStep] = useState(connected && !signOnly ? 1 : 0)
   const [requestDetails, wantDetails] = useState(preferred || details)
   const [alerts, includeAlerts] = useState(true)
@@ -185,7 +188,8 @@ export function Collection({
         ]
       : []),
   ]
-  const [period, setPeriod] = useState(longHistory ? 180 : 1)
+  const [preset, setPeriod] = useState(longHistory ? 180 : 1)
+  const period = customDays ? days : preset
   const [from, setFrom] = useState(() => localISO(Date.now() - day))
   const [to, setTo] = useState(() => localISO(Date.now()))
   const [review, setReview] = useState<{ scope: Scope; plan: Plan }>()
@@ -243,7 +247,7 @@ export function Collection({
         }
         const scope: Scope = {
           Archive: wider ? archive : '',
-          ArchiveAfter: wider && archive ? (beyond90 ? after : 30) : 0,
+          ArchiveAfter: wider && archive ? after || customAfter : 0,
           Workspace: wider && archive ? workspace.trim() : '',
           Lake: wider && archive === 'lake' ? lake.trim() : '',
           Alerts: alerts,
@@ -293,8 +297,7 @@ export function Collection({
       setSigning(false)
     }
   }
-  const beyond90 = period > 90 || (!period && Date.now() - inputDate(from) > 90 * day + 60000)
-  const wider = period > 30 || (!period && Date.now() - inputDate(from) > 30 * day)
+  const wider = period > 1 || (!period && Date.now() - inputDate(from) > day)
   return (
     <form
       className="collector"
@@ -328,7 +331,11 @@ export function Collection({
                 type="button"
                 className="link"
                 onClick={async () => {
-                  await api.Disconnect()
+                  try {
+                    await api.Disconnect()
+                  } catch (ex) {
+                    error(message(ex))
+                  }
                   setConnected('')
                   setDetails(false)
                 }}
@@ -526,15 +533,36 @@ export function Collection({
             </label>
             <label>
               Time range (UTC)
-              <select value={period} onChange={(e) => setPeriod(+e.target.value)}>
+              <select
+                value={customDays ? -1 : period}
+                onChange={(e) => {
+                  const n = +e.target.value
+                  editDays(n === -1)
+                  if (n !== -1) setPeriod(n)
+                }}
+              >
                 {[1, 7, 14, 30, 90, 180, 0].map((d) => (
                   <option key={d} value={d}>
                     {d === 1 ? 'Last 24 hours' : d ? 'Last ' + d + ' days' : 'Custom range'}
                   </option>
                 ))}
+                <option value={-1}>Choose number of days</option>
               </select>
             </label>
-            {!period && (
+            {customDays && (
+              <label>
+                Days to check
+                <input
+                  required
+                  min={1}
+                  max={180}
+                  type="number"
+                  value={days || ''}
+                  onChange={(e) => setDays(+e.target.value)}
+                />
+              </label>
+            )}
+            {!period && !customDays && (
               <div className="pair">
                 <label>
                   From
@@ -554,9 +582,9 @@ export function Collection({
             {wider && (
               <>
                 <label>
-                  History older than 30 days
+                  History source
                   <select disabled={signing} value={archive} onChange={(e) => setArchive(e.target.value)}>
-                    <option value="">Automatic · Graph and connected Sentinel analytics</option>
+                    <option value="">Automatic · Microsoft Graph</option>
                     <option value="logs">Log Analytics workspace</option>
                     <option value="lake">Sentinel data lake · experimental</option>
                   </select>
@@ -565,15 +593,25 @@ export function Collection({
                   <>
                     <label>
                       Start workspace history
-                      <select
-                        value={beyond90 ? after : 30}
-                        disabled={!beyond90}
-                        onChange={(e) => changeAfter(+e.target.value)}
-                      >
+                      <select value={after} onChange={(e) => changeAfter(+e.target.value)}>
                         <option value={30}>After 30 days · standard hunting</option>
                         <option value={90}>After 90 days · extended hunting</option>
+                        <option value={0}>Choose the boundary</option>
                       </select>
                     </label>
+                    {!after && (
+                      <label>
+                        Use workspace for data older than this many days
+                        <input
+                          required
+                          min={1}
+                          max={179}
+                          type="number"
+                          value={customAfter || ''}
+                          onChange={(e) => setCustomAfter(+e.target.value)}
+                        />
+                      </label>
+                    )}
                     <label>
                       Workspace ID
                       <input
@@ -633,9 +671,9 @@ export function Collection({
               <p role="status">{progress || 'Checking access. Complete any Microsoft sign-in prompt.'}</p>
             )}
             <p className={wider ? 'notice' : ''}>
-              Defender usually retains 30 days of hunting data. Eligible tenants can have 90 days. A 180-day
-              request needs previously retained data. The access check queries counts and observed dates for
-              the selected targets. Short device names can match multiple domains.
+              Coverage depends on your account and each table. Automatic checks Graph without requiring a
+              workspace ID. If Graph rejects a date range, the app checks smaller intervals. Empty intervals
+              cannot establish retention. Short device names can match multiple domains.
             </p>
           </fieldset>
         </>
@@ -696,10 +734,11 @@ export function Collection({
               This is a large in-memory investigation. Consider fewer tables or devices to reduce memory use.
             </p>
           )}
-          {review.plan.Checks.some((c) => c.Issue) && wider && (
+          {review.plan.Checks.some((c) => c.Issue) && review.scope.To - review.scope.From > 30 * day && (
             <button
               type="button"
               onClick={() => {
+                editDays(false)
                 setPeriod(30)
                 setArchive('')
                 move(1)

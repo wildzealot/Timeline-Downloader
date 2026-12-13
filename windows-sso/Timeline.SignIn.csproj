@@ -13,7 +13,7 @@
     <Nullable>enable</Nullable>
     <DebugType>none</DebugType>
     <InvariantGlobalization>false</InvariantGlobalization>
-    <Version>0.5.0</Version>
+    <Version>0.6.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="../internal/access/guide.json" LogicalName="access.json" />
