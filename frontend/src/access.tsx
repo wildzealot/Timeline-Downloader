@@ -144,7 +144,7 @@ export function WorkAccess() {
           queries may incur charges.
         </li>
         <li>
-          <b>Windows.</b> Check your software policy for the unsigned desktop app and Timeline.SignIn.exe. Ask
+          <b>Windows.</b> Check your software policy for the desktop app and Timeline.SignIn.exe. Ask
           endpoint support if approval is unclear.
         </li>
       </ol>

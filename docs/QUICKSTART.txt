@@ -1,6 +1,6 @@
 Timeline Downloader 0.6.0 | Windows x64 preview
 
-The public preview is unsigned. If your organization requires signed software, use only its approved managed package. Timeline Downloader requires Microsoft Edge WebView2. Follow your organization's software policies. The service integrations were tested with simulated responses. Live Microsoft verification is pending.
+Check the release notes and Windows file properties for signature status. Use a build permitted by your organization. Timeline Downloader requires Microsoft Edge WebView2. The service integrations were tested with simulated responses. Live Microsoft verification is pending.
 
 Explore offline
 

@@ -14,6 +14,10 @@
     <DebugType>none</DebugType>
     <InvariantGlobalization>false</InvariantGlobalization>
     <Version>0.6.0</Version>
+    <Product>Timeline Downloader</Product>
+    <Company>wildzealot</Company>
+    <InformationalVersion>$(Version).0</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="../internal/access/guide.json" LogicalName="access.json" />

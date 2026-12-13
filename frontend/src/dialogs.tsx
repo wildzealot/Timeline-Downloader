@@ -370,8 +370,8 @@ export function Help({
         </p>
         <p>
           For a local archive, open a live snapshot under Investigations and use Collect new activity before
-          your existing retention expires. Repeat regularly while signed in. This app runs no unattended
-          background service.
+          your existing retention expires. Windows sign-in also supports optional daily schedules in
+          Investigations. They update a separate encrypted copy while you remain signed in to Windows.
         </p>
       </details>
       <details open>

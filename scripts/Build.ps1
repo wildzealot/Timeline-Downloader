@@ -1,5 +1,7 @@
 # Run in PowerShell 7 on Windows x64. The output stays local.
 param(
+    [ValidateSet('Full','Helper','Desktop')][string]$Stage = 'Full',
+    [switch]$SignPath,
     [switch]$Enterprise,
     [string]$PublicClientId,
     [string]$DirectoryId,
@@ -13,6 +15,12 @@ if (-not $IsWindows -or $PSVersionTable.PSVersion -lt [version]'7.4') {
 }
 Push-Location (Split-Path -Parent $PSScriptRoot)
 try {
+    . "$PSScriptRoot/Package.ps1"
+    . "$PSScriptRoot/SignPath.ps1"
+    if ($Stage -ne 'Full' -and ($Enterprise -or $PublicClientId -or $DirectoryId -or $SigningThumbprint -or $TimestampServer)) {
+        throw 'The staged public build cannot include a tenant, registration or private signing options.'
+    }
+    if ($SignPath -and $Stage -ne 'Desktop') { throw 'Use SignPath only with the Desktop stage.' }
     $extra = @()
     if ($Enterprise -and (!$PublicClientId -or !$DirectoryId -or $DirectoryId -eq 'organizations' -or !$SigningThumbprint -or !$TimestampServer)) {
         throw 'Enterprise packages require tenant and client GUIDs, a trusted signing certificate and a timestamp URL.'
@@ -46,11 +54,24 @@ try {
     Push-Location windows-sso
     try {
         dotnet restore Timeline.SignIn.csproj --locked-mode --source https://api.nuget.org/v3/index.json
-        dotnet publish Timeline.SignIn.csproj -c Release --no-restore -o ../internal/winlogin/payload
+        # The desktop runner restores for license generation only. Never
+        # republish over the verified artifact returned by SignPath.
+        if ($Stage -ne 'Desktop') {
+            dotnet publish Timeline.SignIn.csproj -c Release --no-restore -o ../internal/winlogin/payload
+        }
     } finally {
         Pop-Location
     }
-    if (!(Test-Path -LiteralPath $broker)) { throw 'Missing Windows sign-in component.' }
+    if ($Stage -eq 'Desktop') {
+        $inputBroker = 'release/unsigned-helper/Timeline.SignIn.exe'
+        if ($SignPath) {
+            $returned = 'release/signed-helper/Timeline.SignIn.exe'
+            Assert-FoundationBinary $inputBroker $returned helper
+            $inputBroker = $returned
+        }
+        Copy-Item -LiteralPath $inputBroker -Destination $broker -Force
+    }
+    Assert-TimelineMetadata $broker helper
     if ($Enterprise) {
         Set-EnterpriseSignature $tools $broker $SigningThumbprint $TimestampServer
     } elseif ($SigningThumbprint) {
@@ -58,6 +79,7 @@ try {
         if ($signed.Status -ne 'Valid' -or !$signed.TimeStamperCertificate) { throw 'The Windows sign-in component could not be signed.' }
     }
     & $broker --self-test
+    if ($Stage -eq 'Helper') { return }
     go mod download
     go mod verify
     npm.cmd --prefix frontend ci --no-fund --no-audit
@@ -67,6 +89,8 @@ try {
     go vet ./...
     go run github.com/wailsapp/wails/v2/cmd/wails@v2.17.2 build -s -skipbindings -m -platform windows/amd64 -webview2 browser -trimpath -nocolour @extra
     $exe = 'Timeline-Downloader.exe'
+    Assert-TimelineMetadata "build/bin/$exe" desktop
+    [TimelineRelease]::VerifyEmbedded((Get-Item -LiteralPath "build/bin/$exe").FullName, (Get-Item -LiteralPath $broker).FullName)
     if ($Enterprise) {
         Set-EnterpriseSignature $tools "build/bin/$exe" $SigningThumbprint $TimestampServer
         New-EnterpriseInstaller $tools "build/bin/$exe" $broker $certificate $TimestampServer
@@ -82,19 +106,7 @@ try {
         }
     }
     Copy-Item -LiteralPath 'docs/QUICKSTART.txt','LICENSE','frontend/src/notices.txt' -Destination $out.FullName -Force
-    Push-Location $out.FullName
-    try {
-        $zip = 'Timeline-Downloader-windows-x64.zip'
-        Compress-Archive -LiteralPath $exe,'QUICKSTART.txt','LICENSE','notices.txt' -DestinationPath $zip -Force
-        $items = foreach ($file in @($exe,$zip)) {
-            $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash.ToLowerInvariant()
-            "$hash  $file"
-        }
-        $items | Set-Content -Encoding ascii -LiteralPath SHA256SUMS.txt
-        $items
-    } finally {
-        Pop-Location
-    }
+    if ($Stage -eq 'Full') { New-TimelineArchive $out.FullName }
 } finally {
     Pop-Location
 }

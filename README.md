@@ -2,6 +2,12 @@
 
 Build a timeline of Microsoft Defender XDR activity on Windows. Follow a device or account from an alert to the surrounding events, inspect the original records and save an investigation you can reopen.
 
+## Downloads and code signing policy
+
+[All releases](https://github.com/wildzealot/Timeline-Downloader/releases) · [Code signing policy](docs/CODE_SIGNING.md) · [Privacy policy](docs/PRIVACY.md)
+
+The project is seeking SignPath Foundation approval for future releases. See [how signing and verification work](docs/SIGNING.md).
+
 **[Download for Windows x64](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.6.0-preview.1/Timeline-Downloader.exe)** · [ZIP with quick start](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.6.0-preview.1/Timeline-Downloader-windows-x64.zip) · [SHA-256 checksums](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.6.0-preview.1/SHA256SUMS.txt) · [Release notes](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.6.0-preview.1)
 
 > [!IMPORTANT]

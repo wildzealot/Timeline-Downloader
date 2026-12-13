@@ -1,0 +1,33 @@
+[Timeline Downloader](../README.md) / Privacy
+
+# Privacy policy
+
+Timeline Downloader is a Windows investigation tool maintained by [wildzealot](https://github.com/wildzealot). Use it only for data and systems that you are authorized to investigate.
+
+## What stays on your PC
+
+The sample uses synthetic records. Opening a local file or searching a case processes the records on the PC. The application has no developer-operated collection server, analytics service or telemetry upload. It does not send investigations to the project maintainer, GitHub or SignPath.
+
+During a live investigation, records can contain account and device names, addresses, process details, file paths, alert evidence and other sensitive information. The working database runs in memory. Saved cases, live checkpoints and schedule settings use encryption tied to the Windows profile. The app keeps display preferences and optionally the public application and directory identifiers in local WebView2 storage.
+
+**Treat exports as sensitive.** Reports, CSV, JSON, evidence ZIPs and clipboard content are unencrypted. Your choice of storage location, backups, sync tools and sharing settings affects who can read them.
+
+## When the app contacts Microsoft
+
+- Starting a connection uses Windows sign-in or the browser option you choose. Microsoft handles authentication. The app does not ask you to provide a password, a session cookie or a bearer token.
+- Source checks, collection, retries, updates and daily comparisons send the selected targets, tables, dates and query filters to Microsoft services. Optional alert and incident lookups use their identifiers. Choosing a workspace can send a query and workspace identifier to the selected Microsoft service.
+- A Windows schedule is optional. It continues requesting new activity under the same account while the desktop app is closed and you remain signed in to Windows. The Windows task exposes a generated reference and the program location. It keeps a separate encrypted case. Use **Investigations → Stop schedule → Stop and keep case** to end it.
+- Your organization and Microsoft may retain sign-in and query logs under their policies. Windows, WebView2 and certificate verification can independently contact Microsoft or certificate providers. Review the [Microsoft privacy statement](https://www.microsoft.com/en-us/privacy/privacystatement) and your organization's policies.
+
+## Retention and removal
+
+1. Stop any Windows schedules before moving, upgrading or removing the app. Save and verify any copies required by your organization.
+2. Use **Disconnect** to end the application connection. This leaves Windows and browser sign-ins under Microsoft control. Clear remembered IDs in **Display & privacy**.
+3. Manage snapshots under **Investigations**. The portable app stores snapshots and schedules in `%LOCALAPPDATA%\Timeline Downloader\Collections`. Saved cases and exports remain where you chose to save them. Follow your retention requirements. The 180-day query limit does not delete local records.
+4. Close the portable program and remove its executable and extracted distribution files to uninstall. The helper cache under `%LOCALAPPDATA%\Timeline Downloader\SignIn` may remain. Review any local storage, including WebView2 settings, separately. Use your organization's deployment channel to remove an installed managed package.
+
+## Releases and support
+
+Visiting the repository, getting a release or opening an issue is subject to the [GitHub privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement). The release workflow sends software builds and build information to SignPath only when a maintainer requests signing. See [SignPath's privacy policy](https://signpath.io/privacy-policy).
+
+For questions, use the [project issues page](https://github.com/wildzealot/Timeline-Downloader/issues). Submit only a sanitized description. Keep investigation records, screenshots of real data, internal identifiers, secrets and personal details out of public issues.
