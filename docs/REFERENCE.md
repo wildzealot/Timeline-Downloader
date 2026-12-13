@@ -1,0 +1,91 @@
+[Timeline Downloader](../README.md) / Reference
+
+# Collection and file reference
+
+[Targets](#targets) · [Coverage](#what-coverage-means) · [Recovery](#recovery-and-future-history) · [File formats](#file-formats-and-data-handling) · [Build](#build-and-release)
+
+## Targets
+
+Enter up to 100 devices and accounts in total, separated by commas or new lines. Use a full DNS name or device ID when a short name could match more than one domain. For users, a sign-in name is also called a user principal name (UPN). Choose a subset in **Activity tables** to limit the collection.
+
+| Target | Lookup and coverage |
+| --- | --- |
+| Devices | Full DNS name, short host name or 40-character Defender device ID. Short names can match multiple domains. Queries DeviceProcessEvents, DeviceNetworkEvents, DeviceFileEvents, DeviceLogonEvents, DeviceRegistryEvents, DeviceImageLoadEvents and DeviceEvents. |
+| Users | User principal name or Entra object ID. Queries IdentityLogonEvents, IdentityDirectoryEvents, IdentityQueryEvents, EntraIdSignInEvents and CloudAppEvents. Cloud event AccountId values can use a different identifier. Use object IDs when available. |
+
+## Alerts and incidents
+
+**Include alert evidence** queries the [AlertEvidence table](https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-alertevidence-table) for the specified devices and users with the same hunting permission. The alert count is by ID. The timeline includes individual evidence rows. The scope can miss an alert that only references an unrelated entity or an identifier outside the filter.
+
+For additional context, enable **Include Graph alert details and linked incidents** before sign-in. This requires delegated [SecurityAlert.Read.All](https://learn.microsoft.com/en-us/graph/api/security-alert-get?view=graph-rest-1.0) and [SecurityIncident.Read.All](https://learn.microsoft.com/en-us/graph/api/security-incident-get?view=graph-rest-1.0) and suitable roles. The app requests matching alerts and follows their incident IDs. A response can include other affected entities. Missing details are flagged. Provider guidance is displayed for review. The app does not change alert or incident state.
+
+A red diamond on the timeline marks alert evidence. The **By incident** view groups alerts with an incident ID in the source. **Surrounding activity** shows 15 minutes on either side of the selected time across devices. Time proximity alone does not establish a relationship.
+
+**Entities → Processes** links a child to a parent only when the parent's unique process ID resolves unambiguously on the same device in the displayed results. The list shows up to 1,000 matches at a time. Use search to narrow the results.
+
+## History sources
+
+[Choose a history source](../README.md#request-up-to-180-days) based on data already available in your tenant. See [optional access](ADMIN.md#optional-access) for permissions. The [published Defender for Endpoint APIs](https://learn.microsoft.com/en-us/defender-endpoint/api/exposed-apis-list) do not document an exact equivalent to the full portal timeline download.
+
+| History source | What the app requests |
+| --- | --- |
+| Automatic | Graph hunting and the connected primary analytics context. The review checks the requested portions of the last 30 days, days 31–90 and days 91–180 separately. An empty response cannot prove workspace connectivity. |
+| Log Analytics workspace | Graph for the recent 30 days (optionally 90), then the [Azure Monitor Logs query API](https://learn.microsoft.com/en-us/azure/azure-monitor/logs/api/access-api) for the older interval in one existing workspace. Requires the workspace GUID, delegated Log Analytics Data.Read and workspace read access. |
+| Sentinel data lake (experimental) | Graph for the recent 30 days (optionally 90), then the [Sentinel data lake KQL API](https://learn.microsoft.com/en-us/azure/sentinel/datalake/kql-queries-api) for older retained records. Requires workspace name, GUID, suitable query access and consent for the query service. The app requests delegated sign-in for the [documented query service audience](https://techcommunity.microsoft.com/blog/microsoftsentinelblog/running-kql-queries-on-microsoft-sentinel-data-lake-using-api/4503128). Delegated availability and table schemas need tenant validation. |
+
+The [Graph hunting API](https://learn.microsoft.com/en-us/graph/api/security-security-runhuntingquery?view=graph-rest-1.0) can fall back to the caller's primary workspace when a requested workspace is inaccessible. For this reason, the explicit Log Analytics option queries that workspace directly. Workspace requests may incur Azure charges, including the source check. The app uses an existing configuration and can prompt for the same Microsoft account again. It expects the selected event tables to exist with matching identity columns and TimeGenerated in the explicit workspace. A failed scope check is shown separately from zero matches. Raw data in cold archives or Azure Storage blobs is not automatically rehydrated.
+
+## What coverage means
+
+The desktop edition uses the [Microsoft Graph v1.0 hunting API](https://learn.microsoft.com/en-us/graph/api/security-security-runhuntingquery?view=graph-rest-1.0). Each table is queried separately in UTC windows of up to seven days, with an inclusive start and exclusive end. The app checks service counts, subdivides busy windows, retries transient failures and reports gaps. A failed or canceled replacement leaves the previous workspace available. Partially successful runs open with a coverage report.
+
+A count match checks the response for that request. It cannot establish that every event available in the portal was returned. Visibility, licensing, delayed ingestion, account aliases and retention affect the results. Portal-only events can differ from the supported APIs. The app never reads or replays portal sessions.
+
+For older or different portal activity, import authorized [Defender device timeline CSV exports](https://learn.microsoft.com/en-us/defender-xdr/entity-page-device) or existing JSONL files. Keep the source files for reference.
+
+A query from `09:00` to `10:00` UTC includes an event at `09:00`. An event at exactly `10:00` belongs in the next window. The two intervals can be joined without counting a boundary event twice. **Display & privacy** can show local time on the timeline. Collection, filter input, comparison boundaries and reports use UTC.
+
+## Recovery and future history
+
+Live runs save encrypted snapshots in `%LOCALAPPDATA%\Timeline Downloader\Collections`. A checkpoint follows the first successful collection window, then later successful windows at intervals of at least 90 seconds and again at completion or pause. A crash can lose work since the last checkpoint. **Pause collection** keeps the previous active timeline in place. Open the latest snapshot in **Investigations**, connect to the same tenant and choose **Resume collection**. **Retry gaps** retries incomplete intervals. Verified subranges are skipped. Each resumed run creates a separate snapshot. Use the delete action to remove unneeded local snapshots.
+
+**Collect new activity** extends a completed live case from its last exclusive end to the current time. It preserves prior records, notes and searches. Run it before the source expires.
+
+For a completed, recent case, use **Investigations → Collect new activity daily while this case is open**. The app schedules an update every 24 hours, leaves the most recent 30 minutes for ingestion and maintains an encrypted local snapshot. Later daily updates in the same session can replace this rolling snapshot. Use **Save case** to preserve a specific point in time. Closing the app, switching cases, signing out or encountering a failed update stops the schedule. Re-enable it when you reopen the case. If the last collection ended over 28 days ago, update manually first. Very late arrivals may require a new overlapping query. Monitor storage and delete old snapshots according to your organization's retention policy.
+
+There is no unattended service. For continuous future retention independent of this PC, a tenant administrator can separately configure [Defender streaming](https://learn.microsoft.com/en-us/defender-xdr/streaming-api) or Sentinel retention. Review access, coverage and costs first. The desktop app makes no tenant configuration changes.
+
+## File formats and data handling
+
+| Format | Use |
+| --- | --- |
+| JSONL and JSONL.gz | One event object per line. Preserves original field values, including large numeric IDs. Export reorders records by the current sort and compacts JSON. Session bookmarks and source labels stay separate. |
+| CSV and TSV import | UTF-8 or BOM-marked UTF-16 with a header. Supports common English Defender headings. A CSV row becomes a JSON object with string values. NDJSON and gzip-compressed inputs are also accepted. |
+| CSV export | Spreadsheet summary with category, source and bookmark status. Values may be shortened. Text that could be evaluated as a formula is prefixed with an apostrophe. |
+| Coverage JSON | Scope, UTC bounds in epoch milliseconds, source counts, observed times, record ID ranges, missing targets and errors. |
+| Investigation (.tdcase) | AES-256-GCM authenticated frames with a random file key protected by [Windows DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata). Use the original Windows account and PC. Losing the Windows key can make a case unrecoverable. |
+| Evidence ZIP | Manifest, exact ingested JSON record strings and SHA-256 values, separate annotations, provider details, assessment, chronology and file checksums. Hash the UTF-8 value of Raw after decoding the JSON line. File hashes in the manifest cover original successful input files, including gzip bytes. Workspace and CSV records are reconstructed JSON. Original input files are not embedded. |
+
+The app keeps readable overlapping records, including possible duplicates. Timestamps without offsets are interpreted as UTC. Numeric slash dates use US month/day order. Rows with recognized activity or entity fields but no readable time remain visible outside time filters and are excluded from the chart. Invalid JSON lines and mismatched CSV rows are counted. A broken archive, structural CSV error or JSON line over 32 MiB can exclude the whole file.
+
+The working SQLite index is in memory. Large collections and reopening a case while another is loaded may require substantial RAM. Limit targets and tables on constrained machines. Use a protected workstation and storage. Only investigations and local recovery copies use application encryption. HTML, ZIP, coverage, CSV, JSONL and clipboard output can expose sensitive data. Retain original files independently. Checksums identify changes against a trusted reference and do not attest to Microsoft provenance.
+
+Exact repeated JSON records are flagged by SHA-256. **Filters → Hide exact duplicates** keeps the first copy for viewing. All copies remain in the investigation and evidence package. Semantically equal records with different formatting can have different hashes. Local import makes no Microsoft requests. Optional remembered IDs and display preferences use WebView2 local storage. Use **Display & privacy** to clear saved IDs. Windows and browser sessions can remain active after the app disconnects.
+
+## Build and release
+
+On Windows x64 with Go 1.26, Node.js 24, .NET 10 SDK 10.0.405 or a newer patch in the same feature band, and PowerShell 7.4 or newer, run this command in the repository root.
+
+```powershell
+pwsh -File ./scripts/Build.ps1
+```
+
+The script restores locked dependencies and builds a self-contained Windows sign-in component. It checks the native library and fixed service routes offline, builds the React interface, runs Go tests and static checks, and embeds both components in a Wails executable. End users need no separate .NET installation. The `release` directory contains the executable, ZIP, notices, quick start and checksums. To compare a downloaded file with the published SHA-256 digest, use `Get-FileHash .\Timeline-Downloader.exe -Algorithm SHA256`.
+
+The public preview has no embedded Microsoft client registration. Managed builds can pass `-PublicClientId` and `-DirectoryId` with the organization's approved public identifiers. For a registered, consented [multitenant application](https://learn.microsoft.com/en-us/entra/identity-platform/howto-convert-app-to-be-multi-tenant), the directory may be `organizations`. The app binds each session to the directory Microsoft returns. Build defaults are visible in the executable. Never supply secrets.
+
+Optional signing uses `-SigningThumbprint` and `-TimestampServer` with a trusted current-user Windows code signing certificate. The script signs the Windows component and the main executable and checks signatures and timestamps before packaging. The public preview is unsigned.
+
+The manual **Windows preview** workflow uploads build artifacts. Its optional release step creates a draft prerelease for review. It does not publish automatically.
+
+[Back to the user guide](../README.md) · [Administrator guide](ADMIN.md) · [Live validation](VALIDATION.md)

@@ -1,28 +1,68 @@
+[Timeline Downloader](../README.md) / Live test checklist
+
 # Live tenant validation
 
-This preview has passed local checks using synthetic records. Windows account selection, real Defender results and extended history still need validation in an authorized tenant. Keep live evidence and identifiers in your organization's approved storage. Do not upload them to a public issue.
+**Status for 0.3.0 Preview 1** — Local and simulated checks passed. Windows sign-in to a real tenant and collection of real 180-day history are still unverified.
+
+Use this checklist on an authorized Windows workstation. You can complete it without sending the project maintainers tenant access, identifiers or raw data. Check sign-in, read access and historical coverage separately.
 
 ## Before the run
 
-- Use a test workstation where your administrator approves the application and its sign-in component. Leave the organization's browser policies in place.
-- Confirm the [Entra registration and delegated permissions](../README.md#connect-to-microsoft-defender). Use a test account with read access to the selected tables. Have a known test device or user and an independently verified event time for each period you want to check.
-- Check retention for each table with the tenant administrator. If using an existing workspace, confirm query access and approval for possible charges. The app does not provision a workspace or change retention.
-- Record the executable version and SHA-256, tenant alias, UTC start and end, table selection and intended source for each period. Use aliases for any shared summary. Keep credentials and sign-in prompts private.
+- [ ] Verify that your organization approves the [unsigned preview](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.3.0-preview.1) and its sign-in component. Compare the executable with the [published checksum](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.3.0-preview.1/SHA256SUMS.txt). Leave normal browser and sign-in policies in place.
+- [ ] Confirm that the [desktop registration and delegated consent](ADMIN.md#configure-windows-sign-in) already exist. Have the two registration IDs ready to enter **locally**. If these are missing, use the [internal request](ADMIN.md#request-for-it).
+- [ ] Choose one authorized test device or account. Find one event in a table you can independently read in Defender, preferably within the past 24 hours. Record its UTC time, action and target in your approved internal notes.
+- [ ] For the history test, check that the same table and target have known activity in each period below. Confirm the existing source, permitted date range and any workspace query costs. You can finish the sign-in test even if older history is unavailable.
 
 ## Verify Windows sign-in
 
-1. Open **New collection** and enter the public IDs. Select **Continue with Windows**. Confirm the expected work account and tenant. Complete any Microsoft prompts. The app should never ask for a password, cookie or token.
-2. Disconnect. Enable **Choose a different work account** and open the Microsoft account picker. Cancel it and confirm that the previous investigation is intact. Reconnect with the authorized test account.
-3. Collect one table for the last 24 hours. Match a known event against an independent authorized query for the same UTC interval, device or user and table. Check event time, identity and action.
-4. If enabled, compare an alert and its incident ID with the source. Treat events shown by **Surrounding activity** as time context.
+1. Open **New collection → Windows sign-in**. Enter the two public IDs. Leave **Include Graph alert details and linked incidents** off. Choose **Continue with Windows**. Complete any Microsoft prompts yourself.
+2. Confirm that **Choose what to collect** appears and **Signed in as** shows the intended account. Verify you used the approved directory. This establishes sign-in only.
+3. Under **Devices** or **User accounts**, enter just the approved target. Choose **Last 24 hours**, clear **Include alert evidence**, and select only the known table under **Activity tables**. Select **Check sources**.
+4. Confirm the scope, then **Start collection**. Check **Coverage**. Find the known event and compare its UTC time, target and action with the independent source. This verifies read access for that table and target.
+5. Use **Help & about → Disconnect**. Reopen **New collection**, select **Choose a different work account** and open the Microsoft account picker. Cancel the picker and confirm that your investigation remains intact. Reconnect with the approved account.
+
+If approval is requested or access is denied, record which step stopped. Review the [setup guide](ADMIN.md) before continuing. Use only normal Microsoft sign-in prompts.
 
 ## Verify 180 days without file transfers
 
-1. Choose **Last 180 days**. Select **Automatic** for a connected analytics source or an approved workspace for older history. For a workspace, use the 30-day boundary unless every selected table has confirmed extended hunting coverage to 90 days.
-2. Run **Check sources** and compare the results against independent queries. Use the same inclusive UTC start and exclusive end. Check the recent 30 days, days 31–90 and days 91–180 separately for each table. Record earliest and latest matches and any permissions or retention gaps. An empty period alone cannot establish availability.
-3. Start collection. Pause after several successful windows, reopen the latest encrypted snapshot from **Investigations**, then resume. Review **Coverage** for missing windows, counts, targets and duplicates. Check known records on both sides of each source boundary and one near the start of the requested range. Account for ingestion delays in any count comparison.
-4. For a completed case, enable daily updates. Leave the case open, connected and idle through the next scheduled update. Confirm the time range advances, a new snapshot appears and existing notes and bookmarks remain. Disconnect and confirm that updates stop.
+1. Start another **New collection** for the same target and table. Choose **Last 180 days**. Select **Automatic** if the history is already connected, or select the approved workspace for older history. Keep **Start workspace history** at 30 days unless you have independently confirmed extended hunting access to 90 days for the selected table.
+2. Choose **Check sources**. Record the exact UTC boundaries, source and counts shown for each period. Independently check the same target and table in the authorized Defender or workspace interface. Use the same inclusive start and exclusive end. Keep identifiers, counts and timestamps in your internal record.
+
+   | Period | What to compare |
+   | --- | --- |
+   | Most recent 30 days | Known recent event and total matches |
+   | Days 31–90 | Known mid-range event, totals and continuity across the first boundary |
+   | Days 91–180 | Totals, continuity across the second boundary and a known event near day 180 |
+
+3. Choose **Start collection**. In **Coverage**, inspect incomplete windows, missed targets and duplicate records. Compare retrieved events against the independent results, including events on both sides of each source change. Investigate any count difference, including delayed ingestion.
+4. Record a separate outcome for each period. A successful request for 180 days proves only that the request ran. If the oldest known activity is 110 days old, the remaining 70 days are unverified. Repeat for other approved targets and tables before extending the claim.
+
+## Optional workflow checks
+
+- To check **recovery**, pause after several successful windows. Open the latest encrypted snapshot in **Investigations**, reconnect to the same tenant and choose **Resume collection**. Verify the final counts against the source.
+- To check **alert links**, connect with the approved optional permissions and compare a known alert and incident ID with Defender. Check that nearby activity is presented separately.
+- To check **daily updates**, enable daily collection for a recent completed case. Keep it open, connected and idle through the next scheduled update. Verify that the end time advances, a snapshot is saved and notes and bookmarks remain. Disconnect and confirm that daily updates stop.
 
 ## Report the result
 
-Record a separate result for each account flow, source, table and time period. Mark missing access, a lack of independent evidence or unavailable retention as unverified. Record any mismatch with the UTC window and counts. A successful test covers only the sources, tables and tenant configuration tested. It cannot establish parity with every event in the Defender portal.
+Keep the detailed record inside your organization. For help, share only an approved, sanitized summary. Do not post account names, tenant or application IDs, device names, workspace details, screenshots, raw logs or case files in public issues. Never share passwords, verification codes, cookies, tokens or client secrets.
+
+Copy this template and keep the applicable choices. A period passes only when the independent evidence and counts agree for the tested scope. Mark empty or inaccessible history **unverified**. Record an unexplained difference as **mismatch**.
+
+```
+App version and Windows version
+Windows sign-in                passed / blocked / untested
+One-day event comparison       matched / mismatch / unverified
+History source                 automatic / Log Analytics / data lake
+Days 1–30                      matched / mismatch / unverified
+Days 31–90                     matched / mismatch / unverified
+Days 91–180                    matched / mismatch / unverified
+Known event near day 180       matched / missing / unavailable
+Incomplete collection windows  none / present / untested
+Step that stopped, if any
+Sanitized error code, if any
+```
+
+A passing run applies only to the tested tenant, data sources, tables and dates. It cannot establish parity with every event visible in the Defender portal.
+
+[Back to the user guide](../README.md) · [Admin setup](ADMIN.md) · [Coverage details](REFERENCE.md#what-coverage-means)
