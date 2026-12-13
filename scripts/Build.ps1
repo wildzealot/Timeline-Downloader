@@ -1,5 +1,6 @@
 # Run in PowerShell 7 on Windows x64. The output stays local.
 param(
+    [switch]$Enterprise,
     [string]$PublicClientId,
     [string]$DirectoryId,
     [string]$SigningThumbprint,
@@ -13,12 +14,21 @@ if (-not $IsWindows -or $PSVersionTable.PSVersion -lt [version]'7.4') {
 Push-Location (Split-Path -Parent $PSScriptRoot)
 try {
     $extra = @()
+    if ($Enterprise -and (!$PublicClientId -or !$DirectoryId -or $DirectoryId -eq 'organizations' -or !$SigningThumbprint -or !$TimestampServer)) {
+        throw 'Enterprise packages require tenant and client GUIDs, a trusted signing certificate and a timestamp URL.'
+    }
     if ($PublicClientId -or $DirectoryId) {
         $guidPattern = '^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$'
         if ($PublicClientId -notmatch $guidPattern -or ($DirectoryId -notmatch $guidPattern -and $DirectoryId -cne 'organizations')) {
             throw 'Specify an approved public client GUID with its directory GUID or organizations.'
         }
-        $extra = @('-ldflags', "-X main.publicClient=$PublicClientId -X main.publicTenant=$DirectoryId")
+        $extra = @('-ldflags', "-X timeline-downloader/internal/winlogin.publicClient=$PublicClientId -X timeline-downloader/internal/winlogin.publicTenant=$DirectoryId")
+    }
+    if ($Enterprise) {
+        if ([guid]$PublicClientId -eq [guid]::Empty -or [guid]$DirectoryId -eq [guid]::Empty) {
+            throw 'Enterprise packages require nonempty GUIDs.'
+        }
+        $extra[1] += ' -X timeline-downloader/internal/winlogin.enterprise=true'
     }
     if ($SigningThumbprint) {
         if ($SigningThumbprint -notmatch '^[a-f0-9]{40}$' -or !$TimestampServer -or $TimestampServer.Scheme -notin 'http','https') {
@@ -26,6 +36,11 @@ try {
         }
         $certificate = Get-ChildItem -CodeSigningCert -Path Cert:\CurrentUser\My | Where-Object Thumbprint -eq $SigningThumbprint
         if (!$certificate.HasPrivateKey) { throw 'The selected Windows code signing certificate is unavailable.' }
+    }
+    if ($Enterprise) {
+        if (!$certificate.Verify()) { throw 'The selected signing certificate must be valid and trusted.' }
+        . "$PSScriptRoot/Enterprise.ps1"
+        $tools = Get-EnterpriseTools
     }
     $broker = 'internal/winlogin/payload/Timeline.SignIn.exe'
     Push-Location windows-sso
@@ -36,7 +51,9 @@ try {
         Pop-Location
     }
     if (!(Test-Path -LiteralPath $broker)) { throw 'Missing Windows sign-in component.' }
-    if ($SigningThumbprint) {
+    if ($Enterprise) {
+        Set-EnterpriseSignature $tools $broker $SigningThumbprint $TimestampServer
+    } elseif ($SigningThumbprint) {
         $signed = Set-AuthenticodeSignature -FilePath $broker -Certificate $certificate -HashAlgorithm SHA256 -TimestampServer $TimestampServer.AbsoluteUri
         if ($signed.Status -ne 'Valid' -or !$signed.TimeStamperCertificate) { throw 'The Windows sign-in component could not be signed.' }
     }
@@ -49,8 +66,13 @@ try {
     go test -count=1 ./...
     go vet ./...
     go run github.com/wailsapp/wails/v2/cmd/wails@v2.17.2 build -s -skipbindings -m -platform windows/amd64 -webview2 browser -trimpath -nocolour @extra
-    $out = New-Item -ItemType Directory -Path 'release' -Force
     $exe = 'Timeline-Downloader.exe'
+    if ($Enterprise) {
+        Set-EnterpriseSignature $tools "build/bin/$exe" $SigningThumbprint $TimestampServer
+        New-EnterpriseInstaller $tools "build/bin/$exe" $broker $certificate $TimestampServer
+        return
+    }
+    $out = New-Item -ItemType Directory -Path 'release' -Force
     Copy-Item -LiteralPath "build/bin/$exe" -Destination $out.FullName -Force
     if ($SigningThumbprint) {
         $file = Join-Path $out.FullName $exe

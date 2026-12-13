@@ -27,13 +27,47 @@ func configure(cmd *exec.Cmd) {
 	cmd.Dir = filepath.Dir(cmd.Path)
 }
 
+const name = "Timeline.SignIn.exe"
+
+func installed(digest [32]byte) (string, error) {
+	executable, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	path := filepath.Join(filepath.Dir(executable), name)
+	file, err := os.ReadFile(path)
+	if err != nil || sha256.Sum256(file) != digest {
+		return "", errors.New("the installed Windows sign-in component is missing or changed. Ask IT to repair the package")
+	}
+	return path, nil
+}
+
+func Packaged() bool {
+	info, err := payload.Open("payload/" + name)
+	if err != nil {
+		return false
+	}
+	defer info.Close()
+	stat, err := info.Stat()
+	if err != nil || stat.Size() == 0 {
+		return false
+	}
+	if Managed() {
+		_, err = companion()
+		return err == nil
+	}
+	return true
+}
+
 func companion() (string, error) {
-	const name = "Timeline.SignIn.exe"
 	file, err := payload.ReadFile("payload/" + name)
 	if err != nil {
 		return "", errors.New("this build does not include the Windows sign-in component. Use the complete Windows release")
 	}
 	digest := sha256.Sum256(file)
+	if Managed() {
+		return installed(digest)
+	}
 	dir, err := os.UserCacheDir()
 	if err != nil {
 		return "", err

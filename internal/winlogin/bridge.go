@@ -25,6 +25,13 @@ import (
 //go:embed payload/*
 var payload embed.FS
 
+// Set only by the signed, single-directory MSIX build.
+var enterprise, publicClient, publicTenant string
+
+func Registration() (string, string) { return publicTenant, publicClient }
+
+func Managed() bool { return enterprise == "true" }
+
 type request struct {
 	Op, Tenant, Client               string
 	Window                           uintptr

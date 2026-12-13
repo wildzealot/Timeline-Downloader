@@ -16,6 +16,7 @@ import (
 
 	"timeline-downloader/internal/access"
 	"timeline-downloader/internal/timeline"
+	"timeline-downloader/internal/winlogin"
 	"timeline-downloader/internal/worker"
 )
 
@@ -274,14 +275,17 @@ func decodeWorkspace(d *json.Decoder, isLake bool) ([][]byte, error) {
 }
 
 func (c *Client) Preflight(ctx context.Context, s Scope, progress timeline.Progress) (Plan, error) {
+	c.review = nil
 	now := time.Now().UTC()
+	// A new check always establishes its own boundary on the collector's clock.
+	s.Boundary = 0
 	p, err := s.Validate(now)
 	if err != nil {
 		return p, err
 	}
-	archive, err := c.prepare(ctx, s, p)
-	if err != nil {
-		return p, err
+	archive, archiveErr := c.prepare(ctx, s, p)
+	if archiveErr != nil && (!errors.Is(archiveErr, errAccess) || errors.Is(archiveErr, winlogin.ErrAccount)) {
+		return p, archiveErr
 	}
 	parts := s.checks(p, now)
 	for _, part := range parts {
@@ -292,6 +296,9 @@ func (c *Client) Preflight(ctx context.Context, s Scope, progress timeline.Progr
 			field = "TimeGenerated"
 		}
 		var stop error
+		if part.provider != hunting {
+			stop = archiveErr
+		}
 		for _, t := range p.Tables {
 			if ctx.Err() != nil {
 				return p, ctx.Err()
@@ -329,7 +336,12 @@ func (c *Client) Preflight(ctx context.Context, s Scope, progress timeline.Progr
 			p.Checks = append(p.Checks, chk)
 		}
 	}
-	return p, ctx.Err()
+	if err := ctx.Err(); err != nil {
+		return p, err
+	}
+	s.Boundary = p.Boundary
+	c.review = rememberPlan(s, p)
+	return p, nil
 }
 
 // Subtract committed, verified child windows from the original request.

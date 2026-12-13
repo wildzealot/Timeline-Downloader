@@ -1,4 +1,5 @@
 import { AccessHelp, guideFor, issueSummary, WorkAccess } from './access'
+import { fromCoverage, HistoryByTable } from './history'
 import notices from './notices.txt?raw'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AlertCircle, ArrowRight, Check, ChevronDown, Download, LoaderCircle, X } from 'lucide-react'
@@ -193,6 +194,7 @@ export function Coverage({ report: r, alerts, save }: { report: Report; alerts: 
           Check spelling, date range and access for these targets.
         </p>
       )}
+      <HistoryByTable checks={fromCoverage(r)} end={r.End} />
       <div className="sources">
         {r.Sources.map((s, i) => (
           <div key={i}>
@@ -386,7 +388,7 @@ export function Help({
           About Timeline Downloader
         </summary>
         <p>
-          Windows preview 0.4.0. Based on Timeline Downloader by Matthieu Gras, MIT license. This independent
+          Windows preview 0.5.0. Based on Timeline Downloader by Matthieu Gras, MIT license. This independent
           application is not affiliated with Microsoft.
         </p>
         <details>

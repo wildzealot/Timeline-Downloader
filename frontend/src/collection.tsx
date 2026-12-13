@@ -1,4 +1,5 @@
-import { AccessHelp, issueSummary } from './access'
+import { AccessHelp, guideFor } from './access'
+import { HistoryByTable } from './history'
 import { useState, useEffect } from 'react'
 import {
   ArrowLeft,
@@ -12,19 +13,34 @@ import {
   Copy,
   Check,
 } from 'lucide-react'
-import { api, inputDate, localISO, message, num, utc, type Scope, type Plan, type Report } from './api'
+import {
+  api,
+  GUID,
+  registration,
+  type Assessment,
+  inputDate,
+  localISO,
+  message,
+  num,
+  utc,
+  type Scope,
+  type Plan,
+  type Report,
+} from './api'
 
 type Props = {
   connected: string
   setConnected: (v: string) => void
   error: (s: string) => void
   close: () => void
-  start: (scope: Scope, copy: boolean) => void
+  start: (scope: Scope, copy: boolean, daily: boolean) => void
   report: Report
   details: boolean
   setDetails: (v: boolean) => void
   signOnly: boolean
   preferred: boolean
+  longHistory: boolean
+  assess: (a?: Assessment) => void
 }
 function split(s: string) {
   return [
@@ -36,7 +52,6 @@ function split(s: string) {
     ),
   ]
 }
-const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const day = 86400000
 
 function HistoryReview({ plan }: { plan: Plan }) {
@@ -90,6 +105,8 @@ export function Collection({
   setDetails,
   signOnly,
   preferred,
+  longHistory,
+  assess,
 }: Props) {
   const [method, selectMethod] = useState(() =>
     localStorage.getItem('method') === 'browser' ? 'browser' : 'windows',
@@ -114,19 +131,33 @@ export function Collection({
       ),
     [],
   )
+  const [daily, setDaily] = useState(false)
   const [copy, extraCopy] = useState(false)
   const [signing, setSigning] = useState(false)
-  const [tenant, setTenant] = useState(() => localStorage.getItem('directory') || '')
-  const [client, setClient] = useState(() => localStorage.getItem('application') || '')
+  const [tenant, setTenant] = useState('')
+  const [client, setClient] = useState('')
+  const [managed, lock] = useState(false)
+  const [configured, configure] = useState(false)
+  const [fallback, offerHunting] = useState(false)
   useEffect(() => {
-    void api
+    let current = true
+    api
       .Registration()
-      .then(([t, c]) => {
-        setTenant((v) => v || t)
-        setClient((v) => v || c)
+      .then((ids) => {
+        if (!current) return
+        const r = registration(ids)
+        setTenant(r.tenant)
+        setClient(r.client)
+        lock(r.managed)
+        configure(true)
       })
-      .catch(() => {})
-  }, [])
+      .catch(() => {
+        if (current) error('Unable to load the application registration. Close this window and try again.')
+      })
+    return () => {
+      current = false
+    }
+  }, [error])
   const redirect = windows
     ? 'ms-appx-web://Microsoft.AAD.BrokerPlugin/' + (GUID.test(client.trim()) ? client.trim() : '{client_id}')
     : 'http://localhost'
@@ -154,7 +185,7 @@ export function Collection({
         ]
       : []),
   ]
-  const [period, setPeriod] = useState(1)
+  const [period, setPeriod] = useState(longHistory ? 180 : 1)
   const [from, setFrom] = useState(() => localISO(Date.now() - day))
   const [to, setTo] = useState(() => localISO(Date.now()))
   const [review, setReview] = useState<{ scope: Scope; plan: Plan }>()
@@ -165,7 +196,8 @@ export function Collection({
     error('')
     setStep(n)
   }
-  async function next() {
+  async function next(withDetails = requestDetails) {
+    offerHunting(false)
     error('')
     try {
       if (step === 0) {
@@ -185,16 +217,12 @@ export function Collection({
         }
         setSigning(true)
         setConnected(
-          await api.Connect(
-            tenant.trim(),
-            client.trim(),
-            requestDetails,
-            windows && choose ? 'choose' : method,
-          ),
+          await api.Connect(tenant.trim(), client.trim(), withDetails, windows && choose ? 'choose' : method),
         )
-        setDetails(requestDetails)
+        setDetails(withDetails)
+        wantDetails(withDetails)
         localStorage.setItem('method', method)
-        if (remember) {
+        if (remember && !managed) {
           localStorage.setItem('directory', tenant.trim())
           localStorage.setItem('application', client.trim())
         } else {
@@ -230,14 +258,36 @@ export function Collection({
         }
         setSigning(true)
         setProgress('')
+        assess(undefined)
         const plan = await api.Plan(scope)
+        assess({
+          plan,
+          when: Date.now(),
+          targets: scope.Devices.length + scope.Accounts.length,
+          end: scope.To,
+        })
         scope.Boundary = plan.Boundary
+        setDaily(false)
         setReview({ scope, plan })
         move(2)
       } else if (review) {
-        start(review.scope, copy)
+        if (review.plan.Checks.some((c) => !c.Issue)) start(review.scope, copy, daily)
       }
     } catch (ex) {
+      const signal = guideFor(message(ex))
+      offerHunting(
+        step === 0 &&
+          withDetails &&
+          !!signal &&
+          [
+            'AADSTS65001',
+            'AADSTS65004',
+            'AADSTS90094',
+            'AADSTS650057',
+            'HTTP 403',
+            'Sign-in incomplete',
+          ].includes(signal.code),
+      )
       error(message(ex))
     } finally {
       setSigning(false)
@@ -288,6 +338,15 @@ export function Collection({
             </div>
           ) : (
             <>
+              {fallback && (
+                <div className="notice">
+                  Optional details need additional consent. You can still request hunting access and
+                  AlertEvidence.
+                  <button type="button" disabled={signing} onClick={() => void next(false)}>
+                    Try hunting only
+                  </button>
+                </div>
+              )}
               <div className="auth-methods">
                 <button
                   type="button"
@@ -332,74 +391,83 @@ export function Collection({
                   Choose a different work account
                 </label>
               )}
-              <label>
-                Directory (tenant) ID
-                <input
-                  required
-                  autoComplete="off"
-                  disabled={signing}
-                  value={tenant}
-                  onChange={(e) => setTenant(e.target.value)}
-                  placeholder="e.g. 11111111-2222-3333-4444-555555555555"
-                />
-              </label>
-              <label>
-                Application (client) ID
-                <input
-                  required
-                  autoComplete="off"
-                  disabled={signing}
-                  value={client}
-                  onChange={(e) => {
-                    setClient(e.target.value)
-                    copyRedirect(false)
-                  }}
-                  placeholder="e.g. aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
-                />
-              </label>
-              <details>
-                <summary>
-                  <ChevronDown />
-                  Where do I find these IDs?
-                </summary>
-                <p>
-                  Ask your administrator for the two IDs on the Overview page of your organization’s Microsoft
-                  Entra app registration. These IDs are public identifiers. Keep passwords, secrets, tokens
-                  and cookies out of this app. If your approved client supports multiple organizations, enter{' '}
-                  <code>organizations</code> in the directory field to use your Microsoft directory.
+              {managed ? (
+                <p className="notice">
+                  Your organization has configured the directory and application for this installation.
                 </p>
-                <p>
-                  Ask IT to add the following redirect URI under Mobile and desktop applications for{' '}
-                  {windows ? 'Windows sign-in' : 'the default browser'}. Your user also needs Defender hunting
-                  access and consent for the permissions below.
-                </p>
-                <div className="redirect">
-                  <code>{redirect}</code>
-                  <button
-                    type="button"
-                    className="icon"
-                    aria-label="Copy redirect URI"
-                    disabled={windows && !GUID.test(client.trim())}
-                    onClick={() =>
-                      navigator.clipboard
-                        .writeText(redirect)
-                        .then(() => copyRedirect(true))
-                        .catch(() => error('Select the redirect URI and press Ctrl+C.'))
-                    }
-                  >
-                    {copied ? <Check /> : <Copy />}
-                  </button>
-                </div>
-              </details>
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={remember}
-                  disabled={signing}
-                  onChange={(e) => setRemember(e.target.checked)}
-                />
-                Remember these two public IDs on this PC
-              </label>
+              ) : (
+                <>
+                  <label>
+                    Directory (tenant) ID
+                    <input
+                      required
+                      autoComplete="off"
+                      disabled={signing}
+                      value={tenant}
+                      onChange={(e) => setTenant(e.target.value)}
+                      placeholder="e.g. 11111111-2222-3333-4444-555555555555"
+                    />
+                  </label>
+                  <label>
+                    Application (client) ID
+                    <input
+                      required
+                      autoComplete="off"
+                      disabled={signing}
+                      value={client}
+                      onChange={(e) => {
+                        setClient(e.target.value)
+                        copyRedirect(false)
+                      }}
+                      placeholder="e.g. aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+                    />
+                  </label>
+                  <details>
+                    <summary>
+                      <ChevronDown />
+                      Where do I find these IDs?
+                    </summary>
+                    <p>
+                      Ask your administrator for the two IDs on the Overview page of your organization’s
+                      Microsoft Entra app registration. These IDs are public identifiers. Keep passwords,
+                      secrets, tokens and cookies out of this app. If your approved client supports multiple
+                      organizations, enter <code>organizations</code> in the directory field to use your
+                      Microsoft directory.
+                    </p>
+                    <p>
+                      Ask IT to add the following redirect URI under Mobile and desktop applications for{' '}
+                      {windows ? 'Windows sign-in' : 'the default browser'}. Your user also needs Defender
+                      hunting access and consent for the permissions below.
+                    </p>
+                    <div className="redirect">
+                      <code>{redirect}</code>
+                      <button
+                        type="button"
+                        className="icon"
+                        aria-label="Copy redirect URI"
+                        disabled={windows && !GUID.test(client.trim())}
+                        onClick={() =>
+                          navigator.clipboard
+                            .writeText(redirect)
+                            .then(() => copyRedirect(true))
+                            .catch(() => error('Select the redirect URI and press Ctrl+C.'))
+                        }
+                      >
+                        {copied ? <Check /> : <Copy />}
+                      </button>
+                    </div>
+                  </details>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={remember}
+                      disabled={signing}
+                      onChange={(e) => setRemember(e.target.checked)}
+                    />
+                    Remember these two public IDs on this PC
+                  </label>
+                </>
+              )}
               <label className="check">
                 <input
                   type="checkbox"
@@ -608,45 +676,59 @@ export function Collection({
             <input type="checkbox" checked={copy} onChange={(e) => extraCopy(e.target.checked)} />
             Choose a second location for the encrypted case
           </label>
+          {!review.plan.Checks.some((c) => c.Issue) && Date.now() - review.scope.To <= 28 * day && (
+            <>
+              <label className="check">
+                <input type="checkbox" checked={daily} onChange={(e) => setDaily(e.target.checked)} />
+                Add new activity daily while this case is open
+              </label>
+              {daily && (
+                <p>
+                  Updates start in 24 hours after a successful collection. Keep this case open and stay
+                  connected. The app saves encrypted snapshots. Manage updates in Investigations.
+                </p>
+              )}
+            </>
+          )}
           <h3>Source checks · {num(review.plan.Checks.reduce((sum, c) => sum + c.Rows, 0))} matches</h3>
           {review.plan.Checks.reduce((sum, c) => sum + c.Rows, 0) > 250000 && (
             <p className="notice">
               This is a large in-memory investigation. Consider fewer tables or devices to reduce memory use.
             </p>
           )}
-          <p>
-            These counts reflect the selected targets. Empty results cannot establish how much history was
-            retained.
-          </p>
+          {review.plan.Checks.some((c) => c.Issue) && wider && (
+            <button
+              type="button"
+              onClick={() => {
+                setPeriod(30)
+                setArchive('')
+                move(1)
+              }}
+            >
+              Review the last 30 days only
+            </button>
+          )}
           <AccessHelp issues={review.plan.Checks.map((c) => c.Issue)} />
-          <HistoryReview plan={review.plan} />
+          {review.plan.Checks.some((c) => c.Issue) && review.plan.Checks.some((c) => !c.Issue) && (
+            <p className="notice">
+              Only successful intervals will run. Failed checks remain in Coverage. After access is restored,
+              choose Retry gaps in Investigations.
+            </p>
+          )}
+          <HistoryByTable checks={review.plan.Checks} end={review.scope.To} inspect />
+          <details>
+            <summary>
+              <ChevronDown />
+              Compare date ranges
+            </summary>
+            <HistoryReview plan={review.plan} />
+          </details>
           {review.plan.Checks.every((c) => c.Issue) && (
             <p className="problem">
               No source responded successfully. Go back to change the range, permissions or workspace.
             </p>
           )}
-          <div className="sources checks">
-            {review.plan.Checks.map((v) => (
-              <div key={v.Table + v.Provider + v.From}>
-                <div className="line">
-                  <b>{v.Table}</b>
-                  <span>{v.Issue ? 'Unavailable' : num(v.Rows) + ' matches'}</span>
-                </div>
-                <small>
-                  {v.Provider} · {utc(v.From)} – {utc(v.To)} UTC
-                </small>
-                {v.Issue ? (
-                  <small className="bad">{issueSummary(v.Issue)}</small>
-                ) : (
-                  v.First && (
-                    <small>
-                      Observed {v.First} – {v.Last}
-                    </small>
-                  )
-                )}
-              </div>
-            ))}
-          </div>
+
           <p>
             The app compares each window with the service count and splits large requests. Coverage lists any
             gaps. Hunting tables and the Defender portal timeline have different coverage.
@@ -690,7 +772,11 @@ export function Collection({
         </button>
         <button
           className="primary"
-          disabled={signing || (step === 2 && !!review?.plan.Checks.every((c) => c.Issue))}
+          disabled={
+            signing ||
+            (step === 0 && !configured) ||
+            (step === 2 && !!review?.plan.Checks.every((c) => c.Issue))
+          }
         >
           {signing ? (
             <>
@@ -705,7 +791,9 @@ export function Collection({
           ) : step === 2 ? (
             <>
               <Download />
-              Start collection
+              {review?.plan.Checks.some((v) => v.Issue) && review.plan.Checks.some((v) => !v.Issue)
+                ? 'Collect available intervals'
+                : 'Start collection'}
             </>
           ) : (
             <>

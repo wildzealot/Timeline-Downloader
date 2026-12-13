@@ -148,6 +148,9 @@ func Collect(ctx context.Context, s Scope, c Reader, store *timeline.Store, prog
 	return run(ctx, s, c, nil, store, progress, nil)
 }
 func (c *Client) Download(ctx context.Context, s Scope, store *timeline.Store, progress timeline.Progress, checkpoint func(bool) error) error {
+	return c.download(ctx, s, store, progress, checkpoint, nil)
+}
+func (c *Client) download(ctx context.Context, s Scope, store *timeline.Store, progress timeline.Progress, checkpoint func(bool) error, review *reviewedPlan) error {
 	p, err := s.validateRun(store)
 	if err != nil {
 		return err
@@ -155,14 +158,17 @@ func (c *Client) Download(ctx context.Context, s Scope, store *timeline.Store, p
 	if store.Info.Tenant != "" && !strings.EqualFold(store.Info.Tenant, c.Tenant) {
 		return errors.New("reconnect to the original tenant before resuming")
 	}
-	archive, err := c.prepare(ctx, s, p)
-	if err != nil {
-		return err
+	var archive Reader
+	if review == nil || review.useArchive {
+		archive, err = c.prepare(ctx, s, p)
+		if err != nil {
+			return err
+		}
 	}
 	store.Info.Tenant, store.Info.Workspace = c.Tenant, s.Workspace
 	s.Boundary = p.Boundary
 	store.Work.Request, _ = json.Marshal(s)
-	if err = run(ctx, s, c, archive, store, progress, checkpoint); err != nil {
+	if err = runAvailable(ctx, s, c, archive, store, progress, checkpoint, review); err != nil {
 		return err
 	}
 	if s.Alerts && s.Details {
@@ -174,6 +180,9 @@ func (c *Client) Download(ctx context.Context, s Scope, store *timeline.Store, p
 	return checkpoint(true)
 }
 func run(ctx context.Context, s Scope, c, archive Reader, store *timeline.Store, progress timeline.Progress, checkpoint func(bool) error) error {
+	return runAvailable(ctx, s, c, archive, store, progress, checkpoint, nil)
+}
+func runAvailable(ctx context.Context, s Scope, c, archive Reader, store *timeline.Store, progress timeline.Progress, checkpoint func(bool) error, review *reviewedPlan) error {
 	plan, err := s.validateRun(store)
 	if err != nil {
 		return err
@@ -206,13 +215,20 @@ func run(ctx context.Context, s Scope, c, archive Reader, store *timeline.Store,
 	if store.Info.Start < time.Now().Add(-30*24*time.Hour-time.Minute).UnixMilli() {
 		store.Info.Warnings = append(store.Info.Warnings, "History beyond 30 days depends on prior retention and table access. Check the first and last observed records for each source.")
 	}
+	exclude := ok
+	if review != nil {
+		for _, v := range review.gaps {
+			store.AddSource(v)
+			// Mark this exact interval off limits for the initial pass only.
+			// Preserve its issue in the stored case so Retry gaps can fill it.
+			v.Issue = ""
+			exclude = append(exclude, v)
+		}
+	}
 	done, completed := 0, 0
 	for _, part := range s.parts(plan.Boundary) {
 		r := c
 		if part.provider != hunting {
-			if archive == nil {
-				return errors.New("sign in to the selected archive")
-			}
 			r = archive
 		}
 		var stopped error
@@ -220,7 +236,10 @@ func run(ctx context.Context, s Scope, c, archive Reader, store *timeline.Store,
 		for _, table := range plan.Tables {
 			var blocked error
 			for _, w := range windows {
-				for _, u := range pending(w, table, part.provider, ok) {
+				for _, u := range pending(w, table, part.provider, exclude) {
+					if r == nil {
+						return errors.New("sign in to the selected archive")
+					}
 					if ctx.Err() != nil {
 						return ctx.Err()
 					}

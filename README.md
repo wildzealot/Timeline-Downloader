@@ -2,17 +2,18 @@
 
 Build a timeline of Microsoft Defender XDR activity on Windows. Follow a device or account from an alert to the surrounding events, inspect the original records and save an investigation you can reopen.
 
-**[Download for Windows x64](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.4.0-preview.1/Timeline-Downloader.exe)** · [ZIP with quick start](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.4.0-preview.1/Timeline-Downloader-windows-x64.zip) · [SHA-256 checksums](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.4.0-preview.1/SHA256SUMS.txt) · [Release notes](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.4.0-preview.1)
+**[Download for Windows x64](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.5.0-preview.1/Timeline-Downloader.exe)** · [ZIP with quick start](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.5.0-preview.1/Timeline-Downloader-windows-x64.zip) · [SHA-256 checksums](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.5.0-preview.1/SHA256SUMS.txt) · [Release notes](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.5.0-preview.1)
 
 > [!IMPORTANT]
-> **0.4.0 Preview 1 is unsigned.** Follow your organization's software policy. The Windows build and simulated collection tests passed. Live Microsoft sign-in and 180-day coverage still need [tenant validation](docs/VALIDATION.md).
+> **0.5.0 Preview 1 is unsigned.** If signed software is required, use the [managed installation guide](docs/ADMIN.md#build-a-signed-managed-installer) with your IT team. Follow your organization's software policy. The Windows build and simulated collection tests passed. Live Microsoft sign-in and 180-day coverage still need [tenant validation](docs/VALIDATION.md).
 
 | What would you like to do? | Start here |
 | --- | --- |
 | Learn the interface without signing in | [Try the sample](#try-the-sample) |
 | Work with files you already have | [Open existing files](#open-existing-files) |
 | Collect activity with your work account | [Five read-only checks](docs/CHECK-ACCESS.md) · [Connect](#connect-to-microsoft-defender) |
-| Investigate older activity | [Request up to 180 days](#request-up-to-180-days) |
+| Check local setup and access | [Readiness](#check-readiness) |
+| Investigate older activity | [Request up to 180 days](#request-up-to-180-days) · [Options without Sentinel](docs/HISTORY.md) |
 | Get help from IT or set up a team | [Copy an IT request](docs/ADMIN.md#request-for-it) · [Administrator guide](docs/ADMIN.md) |
 
 ![Sample timeline with an activity chart, searchable event list and selected process details](docs/images/timeline.png)
@@ -32,6 +33,21 @@ Return to the example anytime with **Help & about → Open sample data**. Save y
 
 Select **Import files** and choose related JSONL, NDJSON, CSV or TSV files together. Gzip is supported. This runs locally and replaces the active timeline. Open **Coverage** to check for skipped rows, missing timestamps and duplicate records. Keep the original files. See [formats and evidence handling](docs/REFERENCE.md#file-formats-and-data-handling).
 
+## Check readiness
+
+After software approval, open **Readiness**. It checks the Windows sign-in component, tests encrypted storage with a temporary record and checks the executable signature using local trust information. **Recheck PC** repeats these local checks without connecting to Microsoft.
+
+- **IDs supplied** means the identifiers have the expected format. An approved managed installation supplies and locks them for you.
+- **Check 180-day history** starts a guided review with the automatic source selected. Choose a target and select **Check sources** to contact Microsoft. This step checks counts and matching dates. You can close the review without downloading event records.
+- **Latest source check** keeps the results in this session until you run another check or disconnect. Expand a table for exact dates and access errors. **Coverage** shows the outcome of a downloaded investigation.
+
+<details>
+<summary>See the local checks before sign-in</summary>
+
+![Readiness showing encrypted storage verification and a warning for the unsigned public preview](docs/images/readiness.png)
+
+</details>
+
 ## Can I use my work account?
 
 **Yes, if your organization has already approved access for this app.** Windows single sign-on identifies you. Microsoft Entra controls what the app may request. Defender controls which data you may read.
@@ -50,7 +66,7 @@ If all three apply, you can test without a new Entra request. The public downloa
 
 Use one authorized test device with a known recent event. Save your current case first. The app connects to the Microsoft public cloud without private browsing, cookie copying or file transfers.
 
-1. Choose **New collection → Windows sign-in**. Enter the two IDs locally. Leave **Include Graph alert details and linked incidents** off for this first check.
+1. Choose **New collection → Windows sign-in**. Enter the two IDs locally if prompted. Leave **Include Graph alert details and linked incidents** off for this first check.
 2. Select **Continue with Windows** and complete any Microsoft prompts. Check the account shown. If needed, disconnect and select **Choose a different work account**. Never paste passwords, cookies, tokens or client secrets into Timeline Downloader.
 3. Under **Devices**, enter the device's full DNS name or Defender device ID. Choose **Last 24 hours**. Clear **Include alert evidence**. Under **Activity tables**, select only a table with known activity, such as `DeviceProcessEvents`.
 4. Choose **Check sources**. Check the target, UTC interval, counts and observed dates. If they look right, select **Start collection**.
@@ -67,7 +83,7 @@ For user activity, enter a sign-in name or Entra object ID under **User accounts
 
 ## Request up to 180 days
 
-Select **Last 180 days** and choose a source under **History older than 30 days**. The app queries available data directly. No export or import is required.
+Choose **Readiness → Check 180-day history**, or select **Last 180 days** in a new collection. Choose a source under **History older than 30 days**. The app queries available data directly. No export or import is required.
 
 | Source | When to choose it |
 | --- | --- |
@@ -79,6 +95,8 @@ Check costs before querying a workspace. Even **Check sources** can incur Azure 
 
 [Defender can display 180 days in the portal](https://learn.microsoft.com/en-us/defender-xdr/data-privacy). [Advanced hunting](https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-overview) typically covers 30 days, or up to 90 for eligible data. Older events must already be queryable. [Enabling extended retention today](https://learn.microsoft.com/en-us/azure/sentinel/manage-table-tiers-retention-isoc) cannot recover expired history.
 
+**Without Sentinel**, choose **Automatic** first. See [how to check for existing history and build a longer record](docs/HISTORY.md). Daily collection can accumulate events going forward. It cannot retrieve data that has already expired.
+
 Review **three periods** for each table. Check the last 30 days, days 31–90 and days 91–180 separately. An empty period may mean a quiet device or missing history. A failed query leaves a gap. To verify the full range, [compare known events and counts](docs/VALIDATION.md#verify-180-days-without-file-transfers), including a record close to day 180.
 
 <details>
@@ -87,6 +105,13 @@ Review **three periods** for each table. Check the last 30 days, days 31–90 an
 ![Source checks with matches in the recent periods and unconfirmed older history](docs/images/history-review.png)
 
 </details>
+
+## When only part of the request works
+
+- If sign-in requests additional consent for alert or incident details, **Try hunting only** requests just the hunting permission. You can still include alert evidence where available.
+- **Collect available intervals** collects only the table periods that passed. Missing intervals remain in **Coverage**. After access is restored, use **Investigations → Retry gaps**. If all checks fail, collection stays disabled.
+- **Review the last 30 days only** returns to the scope screen with the targets preserved. Review and confirm the shorter request yourself.
+- To accumulate future history, select **Add new activity daily while this case is open** during review or enable it later in **Investigations**. A completed case and an active connection are required. [Read how updates and checkpoints work](docs/REFERENCE.md#recovery-and-future-history).
 
 ## Investigate and save
 

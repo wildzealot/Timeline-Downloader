@@ -17,7 +17,7 @@ func identityIssue(action string, err error, browser bool) error {
 		return err
 	}
 	if errors.Is(err, winlogin.ErrAccount) {
-		return access.New(action, access.Mismatch, errAccess)
+		return access.New(action, access.Mismatch, errors.Join(errAccess, winlogin.ErrAccount))
 	}
 	if authIssue(err) {
 		return access.New(action, access.Reconnect, errAccess)

@@ -41,6 +41,10 @@ Microsoft requires [administrator consent for this delegated permission](https:/
 
 ## 4. Check available history
 
+**Without Sentinel**, start with the [Defender history checks](HISTORY.md#what-to-verify-in-defender). Check the range available for your selected table independently from the portal device timeline. A previous stream to Azure Storage may exist even if you have no workspace. Leave all settings unchanged.
+
+**If a workspace is available**, check its queryable range.
+
 1. In Defender, open **System → Settings → Microsoft Sentinel → Workspaces**. If available, identify the [connected primary workspace](https://learn.microsoft.com/en-us/azure/sentinel/microsoft-sentinel-onboard). Do not connect or change anything.
 2. In the [Azure portal](https://portal.azure.com/), search for **Log Analytics workspaces**. Select the approved workspace if visible. **Overview** shows the workspace ID for the explicit connector. Keep it internal.
 3. Open **Tables** and find the same table you checked in step 1. For an Analytics plan table, compare **Analytics retention** with **Total retention**. Record what you can see. If necessary, ask the workspace owner which dates are available for direct queries.
@@ -51,8 +55,8 @@ Microsoft requires [administrator consent for this delegated permission](https:/
 ## 5. Confirm Windows software approval
 
 1. Check your internal software policy and approved application catalog. If your organization uses [Intune Company Portal](https://learn.microsoft.com/en-us/intune/intune-service/user-help/install-apps-cpapp-windows), open **Company Portal → Apps** and search for Timeline Downloader.
-2. Confirm that approval covers this **unsigned preview**, including `Timeline-Downloader.exe` and the bundled `Timeline.SignIn.exe`. Approval for a managed version may be limited to that version.
-3. If a download is authorized, compare its SHA-256 with the [release checksums](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.4.0-preview.1/SHA256SUMS.txt) using the [verification instructions](ADMIN.md#configure-windows-sign-in). Checking the file does not require launching it.
+2. If signed software is required, ask for a [managed installer](ADMIN.md#build-a-signed-managed-installer). For the public download, confirm that approval covers this **unsigned preview**, including `Timeline-Downloader.exe` and the bundled `Timeline.SignIn.exe`. Approval for a managed version may be limited to that version.
+3. If a download is authorized, compare its SHA-256 with the [release checksums](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.5.0-preview.1/SHA256SUMS.txt) using the [verification instructions](ADMIN.md#configure-windows-sign-in). Checking the file does not require launching it.
 4. If policy is unclear or Windows blocks either file, ask endpoint support. Keep the controls enabled. A missing catalog entry alone does not prove a ban. A successful launch alone does not prove approval.
 
 ## Understand an access message

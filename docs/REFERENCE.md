@@ -35,9 +35,13 @@ A red diamond on the timeline marks alert evidence. The **By incident** view gro
 
 The [Graph hunting API](https://learn.microsoft.com/en-us/graph/api/security-security-runhuntingquery?view=graph-rest-1.0) can fall back to the caller's primary workspace when a requested workspace is inaccessible. For this reason, the explicit Log Analytics option queries that workspace directly. Workspace requests may incur Azure charges, including the source check. The app uses an existing configuration and can prompt for the same Microsoft account again. It expects the selected event tables to exist with matching identity columns and TimeGenerated in the explicit workspace. A failed scope check is shown separately from zero matches. Raw data in cold archives or Azure Storage blobs is not automatically rehydrated.
 
+[History without Sentinel](HISTORY.md) explains the difference between portal retention, matching events, and a previously configured streaming destination.
+
 ## What coverage means
 
 The desktop edition uses the [Microsoft Graph v1.0 hunting API](https://learn.microsoft.com/en-us/graph/api/security-security-runhuntingquery?view=graph-rest-1.0). Each table is queried separately in UTC windows of up to seven days, with an inclusive start and exclusive end. The app checks service counts, subdivides busy windows, retries transient failures and reports gaps. A failed or canceled replacement leaves the previous workspace available. Partially successful runs open with a coverage report.
+
+**Observed history by table** groups the successful intervals, reports the earliest matching event in UTC and measures its age at the end of the requested range. Expand a table during review to see individual count queries. Coverage groups the actual download windows, so the number of intervals may change. Failed checks are excluded only for the exact reviewed selection on the same connection. An account mismatch stops the operation. Retry rechecks gaps. Empty periods still get a download-time count check.
 
 A count match checks the response for that request. It cannot establish that every event available in the portal was returned. Visibility, licensing, delayed ingestion, account aliases and retention affect the results. Portal-only events can differ from the supported APIs. The app never reads or replays portal sessions.
 
@@ -82,9 +86,11 @@ pwsh -File ./scripts/Build.ps1
 
 The script restores locked dependencies and builds a self-contained Windows sign-in component. It checks the native library and fixed service routes offline, builds the React interface, runs Go tests and static checks, and embeds both components in a Wails executable. End users need no separate .NET installation. The `release` directory contains the executable, ZIP, notices, quick start and checksums. To compare a downloaded file with the published SHA-256 digest, use `Get-FileHash .\Timeline-Downloader.exe -Algorithm SHA256`.
 
-The public preview has no embedded Microsoft client registration. Managed builds can pass `-PublicClientId` and `-DirectoryId` with the organization's approved public identifiers. For a registered, consented [multitenant application](https://learn.microsoft.com/en-us/entra/identity-platform/howto-convert-app-to-be-multi-tenant), the directory may be `organizations`. The app binds each session to the directory Microsoft returns. Build defaults are visible in the executable. Never supply secrets.
+The public preview has no embedded Microsoft client registration. Portable builds can supply editable defaults using `-PublicClientId` and `-DirectoryId` with the organization's approved public identifiers. For a registered, consented [multitenant application](https://learn.microsoft.com/en-us/entra/identity-platform/howto-convert-app-to-be-multi-tenant), the directory may be `organizations`. The app binds each session to the directory Microsoft returns. Build defaults are visible in the executable. Never supply secrets.
 
 Optional signing uses `-SigningThumbprint` and `-TimestampServer` with a trusted current-user Windows code signing certificate. The script signs the Windows component and the main executable and checks signatures and timestamps before packaging. The public preview is unsigned.
+
+The [managed build](ADMIN.md#build-a-signed-managed-installer) locks tenant and client IDs, requires signing and packages both executables together. Windows SDK validation checks the package layout and the payload hashes without installing a package.
 
 The manual **Windows preview** workflow uploads build artifacts. Its optional release step creates a draft prerelease for review. It does not publish automatically.
 

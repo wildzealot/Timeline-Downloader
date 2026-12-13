@@ -105,6 +105,9 @@ func (a *App) Connect(tenant, clientID string, details bool, method string) (str
 	defer finish()
 	var client *defender.Client
 	tenant, clientID = strings.TrimSpace(tenant), strings.TrimSpace(clientID)
+	if err := checkRegistration(tenant, clientID); err != nil {
+		return "", err
+	}
 	switch method {
 	case "windows", "choose":
 		client, err = defender.NativeSignIn(ctx, tenant, clientID, details, method == "choose")

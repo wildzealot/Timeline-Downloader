@@ -16,13 +16,18 @@ import (
 	"timeline-downloader/internal/access"
 	"timeline-downloader/internal/defender"
 	"timeline-downloader/internal/timeline"
+	"timeline-downloader/internal/winlogin"
 )
 
 // Optional organization-owned public client defaults, injected at build time.
 // The standard public preview contains neither a tenant nor an application ID.
-var publicClient, publicTenant string
-
-func (a *App) Registration() []string { return []string{publicTenant, publicClient} }
+func (a *App) Registration() []string {
+	publicTenant, publicClient := winlogin.Registration()
+	if winlogin.Managed() {
+		return []string{publicTenant, publicClient, "managed"}
+	}
+	return []string{publicTenant, publicClient}
+}
 
 type Notebook struct {
 	Name, Findings     string
@@ -327,7 +332,11 @@ func (a *App) download(ctx context.Context, c *defender.Client, scope defender.S
 			last = time.Now()
 			return nil
 		}
-		err := c.Download(ctx, scope, s, a.progress, checkpoint)
+		download := c.Download
+		if prior == nil {
+			download = c.DownloadReviewed
+		}
+		err := download(ctx, scope, s, a.progress, checkpoint)
 		if err == nil && destination != "" {
 			if saveErr := s.Save(ctx, destination); saveErr != nil {
 				if errors.Is(saveErr, os.ErrPermission) {

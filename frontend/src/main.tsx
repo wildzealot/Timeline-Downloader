@@ -15,6 +15,7 @@ import {
   Download,
   Folder,
   Plus,
+  ListChecks,
   X,
 } from 'lucide-react'
 import {
@@ -25,6 +26,7 @@ import {
   type Filter,
   type Page,
   type Progress,
+  type Assessment,
   type Alert,
   type Book,
   type Report,
@@ -32,10 +34,12 @@ import {
 import { Chart } from './chart'
 import { Events, Inspector } from './events'
 import { Collection } from './collection'
+import { Readiness } from './readiness'
 import { Busy, Coverage, ExportForm, FilterForm, Help, Modal } from './dialogs'
 import './styles.css'
 import './dialogs.css'
 import './work.css'
+import './readiness.css'
 import { Investigations, Alerts, Entities, Reports, Editor } from './views'
 
 const titles = {
@@ -54,8 +58,16 @@ const titles = {
   error: 'Unable to finish',
 }
 type Dialog = keyof typeof titles
-const sections = ['Investigations', 'Collect', 'Timeline', 'Alerts & incidents', 'Entities', 'Reports']
-const icons = [BookOpen, Plus, CalendarRange, ShieldAlert, Waypoints, FileText]
+const sections = [
+  'Investigations',
+  'Collect',
+  'Timeline',
+  'Alerts & incidents',
+  'Entities',
+  'Reports',
+  'Readiness',
+]
+const icons = [BookOpen, Plus, CalendarRange, ShieldAlert, Waypoints, FileText, ListChecks]
 function App() {
   const [view, navigate] = useState('Timeline')
   const [alerts, setAlerts] = useState<Alert[]>([])
@@ -68,6 +80,8 @@ function App() {
     Details: false,
   })
   const [details, setDetails] = useState(false)
+  const [assessment, assess] = useState<Assessment>()
+  const [longHistory, checkHistory] = useState(false)
   const [dirty, change] = useState(false)
   const [options, setOptions] = useState(() => ({
     dark: localStorage.getItem('dark') === 'true',
@@ -98,6 +112,7 @@ function App() {
   const [refresh, reload] = useState(0)
   const last = useRef(0)
   const open = useCallback((name?: Dialog) => {
+    checkHistory(false)
     error('')
     setDialog(name)
   }, [])
@@ -136,13 +151,16 @@ function App() {
       loading.current = false
     }
   }
-  function load(label: string, fn: () => Promise<Report>) {
+  function load(label: string, fn: () => Promise<Report>, daily = false) {
     void run(label, fn, (r) => {
       if (!r.Mode) return
       last.current++
       setPage(undefined)
       setReport(r)
-      schedule(0)
+      schedule(
+        daily && !r.Issues && !r.Paused && Date.now() - r.End <= 28 * 86400000 ? Date.now() + 86400000 : 0,
+      )
+      if (daily && (r.Issues || r.Paused)) notify('Daily updates are off. Review incomplete intervals first.')
       navigate('Timeline')
       change(false)
       selectAlert('')
@@ -196,6 +214,7 @@ function App() {
     await api.Disconnect()
     schedule(0)
     connection('')
+    assess(undefined)
     setDetails(false)
   }
   function save(format: string, all: boolean) {
@@ -360,9 +379,11 @@ function App() {
             <div>
               <div className="line">
                 <h1>{view === 'Timeline' ? 'Event timeline' : view}</h1>
-                <span className={'tag ' + (report.Mode === 'Sample data' ? 'sample' : '')}>
-                  {report.Mode}
-                </span>
+                {view !== 'Readiness' && (
+                  <span className={'tag ' + (report.Mode === 'Sample data' ? 'sample' : '')}>
+                    {report.Mode}
+                  </span>
+                )}
                 {nextUpdate > 0 && (
                   <button
                     className="link update-indicator"
@@ -374,8 +395,14 @@ function App() {
                 )}
               </div>
               <p>
-                {book.Name && <>{book.Name} · </>}
-                {range(report.Start, report.End)}
+                {view === 'Readiness' ? (
+                  'Check your PC, Microsoft access and available history.'
+                ) : (
+                  <>
+                    {book.Name && <>{book.Name} · </>}
+                    {range(report.Start, report.End)}
+                  </>
+                )}
               </p>
             </div>
             {view === 'Timeline' && (
@@ -384,15 +411,32 @@ function App() {
                 Save view
               </button>
             )}
-            <button className={warn ? 'attention' : ''} onClick={() => open('coverage')}>
-              <ChartNoAxesColumnIncreasing />
-              Coverage{warn ? ' · Review' : ''}
-            </button>
-            <button onClick={() => open('export')} disabled={!report.Rows}>
-              <Download />
-              Export
-            </button>
+            {view !== 'Readiness' && (
+              <>
+                <button className={warn ? 'attention' : ''} onClick={() => open('coverage')}>
+                  <ChartNoAxesColumnIncreasing />
+                  Coverage{warn ? ' · Review' : ''}
+                </button>
+                <button onClick={() => open('export')} disabled={!report.Rows}>
+                  <Download />
+                  Export
+                </button>
+              </>
+            )}
           </div>
+          {view === 'Readiness' && (
+            <Readiness
+              connected={connected}
+              assessment={assessment}
+              history={() => {
+                open('collection')
+                checkHistory(true)
+              }}
+              open={() => navigate('Investigations')}
+              help={() => open('help')}
+            />
+          )}
+
           {view === 'Investigations' && (
             <Investigations
               key={refresh}
@@ -549,11 +593,16 @@ function App() {
               setDetails={setDetails}
               signOnly={dialog === 'connect'}
               preferred={dialog === 'connect' && book.Details}
-              setConnected={connection}
+              setConnected={(user) => {
+                assess(undefined)
+                connection(user)
+              }}
+              assess={assess}
+              longHistory={longHistory}
               error={error}
               report={report}
               close={close}
-              start={(scope, copy) => load('Collecting events', () => api.Collect(scope, copy))}
+              start={(scope, copy, daily) => load('Collecting events', () => api.Collect(scope, copy), daily)}
             />
           )}
           {dialog === 'coverage' && report && (

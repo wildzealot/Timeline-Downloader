@@ -1,0 +1,101 @@
+# Dot-sourced by Build.ps1. Portable builds do not require the Windows SDK.
+function Get-EnterpriseTools {
+    $bin = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Windows Kits\10\bin'
+    $sdk = Get-ChildItem -LiteralPath $bin -Directory | Where-Object {
+        $_.Name -match '^10\.0\.[0-9]+\.0$' -and [version]$_.Name -ge [version]'10.0.19041.0' -and
+        (Test-Path -LiteralPath (Join-Path $_.FullName 'x64\MakeAppx.exe')) -and
+        (Test-Path -LiteralPath (Join-Path $_.FullName 'x64\SignTool.exe'))
+    } | Sort-Object -Property { [version]$_.Name } -Descending | Select-Object -First 1
+    if (!$sdk) { throw 'Install Windows SDK 10.0.19041 or later with x64 MakeAppx and SignTool.' }
+    return Join-Path $sdk.FullName 'x64'
+}
+
+function Set-EnterpriseSignature {
+    param([string]$Tools, [string]$Path, [string]$Thumbprint, [uri]$Server)
+    $sign = Join-Path $Tools 'SignTool.exe'
+    & $sign sign /sha1 $Thumbprint /fd SHA256 /tr $Server.AbsoluteUri /td SHA256 $Path
+    if ($LASTEXITCODE -ne 0) { throw 'Signing or timestamping failed.' }
+    # /tw reports a missing timestamp as a warning. Treat any warning as failure.
+    & $sign verify /pa /all /tw $Path
+    if ($LASTEXITCODE -ne 0) { throw 'Verification failed. No enterprise package will be released.' }
+}
+
+function New-EnterpriseLayout {
+    param([string]$Stage, [string]$Executable, [string]$Broker, [string]$Publisher, [string]$DisplayName, [string]$Version)
+    $root = Split-Path -Parent $PSScriptRoot
+    $null = New-Item -ItemType Directory -Path $Stage -ErrorAction Stop
+    $assets = New-Item -ItemType Directory -Path (Join-Path $Stage 'Assets')
+    Copy-Item -LiteralPath $Executable -Destination (Join-Path $Stage 'Timeline-Downloader.exe')
+    Copy-Item -LiteralPath $Broker -Destination (Join-Path $Stage 'Timeline.SignIn.exe')
+    foreach ($item in @('LICENSE','frontend/src/notices.txt','docs/QUICKSTART.txt')) {
+        Copy-Item -LiteralPath (Join-Path $root $item) -Destination $Stage
+    }
+    Add-Type -AssemblyName System.Drawing
+    $icon = [Drawing.Image]::FromFile((Join-Path $root 'build/appicon.png'))
+    try {
+        foreach ($size in 44,50,150) {
+            $bitmap = [Drawing.Bitmap]::new($icon, $size, $size)
+            try {
+                $bitmap.Save((Join-Path $assets.FullName "Logo$size.png"), [Drawing.Imaging.ImageFormat]::Png)
+            } finally { $bitmap.Dispose() }
+        }
+    } finally { $icon.Dispose() }
+    $publisherName = [Security.SecurityElement]::Escape($Publisher)
+    $label = [Security.SecurityElement]::Escape($DisplayName)
+    $xml = @"
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         IgnorableNamespaces="uap uap10 rescap">
+  <Identity Name="TimelineDownloader.Desktop" Version="$Version" Publisher="$publisherName" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>Timeline Downloader</DisplayName>
+    <PublisherDisplayName>$label</PublisherDisplayName>
+    <Logo>Assets\Logo50.png</Logo>
+  </Properties>
+  <Resources><Resource Language="en-US" /></Resources>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Capabilities><rescap:Capability Name="runFullTrust" /></Capabilities>
+  <Applications>
+    <Application Id="TimelineDownloader" Executable="Timeline-Downloader.exe"
+                 uap10:RuntimeBehavior="packagedClassicApp" uap10:TrustLevel="mediumIL">
+      <uap:VisualElements DisplayName="Timeline Downloader" Description="Investigate Microsoft Defender activity"
+         Square150x150Logo="Assets\Logo150.png" Square44x44Logo="Assets\Logo44.png" BackgroundColor="#131E36" />
+    </Application>
+  </Applications>
+</Package>
+"@
+    Set-Content -LiteralPath (Join-Path $Stage 'AppxManifest.xml') -Value $xml -Encoding utf8NoBOM
+}
+
+function New-EnterpriseInstaller {
+    param([string]$Tools,[string]$Executable,[string]$Broker,[Security.Cryptography.X509Certificates.X509Certificate2]$Certificate,[uri]$Server)
+    $version = (Get-Content -Raw -LiteralPath 'wails.json' | ConvertFrom-Json).info.productVersion + '.0'
+    $folder = [IO.Directory]::CreateTempSubdirectory('timeline-msix-')
+    $stage = Join-Path $folder.FullName 'layout'
+    $file = "Timeline-Downloader-x64-$version.msix"
+    $package = Join-Path $folder.FullName $file
+    try {
+        $label = $Certificate.GetNameInfo([Security.Cryptography.X509Certificates.X509NameType]::SimpleName,$false)
+        New-EnterpriseLayout $stage $Executable $Broker $Certificate.Subject $label $version
+        & (Join-Path $Tools 'MakeAppx.exe') pack /d $stage /p $package /h SHA256
+        if ($LASTEXITCODE -ne 0) { throw 'Windows SDK package validation failed.' }
+        Set-EnterpriseSignature $Tools $package $Certificate.Thumbprint $Server
+        $out = New-Item -ItemType Directory -Path "release/enterprise/$version" -Force
+        $target = Join-Path $out.FullName $file
+        Copy-Item -LiteralPath $package -Destination $target -Force
+        $hash = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant()
+        "$hash  $file" | Set-Content -LiteralPath (Join-Path $out.FullName 'SHA256SUMS.txt') -Encoding ascii
+        Write-Output "Signed organization package saved to $target"
+    } finally {
+        $resolved = (Resolve-Path -LiteralPath $folder.FullName).Path
+        if ($resolved -eq $folder.FullName -and (Split-Path -Leaf $resolved) -like 'timeline-msix-*' -and
+            (Split-Path -Parent $resolved) -eq [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetTempPath())) {
+            Remove-Item -LiteralPath $resolved -Recurse -Force
+        }
+    }
+}

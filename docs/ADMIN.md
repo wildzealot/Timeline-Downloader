@@ -6,15 +6,16 @@ The public preview connects to the Microsoft public cloud using the signed-in an
 
 ## Request for IT
 
-Copy this message into your internal request system. Include the [preview release](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.4.0-preview.1) for review.
+Copy this message into your internal request system. Include the [preview release](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.5.0-preview.1) for review.
 
 ```text
 Could you check whether our organization has approved Timeline Downloader
-0.4.0 Preview 1 for a read-only pilot? I want to test Windows sign-in and
+0.5.0 Preview 1 for a read-only pilot? I want to test Windows sign-in and
 one day of Defender activity for an authorized test device.
 
-Please confirm that our software policy permits the unsigned
-Timeline-Downloader.exe and Timeline.SignIn.exe. Does the approved Entra
+Please confirm the approved deployment path for the desktop app and
+sign-in helper. If signing is required, can the packaging team provide a
+signed, managed installation? Does the approved Entra
 desktop registration have the Windows broker redirect and admin consent
 for delegated Microsoft Graph ThreatHunting.Read.All?
 
@@ -23,7 +24,8 @@ ID through our internal channel. I also need read access to the selected
 Defender table and test device.
 
 For a separate 180-day test, do we already retain that table in a
-queryable Sentinel or Log Analytics workspace? Please confirm the dates
+queryable source, such as an existing Defender stream, archive or
+workspace? Please confirm the dates
 available and any query costs. I am only requesting a check of our
 existing retention, without enabling additional services.
 ```
@@ -41,7 +43,7 @@ An analyst who already meets these conditions can [test the existing configurati
 
 ## Configure Windows sign-in
 
-1. Review both files in the [release](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.4.0-preview.1). The preview includes an unsigned Windows x64 desktop application and a bundled, self-contained Microsoft Authentication Library (MSAL) component. Confirm endpoint policy permits both. Compare the downloaded executable with the [published SHA-256 digest](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.4.0-preview.1/SHA256SUMS.txt).
+1. Review both files in the [release](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.5.0-preview.1). The preview includes an unsigned Windows x64 desktop application and a bundled, self-contained Microsoft Authentication Library (MSAL) component. Confirm endpoint policy permits both. Compare the downloaded executable with the [published SHA-256 digest](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.5.0-preview.1/SHA256SUMS.txt).
 
    ```powershell
    Get-FileHash .\Timeline-Downloader.exe -Algorithm SHA256
@@ -76,9 +78,34 @@ Enable these features only when they are part of the approved test. Start with t
 | Specific Log Analytics workspace | Workspace ID, delegated Log Analytics API [Data.Read](https://learn.microsoft.com/en-us/azure/azure-monitor/logs/api/access-api), appropriate consent and read access to the workspace and tables. Check costs before using **Check sources**. |
 | Sentinel data lake | Experimental. Requires an existing workspace name and ID, suitable query permissions and consent for the [Sentinel data lake query service](https://learn.microsoft.com/en-us/azure/sentinel/datalake/kql-queries-api). Validate delegated access and schemas in the target tenant. |
 
+## Build a signed managed installer
+
+This is a private packaging workflow for the software deployment team. The public Windows download is unsigned. A managed MSIX requires a trusted code-signing certificate and an approved single-tenant desktop registration. Keep organization-specific artifacts in internal distribution. Signing grants no Microsoft API permissions.
+
+1. Review the [build prerequisites](REFERENCE.md#build-and-release) and install the Windows SDK 10.0.19041 or later with x64 MakeAppx and SignTool. Use an isolated build checkout. Target Windows 11 or Windows 10 build 19041 or later on x64 with WebView2.
+2. Select an unexpired, trusted code-signing certificate with its private key available in the build identity's Current User personal certificate store. Use the approved RFC 3161 timestamp service. Keep private keys out of the checkout, command line and CI logs.
+3. From the repository root, use PowerShell 7.4 or later. The example reads only public identifiers and signing metadata from the build environment.
+
+```powershell
+$settings = @{
+    Enterprise        = $true
+    DirectoryId       = $env:TD_DIRECTORY_ID
+    PublicClientId    = $env:TD_APPLICATION_ID
+    SigningThumbprint = $env:TD_SIGNER_THUMBPRINT
+    TimestampServer   = $env:TD_TIMESTAMP_URL
+}
+./scripts/Build.ps1 @settings
+```
+
+4. The build signs and timestamps the helper before embedding it, signs the desktop executable, creates an [MSIX package](https://learn.microsoft.com/en-us/windows/msix/desktop/desktop-to-uwp-manual-conversion) and [signs the installer](https://learn.microsoft.com/en-us/windows/msix/package/sign-app-package-using-signtool). It verifies each signature and rejects missing timestamps. Distribute only the newly verified MSIX and checksum in `release/enterprise/<version>`. Keep the build checkout private. Never publish its intermediate executables.
+5. Use your approved distribution channel to test installation, launch, signature trust, packaged Windows sign-in and updates. **Readiness** should show **Managed**. The installation supplies the approved directory and application IDs. The desktop backend rejects different IDs. It loads only the adjacent helper matching its embedded copy. The client and directory IDs are public identifiers visible in the application.
+6. Complete [tenant validation](VALIDATION.md) on a permitted test PC. Check the location and lifecycle of packaged app data before upgrades or removal. Preserve cases according to policy. Keep the package identity and publisher stable and increment the package version for upgrades.
+
+**Validation scope.** After a portable build, `./scripts/Test-Enterprise.ps1` checks the registration lock, missing signing inputs and SDK packaging with disposable files. It never signs, installs or publishes a package. Successful deployment and live Microsoft access require separate validation with your organization's certificate, policy and tenant.
+
 ## What runs on the workstation?
 
-Use an interactive x64 session on Windows 11 or Windows 10 (version 1809 or later). The app extracts its bundled `Timeline.SignIn.exe` under `%LOCALAPPDATA%\Timeline Downloader\SignIn\<SHA-256>` on first use and checks the copy against the embedded file. No separate .NET runtime installation is needed.
+Use an interactive x64 session on Windows 11 or Windows 10 (version 1809 or later). The portable app extracts its bundled `Timeline.SignIn.exe` under `%LOCALAPPDATA%\Timeline Downloader\SignIn\<SHA-256>` on first use and checks the copy against the embedded file. No separate .NET runtime installation is needed.
 
 In Windows mode, the component asks Windows to sign the user in, makes the selected Microsoft requests and returns account identity, directory ID, query results and status to the desktop app. The interface never needs a password, session cookie or token. A workspace may require an additional Microsoft prompt for the same account.
 
