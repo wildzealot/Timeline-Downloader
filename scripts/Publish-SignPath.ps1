@@ -16,9 +16,9 @@ function Assert-TimelineReleaseSource([string]$Repository, [string]$Revision, [s
     if ($existing -ccontains "refs/tags/$Tag") { throw 'Refusing to reuse a release tag.' }
 }
 
-function Get-CheckedTimelineRelease([string]$Tag, [string]$Revision, [hashtable]$Hashes, [long]$PublishedId = 0) {
+function Get-CheckedTimelineRelease([string]$Repository, [string]$Tag, [string]$Revision, [hashtable]$Hashes, [long]$PublishedId = 0) {
     $fields = 'databaseId,tagName,isDraft,isPrerelease,targetCommitish,assets,url'
-    $release = Invoke-TimelineReleaseGitHub release view $Tag --json $fields | ConvertFrom-Json
+    $release = Invoke-TimelineReleaseGitHub release view $Tag --repo $Repository --json $fields | ConvertFrom-Json
     $expectDraft = $PublishedId -eq 0
     if ($release.tagName -cne $Tag -or $release.databaseId -notmatch '^[1-9][0-9]*$' -or
         (!$expectDraft -and $release.databaseId -ne $PublishedId) -or
@@ -79,8 +79,10 @@ An approved Entra desktop registration and delegated permissions are required fo
 [User guide]($code/README.md) · [Code signing policy]($code/docs/CODE_SIGNING.md) · [Privacy]($code/docs/PRIVACY.md) · [Build]($repo/actions/runs/$RunId)
 "@
     Assert-TimelineReleaseSource $Repository $Revision $Tag
-    Invoke-TimelineReleaseGitHub release create $Tag --draft --prerelease --target $Revision --title "Timeline Downloader $Tag for Windows" --notes $notes @paths | Out-Host
-    $draft = Get-CheckedTimelineRelease $Tag $Revision $hashes
+    # A local checkout may have an upstream remote selected by the GitHub CLI.
+    # Pin every release command to the repository validated above.
+    Invoke-TimelineReleaseGitHub release create $Tag --repo $Repository --draft --prerelease --target $Revision --title "Timeline Downloader $Tag for Windows" --notes $notes @paths | Out-Host
+    $draft = Get-CheckedTimelineRelease $Repository $Tag $Revision $hashes
     # The main branch or tag may have changed while large assets were uploading.
     Assert-TimelineReleaseSource $Repository $Revision $Tag
     if ($Mode -ceq 'signed-draft') {
@@ -88,7 +90,7 @@ An approved Entra desktop registration and delegated permissions are required fo
     }
     # Publish the checked draft by its immutable ID, then verify the public files.
     Invoke-TimelineReleaseGitHub api --method PATCH "repos/$Repository/releases/$($draft.databaseId)" -F draft=false -F prerelease=true --silent
-    $published = Get-CheckedTimelineRelease $Tag $Revision $hashes $draft.databaseId
+    $published = Get-CheckedTimelineRelease $Repository $Tag $Revision $hashes $draft.databaseId
     $sha = Invoke-TimelineReleaseGitHub api "repos/$Repository/commits/$Tag" --jq .sha
     if ($sha -cne $Revision) { throw 'Check the published tag and release.' }
     return "Published [verified Windows prerelease]($($published.url))"

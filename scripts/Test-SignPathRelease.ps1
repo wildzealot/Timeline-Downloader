@@ -23,6 +23,9 @@ function Get-TimelineReleaseSignature([string]$Path) {
 
 function Invoke-TimelineReleaseGitHub {
     $prefix = "repos/$($request.Repository)"
+    if ($args[0] -eq 'release' -and ($args[3] -cne '--repo' -or $args[4] -cne $request.Repository)) {
+        throw 'Release commands must specify the reviewed repository.'
+    }
     switch ("$($args[0]) $($args[1])") {
         "api $prefix/commits/main" {
             if ($case -eq 'stale' -or ($state.Created -and $case -eq 'moved')) { return 'changed' }
@@ -77,6 +80,7 @@ function Invoke-TimelineReleaseGitHub {
 
 $before = [ordered]@{
     rehearsal='Start a new signed*'; rerun='Start a new signed*'; badTag='Start a new signed*'
+    otherRepo='Start a new signed*'
     corrupt='Checksum mismatch*'; unsigned='Unexpected signature*'; publisher='Unexpected signature*'
     timestamp='Unexpected signature*'; stale='Main changed*'; existing='Refusing to reuse*'
 }
@@ -104,6 +108,7 @@ try {
                 'rehearsal' { $params.Mode = 'rehearse' }
                 'rerun' { $params.Attempt = '2' }
                 'badTag' { $params.RunNumber = '1' }
+                'otherRepo' { $params.Repository = 'example/other' }
                 'corrupt' { $sums -replace '^[0-9a-f]+ ', 'bad ' | Set-Content -LiteralPath $files[2] }
             }
             $failure = ''
