@@ -289,12 +289,17 @@ func (c *Client) Preflight(ctx context.Context, s Scope, progress timeline.Progr
 	}
 	parts := s.checks(p, now)
 	done := 0
+	// Multiple history bands can share one provider. Do not send a fresh
+	// set of requests after throttling or loss of that session.
+	stopped := map[string]error{}
 	for _, part := range parts {
 		var r Reader = c
-		var stop error
+		stop := stopped[part.provider]
 		if part.provider != hunting {
 			r = archive
-			stop = archiveErr
+			if archiveErr != nil {
+				stop = archiveErr
+			}
 		}
 		for _, t := range p.Tables {
 			if ctx.Err() != nil {
@@ -308,6 +313,7 @@ func (c *Client) Preflight(ctx context.Context, s Scope, progress timeline.Progr
 			checked := probe(ctx, r, s, t, part, &stop, &budget)
 			p.Checks = append(p.Checks, groupDateGaps(checked)...)
 		}
+		stopped[part.provider] = stop
 	}
 	if err := ctx.Err(); err != nil {
 		return p, err

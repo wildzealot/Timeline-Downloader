@@ -138,51 +138,55 @@ func compareCounts(ctx context.Context, s Scope, db *timeline.Store, parts []com
 			return nil, ctx.Err()
 		}
 		progress(p.table, i, len(parts), db.Info.Rows)
-		saved, err := db.DailyCounts(ctx, p.table, p.from, p.to)
-		if err != nil {
-			return nil, err
-		}
 		r := graph
 		if p.provider != hunting {
 			r = archive
 		}
-		var counts map[int64]int
-		err = stopped[p.provider]
-		if err == nil {
-			err = stopped[p.provider+p.table]
+		stop := stopped[p.provider]
+		if stop == nil {
+			stop = stopped[p.provider+p.table]
 		}
-		if err == nil {
-			counts, err = serviceCounts(ctx, r, s, p)
-		}
+		budget := maxProbeSplits
+		ranges := readSummaries(ctx, r, s, p.table, p.span, &budget, &stop, func(window span) (map[int64]int, error) {
+			return serviceCounts(ctx, r, s, comparisonPart{p.table, window})
+		})
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		if errors.Is(err, errAccess) || errors.Is(err, errThrottled) {
-			stopped[p.provider] = err
+		if errors.Is(stop, errAccess) || errors.Is(stop, errThrottled) {
+			stopped[p.provider] = stop
 		}
-		if errors.Is(err, errTableAccess) {
-			stopped[p.provider+p.table] = err
+		if errors.Is(stop, errTableAccess) {
+			stopped[p.provider+p.table] = stop
 		}
-		for a := p.from; a.Before(p.to); {
-			b := a.Truncate(24 * time.Hour).Add(24 * time.Hour)
-			if b.After(p.to) {
-				b = p.to
+		// A cutoff may divide a UTC day. Compare SQLite and the service
+		// over exactly the same part of that day.
+		for _, v := range ranges {
+			saved, err := db.DailyCounts(ctx, p.table, v.from, v.to)
+			if err != nil {
+				return nil, err
 			}
-			id := a.Unix() / 86400
-			d := timeline.ComparisonDay{Table: p.table, Provider: p.provider, From: iso(a), To: iso(b), Saved: saved[id], Service: counts[id]}
-			switch {
-			case err != nil:
-				d.Issue = err.Error()
-				result.Unavailable++
-			case d.Saved != d.Service:
-				result.Different++
-			case d.Saved == 0:
-				result.Empty++
-			default:
-				result.Matched++
+			for a := v.from; a.Before(v.to); {
+				b := a.Truncate(24 * time.Hour).Add(24 * time.Hour)
+				if b.After(v.to) {
+					b = v.to
+				}
+				id := a.Unix() / 86400
+				d := timeline.ComparisonDay{Table: p.table, Provider: p.provider, From: iso(a), To: iso(b), Saved: saved[id], Service: v.value[id]}
+				switch {
+				case v.issue != nil:
+					d.Issue = v.issue.Error()
+					result.Unavailable++
+				case d.Saved != d.Service:
+					result.Different++
+				case d.Saved == 0:
+					result.Empty++
+				default:
+					result.Matched++
+				}
+				result.Intervals = append(result.Intervals, d)
+				a = b
 			}
-			result.Intervals = append(result.Intervals, d)
-			a = b
 		}
 	}
 	return result, nil

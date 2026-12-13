@@ -236,12 +236,13 @@ func runAvailable(ctx context.Context, s Scope, c, archive Reader, store *timeli
 		}
 	}
 	done, completed := 0, 0
+	stoppedByProvider := map[string]error{}
 	for _, part := range s.parts(plan.Boundary) {
 		r := c
 		if part.provider != hunting {
 			r = archive
 		}
-		var stopped error
+		stopped := stoppedByProvider[part.provider]
 		windows := worker.SplitTimeRange(part.from, part.to, chunk)
 		for _, table := range plan.Tables {
 			var blocked error
@@ -281,6 +282,7 @@ func runAvailable(ctx context.Context, s Scope, c, archive Reader, store *timeli
 				done++
 			}
 		}
+		stoppedByProvider[part.provider] = stopped
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()
@@ -301,6 +303,7 @@ type collector struct {
 	provider         string
 	// Bound retries when even the count requests cannot return results.
 	consecutiveFailures int
+	dateSplits          int
 }
 
 func gap(store *timeline.Store, table string, from, to time.Time, issue, provider string) {
@@ -316,17 +319,9 @@ func (c *collector) fetch(ctx context.Context, from, to time.Time) error {
 	c.emit()
 	base := query(c.table, c.predicate, c.provider, from, to)
 	found, err := c.Query(ctx, base+" | summarize Expected=count()", from, to)
-	var count struct{ Expected json.Number }
 	var expected int64
 	if err == nil {
-		if len(found) != 1 || json.Unmarshal(found[0], &count) != nil {
-			err = errors.New("missing service count")
-		} else {
-			expected, err = count.Expected.Int64()
-			if err != nil || expected < 0 {
-				err = errors.New("invalid service count")
-			}
-		}
+		expected, err = expectedRows(found)
 	}
 	var rows [][]byte
 	if err == nil {
@@ -345,10 +340,21 @@ func (c *collector) fetch(ctx context.Context, from, to time.Time) error {
 	if errors.Is(err, errLimit) && expected <= maxBatch {
 		c.consecutiveFailures++
 	}
-	if errors.Is(err, errLimit) && c.consecutiveFailures < 6 && to.Sub(from) >= 2*time.Millisecond {
-		mid := from.Add(to.Sub(from) / 2).Truncate(time.Millisecond)
+	var mid time.Time
+	if c.provider == hunting && errors.Is(err, errDateRange) && c.dateSplits < maxProbeSplits {
+		c.dateSplits++
+		var expired bool
+		mid, expired, err = splitRejectedDates(ctx, c.Reader, c.table, c.predicate, from, to)
+		if expired {
+			gap(c.store, c.table, from, mid, errDateRange.Error(), c.provider)
+			return c.fetch(ctx, mid, to)
+		}
+	} else if errors.Is(err, errLimit) && c.consecutiveFailures < 6 && to.Sub(from) >= 2*time.Millisecond {
+		mid = from.Add(to.Sub(from) / 2).Truncate(time.Millisecond)
+	}
+	if !mid.IsZero() {
 		left := c.fetch(ctx, from, mid)
-		if errors.Is(left, errThrottled) || errors.Is(left, errAccess) || ctx.Err() != nil {
+		if stopReading(left) || ctx.Err() != nil {
 			gap(c.store, c.table, mid, to, "Not run · previous request interrupted", c.provider)
 			return left
 		}

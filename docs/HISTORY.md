@@ -10,6 +10,8 @@ Use **Automatic · Microsoft Graph** with your own approved work sign-in. Start 
 
 An analyst who sees 43 days of process activity and 14 days of sign-ins has evidence of those events. The app cannot infer either table's retention policy from that result. Run a fresh check when changing account, device, table or dates. You can use the app without creating an Azure destination.
 
+In builds after Preview 1, a moving cutoff can split a download or comparison during the run. For example, if the oldest two days of a seven-day request have become inaccessible, the app tries to keep the newer five days. Check the exact times under **Coverage**. The app leaves any unresolved part of the boundary minute in the gap. **Retry gaps** skips dates already saved successfully. [How the app checks the cutoff](REFERENCE.md#what-coverage-means).
+
 ## What to verify in Defender
 
 Use a work account with existing read access. Keep your organization’s targets, counts and timestamps in your internal case notes.
