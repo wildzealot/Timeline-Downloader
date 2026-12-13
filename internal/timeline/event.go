@@ -18,7 +18,8 @@ type Event struct {
 	ID                                              int64
 	Time                                            string
 	Activity, Kind, Detail, Device, Account, Source string
-	Bookmarked                                      bool
+	Bookmarked, Duplicate                           bool
+	SHA256, Note, AlertID                           string
 }
 
 type Record struct {
@@ -120,7 +121,10 @@ func Parse(raw []byte, source string) (Record, error) {
 		}
 	}
 	// Only the fields used by each table's scope predicate count as matches.
-	if strings.HasPrefix(source, "Device") {
+	if source == "AlertEvidence" {
+		host, _, _ := strings.Cut(fields["devicename"], ".")
+		r.identifiers = []string{host, fields["devicename"], fields["deviceid"], fields["accountupn"], fields["accountobjectid"]}
+	} else if strings.HasPrefix(source, "Device") {
 		host, _, _ := strings.Cut(fields["devicename"], ".")
 		r.identifiers = []string{host, fields["devicename"], fields["deviceid"]}
 	} else if source == "CloudAppEvents" {
@@ -162,6 +166,14 @@ func Parse(raw []byte, source string) (Record, error) {
 	}
 	if r.Detail == "" {
 		r.Detail = pick("details", "description", "activitydetails", "eventdescription", "actiondescription", "eventdetails", "filename", "application", "objectname", "initiatingprocessfilename", "remoteip", "ipaddress", "targetaccountupn", "url", "processcommandline")
+	}
+	r.AlertID = pick("alertid")
+	if r.AlertID != "" {
+		r.Kind = "Alert"
+		if title := pick("title", "alerttitle"); title != "" {
+			r.Activity = title
+		}
+		r.Detail = pick("severity", "evidencerole", "entitytype")
 	}
 	return r, nil
 }

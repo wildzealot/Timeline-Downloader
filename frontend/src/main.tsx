@@ -1,15 +1,49 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { AudioLines, ChartNoAxesColumnIncreasing, CircleHelp, Download, Folder, Plus, X } from 'lucide-react'
-import { api, initial, message, range, type Filter, type Page, type Progress, type Report } from './api'
+import {
+  ChartGantt,
+  BookOpen,
+  CalendarRange,
+  FileText,
+  Save,
+  ShieldAlert,
+  Waypoints,
+  Settings2,
+  Search,
+  ChartNoAxesColumnIncreasing,
+  CircleHelp,
+  Download,
+  Folder,
+  Plus,
+  X,
+} from 'lucide-react'
+import {
+  api,
+  initial,
+  message,
+  range,
+  type Filter,
+  type Page,
+  type Progress,
+  type Alert,
+  type Book,
+  type Report,
+} from './api'
 import { Chart } from './chart'
 import { Events, Inspector } from './events'
 import { Collection } from './collection'
 import { Busy, Coverage, ExportForm, FilterForm, Help, Modal } from './dialogs'
 import './styles.css'
 import './dialogs.css'
+import './work.css'
+import { Investigations, Alerts, Entities, Reports, Editor } from './views'
 
 const titles = {
+  settings: 'Display & privacy',
+  search: 'Save current view',
+  note: 'Investigator note',
+  assessment: 'Investigation assessment',
+  connect: 'Microsoft connection',
   coverage: 'Coverage',
   export: 'Export events',
   collection: 'New collection',
@@ -20,7 +54,34 @@ const titles = {
   error: 'Unable to finish',
 }
 type Dialog = keyof typeof titles
+const sections = ['Investigations', 'Collect', 'Timeline', 'Alerts & incidents', 'Entities', 'Reports']
+const icons = [BookOpen, Plus, CalendarRange, ShieldAlert, Waypoints, FileText]
 function App() {
+  const [view, navigate] = useState('Timeline')
+  const [alerts, setAlerts] = useState<Alert[]>([])
+  const [active, selectAlert] = useState('')
+  const [book, setBook] = useState<Book>({
+    Name: '',
+    Findings: '',
+    Searches: {},
+    CanResume: false,
+    Details: false,
+  })
+  const [details, setDetails] = useState(false)
+  const [dirty, change] = useState(false)
+  const [options, setOptions] = useState(() => ({
+    dark: localStorage.getItem('dark') === 'true',
+    local: localStorage.getItem('local') === 'true',
+    dense: localStorage.getItem('dense') === 'true',
+  }))
+  useEffect(() => {
+    document.documentElement.dataset.theme = options.dark ? 'dark' : 'light'
+    document.documentElement.classList.toggle('dense', options.dense)
+  }, [options])
+  function option(k: keyof typeof options) {
+    localStorage.setItem(k, String(!options[k]))
+    setOptions({ ...options, [k]: !options[k] })
+  }
   const [report, setReport] = useState<Report>()
   const [page, setPage] = useState<Page>()
   const [filter, setFilter] = useState(initial)
@@ -32,7 +93,7 @@ function App() {
   const [connected, connection] = useState('')
   const [progress, setProgress] = useState<Progress | null>(null)
   const [task, setTask] = useState('')
-  const [replacement, setReplacement] = useState<'sample' | 'import'>('import')
+  const [replacement, setReplacement] = useState('import')
   const [refresh, reload] = useState(0)
   const last = useRef(0)
   const open = useCallback((name?: Dialog) => {
@@ -64,6 +125,11 @@ function App() {
       if (message(ex).includes('context canceled')) {
         close()
         notify('Canceled. Your timeline is unchanged.')
+      } else if (message(ex).includes('collection paused.')) {
+        close()
+        navigate('Investigations')
+        reload((n) => n + 1)
+        notify('Paused. Open the newest local snapshot to continue.')
       } else fail(ex)
     } finally {
       loading.current = false
@@ -75,23 +141,59 @@ function App() {
       last.current++
       setPage(undefined)
       setReport(r)
+      navigate('Timeline')
+      change(false)
+      selectAlert('')
+      setAlerts([])
+      api.Notebook().then(setBook).catch(fail)
+      api.Alerts().then(setAlerts).catch(fail)
       reset()
       show(true)
       if (r.Mode !== 'Sample data') open('coverage')
     })
   }
-  function replace(action: 'sample' | 'import') {
+  function replace(action: string) {
     if (action === 'sample') load('Opening sample data', () => api.Sample())
-    else load('Importing files', () => api.ImportFiles())
+    else if (action === 'import') load('Importing files', () => api.ImportFiles())
+    else load('Opening investigation', () => api.OpenCase(action.slice(5)))
   }
-  function confirm(action: 'sample' | 'import') {
-    if (report?.Mode === 'Sample data') {
+  function confirm(action: string) {
+    if (report?.Mode === 'Sample data' && !dirty) {
       if (action === 'sample') close()
       else replace(action)
     } else {
       setReplacement(action)
       open('replace')
     }
+  }
+  function documentFile(kind: string) {
+    void run(
+      kind === 'case' ? 'Saving investigation' : 'Generating report',
+      () => api.Document(kind),
+      (s) => {
+        if (s) {
+          if (kind === 'case') change(false)
+          notify(s)
+        }
+      },
+    )
+  }
+  function go(f: Partial<Filter>) {
+    update({ ...initial, ...f })
+    show(true)
+    navigate('Timeline')
+  }
+  function edited() {
+    close()
+    change(true)
+    reload((n) => n + 1)
+    api.Notebook().then(setBook).catch(fail)
+    notify('Updated. Save the case to keep your changes.')
+  }
+  async function disconnect() {
+    await api.Disconnect()
+    connection('')
+    setDetails(false)
   }
   function save(format: string, all: boolean) {
     void run(
@@ -143,19 +245,31 @@ function App() {
   async function toggle(e: import('./api').Entry) {
     try {
       await api.Mark(e.ID, !e.Bookmarked)
+      change(true)
       reload((n) => n + 1)
     } catch (ex) {
       fail(ex)
     }
   }
-  const warn = !!(report?.Issues || report?.Undated || report?.Skipped || report?.Unmatched?.length)
+  const warn = !!(
+    report?.Paused ||
+    (report?.Warnings?.length || 0) > 1 ||
+    report?.Issues ||
+    report?.Undated ||
+    report?.Skipped ||
+    report?.Unmatched?.length
+  )
   return (
     <>
       <header>
         <div className="brand">
-          <AudioLines />
+          <ChartGantt />
           Timeline Downloader
         </div>
+        <button disabled={!report} onClick={() => documentFile('case')} title="Save current investigation">
+          <Save />
+          Save case{dirty ? ' *' : ''}
+        </button>
         <button disabled={!report} onClick={() => confirm('import')}>
           <Folder />
           Import files
@@ -165,22 +279,62 @@ function App() {
           New collection
         </button>
         <span className="divider" />
+        <button
+          className="icon"
+          title="Display & privacy"
+          aria-label="Display & privacy"
+          onClick={() => open('settings')}
+        >
+          <Settings2 />
+        </button>
         <button className="icon" title="Help & about" aria-label="Help & about" onClick={() => open('help')}>
           <CircleHelp />
         </button>
       </header>
+      <nav aria-label="Workspaces">
+        {sections.map((name, i) => {
+          const Icon = icons[i]
+          return (
+            <button
+              key={name}
+              aria-current={name === view ? 'page' : undefined}
+              disabled={!report}
+              onClick={() => {
+                if (name === 'Collect') {
+                  open('collection')
+                  return
+                }
+                navigate(name)
+              }}
+            >
+              <Icon />
+              {name}
+              {i === 3 && alerts.length > 0 && <span>{alerts.length}</span>}
+            </button>
+          )
+        })}
+      </nav>
       {report && page && (
-        <main>
+        <main className={view === 'Timeline' ? 'timeline' : 'other'}>
           <div className="heading line">
             <div>
               <div className="line">
-                <h1>Event timeline</h1>
+                <h1>{view === 'Timeline' ? 'Event timeline' : view}</h1>
                 <span className={'tag ' + (report.Mode === 'Sample data' ? 'sample' : '')}>
                   {report.Mode}
                 </span>
               </div>
-              <p>{range(report.Start, report.End)}</p>
+              <p>
+                {book.Name && <>{book.Name} · </>}
+                {range(report.Start, report.End)}
+              </p>
             </div>
+            {view === 'Timeline' && (
+              <button onClick={() => open('search')}>
+                <Search />
+                Save view
+              </button>
+            )}
             <button className={warn ? 'attention' : ''} onClick={() => open('coverage')}>
               <ChartNoAxesColumnIncreasing />
               Coverage{warn ? ' · Review' : ''}
@@ -190,25 +344,73 @@ function App() {
               Export
             </button>
           </div>
-          <Chart page={page} filter={filter} update={update} />
-          <div className={'workspace ' + (selected ? 'split' : '')}>
-            <Events
-              page={page}
-              selected={selected}
-              pick={(e) => {
-                choose(e.ID)
-                show(true)
-              }}
-              toggle={toggle}
-              filter={filter}
-              update={update}
-              filters={() => open('filters')}
-              reset={reset}
+          {view === 'Investigations' && (
+            <Investigations
+              key={refresh}
+              go={go}
+              fail={fail}
+              connected={connected}
+              book={book}
+              report={report}
+              details={details}
+              open={(id) => confirm('case:' + id)}
+              save={() => documentFile('case')}
+              edit={() => open('assessment')}
+              remove={(name) => api.Search(name, initial, true).then(edited).catch(fail)}
+              connect={() => open('connect')}
+              disconnect={disconnect}
+              resume={(extend) =>
+                load(extend ? 'Extending collection' : 'Resuming collection', () => api.Resume(extend))
+              }
             />
-            {selected && (
-              <Inspector event={selected} toggle={toggle} close={() => show(false)} error={notify} />
-            )}
-          </div>
+          )}
+          {view === 'Alerts & incidents' && (
+            <Alerts
+              report={report}
+              go={go}
+              fail={fail}
+              alerts={alerts}
+              chosen={active}
+              select={selectAlert}
+            />
+          )}
+          {view === 'Entities' && <Entities go={go} fail={fail} report={report} />}
+          {view === 'Reports' && (
+            <Reports book={book} save={documentFile} edit={() => open('assessment')} report={report} />
+          )}
+          {view === 'Timeline' && (
+            <>
+              <Chart page={page} filter={filter} update={update} />
+              <div className={'workspace ' + (selected ? 'split' : '')}>
+                <Events
+                  page={page}
+                  selected={selected}
+                  pick={(e) => {
+                    choose(e.ID)
+                    show(true)
+                  }}
+                  toggle={toggle}
+                  filter={filter}
+                  update={update}
+                  filters={() => open('filters')}
+                  reset={reset}
+                />
+                {selected && (
+                  <Inspector
+                    annotate={() => open('note')}
+                    alert={() => {
+                      selectAlert(selected.AlertID)
+                      navigate('Alerts & incidents')
+                    }}
+                    event={selected}
+                    toggle={toggle}
+                    close={() => show(false)}
+                    error={notify}
+                  />
+                )}
+              </div>
+            </>
+          )}
         </main>
       )}
       {dialog && (
@@ -220,17 +422,22 @@ function App() {
             dialog === 'busy'
               ? undefined
               : () => {
-                  if (dialog === 'collection') void api.Cancel()
+                  if (dialog === 'collection' || dialog === 'connect') void api.Cancel()
                   close()
                 }
           }
         >
-          {dialog === 'busy' && <Busy progress={progress} />}
+          {dialog === 'busy' && <Busy progress={progress} collection={/ollect/.test(task)} />}
           {dialog === 'replace' && (
             <>
               <p>
-                Opening {replacement === 'sample' ? 'sample data' : 'new files'} clears the current timeline
-                and its bookmarks. Save any work you want to keep first.
+                Opening{' '}
+                {replacement === 'sample'
+                  ? 'sample data'
+                  : replacement === 'import'
+                    ? 'new files'
+                    : 'another investigation'}{' '}
+                clears the current timeline and its bookmarks. Save any work you want to keep first.
               </p>
               <footer>
                 <button onClick={close}>Cancel</button>
@@ -240,14 +447,62 @@ function App() {
               </footer>
             </>
           )}
-          {dialog === 'collection' && report && (
+          {(dialog === 'note' || dialog === 'assessment' || dialog === 'search') && (
+            <Editor
+              mode={dialog}
+              note={selected}
+              book={book}
+              filter={filter}
+              done={edited}
+              close={close}
+              fail={error}
+            />
+          )}
+          {dialog === 'settings' && (
+            <>
+              <h3>Workspace</h3>
+              {(['dark', 'dense', 'local'] as const).map((k, i) => (
+                <label className="check" key={k}>
+                  <input type="checkbox" checked={options[k]} onChange={() => option(k)} />
+                  {['Dark appearance', 'Compact event rows', 'Show timeline in local time'][i]}
+                </label>
+              ))}
+              <p>
+                Collection boundaries, time filters, reports and raw records always use UTC. Local time uses
+                the Windows time zone.
+              </p>
+              <h3>Connection</h3>
+              <p>{connected || 'No account connected'}</p>
+              {connected && <button onClick={disconnect}>Disconnect</button>}
+              <button
+                onClick={() => {
+                  localStorage.removeItem('directory')
+                  localStorage.removeItem('application')
+                  close()
+                  notify('Saved registration IDs cleared.')
+                }}
+              >
+                Forget saved IDs
+              </button>
+              <footer>
+                <button onClick={close} className="primary">
+                  Done
+                </button>
+              </footer>
+            </>
+          )}
+          {(dialog === 'collection' || dialog === 'connect') && report && (
             <Collection
               connected={connected}
+              details={details}
+              setDetails={setDetails}
+              signOnly={dialog === 'connect'}
+              preferred={dialog === 'connect' && book.Details}
               setConnected={connection}
               error={error}
               report={report}
               close={close}
-              start={(scope) => load('Collecting events', () => api.Collect(scope))}
+              start={(scope, copy) => load('Collecting events', () => api.Collect(scope, copy))}
             />
           )}
           {dialog === 'coverage' && report && <Coverage report={report} save={() => save('json', true)} />}
@@ -264,14 +519,7 @@ function App() {
             <ExportForm count={page.Total} report={report} save={save} />
           )}
           {dialog === 'help' && (
-            <Help
-              connected={connected}
-              disconnect={async () => {
-                await api.Disconnect()
-                connection('')
-              }}
-              sample={() => confirm('sample')}
-            />
+            <Help connected={connected} disconnect={disconnect} sample={() => confirm('sample')} />
           )}
         </Modal>
       )}

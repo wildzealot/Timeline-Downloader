@@ -1,0 +1,315 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"github.com/wailsapp/wails/v2/pkg/runtime"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+	"timeline-downloader/internal/defender"
+	"timeline-downloader/internal/timeline"
+)
+
+// Optional organization-owned public client defaults, injected at build time.
+// The standard public preview contains neither a tenant nor an application ID.
+var publicClient, publicTenant string
+
+func (a *App) Registration() []string { return []string{publicTenant, publicClient} }
+
+type Notebook struct {
+	Name, Findings     string
+	Searches           map[string]timeline.Filter
+	CanResume, Details bool
+}
+
+func (a *App) Notebook() (Notebook, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.store == nil {
+		return Notebook{}, noTimeline
+	}
+	work := a.store.Work
+	var scope defender.Scope
+	ok := len(work.Request) > 0 && json.Unmarshal(work.Request, &scope) == nil
+	saved := map[string]timeline.Filter{}
+	for k, v := range work.Searches {
+		saved[k] = v
+	}
+	return Notebook{work.Name, work.Findings, saved, ok, scope.Details}, nil
+}
+func (a *App) edit(fn func(*timeline.Store) error) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.store == nil {
+		return noTimeline
+	}
+	if a.cancel != nil {
+		return errors.New("finish the active task first")
+	}
+	if err := fn(a.store); err != nil {
+		return err
+	}
+	a.changed = true
+	return nil
+}
+func (a *App) Note(id int64, note string) error {
+	return a.edit(func(s *timeline.Store) error { return s.Note(id, note) })
+}
+func (a *App) Assess(name, findings string) error {
+	return a.edit(func(s *timeline.Store) error {
+		if len(name) > 480 || len(findings) > 40000 {
+			return errors.New("shorten the investigation name or findings")
+		}
+		s.Work.Name, s.Work.Findings = strings.TrimSpace(name), strings.TrimSpace(findings)
+		return nil
+	})
+}
+func (a *App) Search(name string, f timeline.Filter, remove bool) error {
+	return a.edit(func(s *timeline.Store) error {
+		name = strings.TrimSpace(name)
+		if name == "" || len(name) > 240 {
+			return errors.New("enter a short name")
+		}
+		if remove {
+			delete(s.Work.Searches, name)
+		} else {
+			if _, ok := s.Work.Searches[name]; ok {
+				return errors.New("a search with that name already exists")
+			}
+			f.Page = 1
+			s.Work.Searches[name] = f
+		}
+		return nil
+	})
+}
+
+func (a *App) Analyze(kind, query string, cut int64) (timeline.Analysis, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.store == nil {
+		return timeline.Analysis{}, noTimeline
+	}
+	return a.store.Analyze(a.ctx, kind, query, cut)
+}
+func (a *App) Alerts() ([]timeline.Alert, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.store == nil {
+		return nil, noTimeline
+	}
+	return a.store.Alerts(a.ctx)
+}
+func (a *App) Portal(kind, id string) error {
+	url, err := defender.PortalURL(kind, id)
+	if err != nil {
+		return err
+	}
+	runtime.BrowserOpenURL(a.ctx, url)
+	return nil
+}
+func (a *App) Document(kind string) (string, error) {
+	ctx, finish, err := a.begin()
+	if err != nil {
+		return "", err
+	}
+	defer finish()
+	a.mu.Lock()
+	s := a.store
+	a.mu.Unlock()
+	if s == nil {
+		return "", noTimeline
+	}
+	desc := map[string]string{"case": "Investigation", "executive": "Executive summary", "technical": "Technical report", "evidence": "Evidence package"}[kind]
+	if desc == "" {
+		return "", errors.New("choose a report")
+	}
+	ext := map[string]string{"case": ".tdcase", "executive": ".html", "technical": ".html", "evidence": ".zip"}[kind]
+	prefix := ""
+	if s.Info.Mode == "Sample data" {
+		prefix = "sample-"
+	}
+	path, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{Title: "Save " + desc, DefaultFilename: prefix + kind + "-" + time.Now().UTC().Format("20060102-150405") + ext, Filters: []runtime.FileFilter{{DisplayName: desc, Pattern: "*" + ext}}})
+	if err != nil || path == "" {
+		return "", err
+	}
+	if !strings.HasSuffix(strings.ToLower(path), ext) {
+		return "", errors.New("choose a filename ending in " + ext)
+	}
+	if kind == "case" {
+		if err = s.Save(ctx, path); err != nil {
+			return "", err
+		}
+		a.mu.Lock()
+		a.changed = false
+		a.mu.Unlock()
+	} else if err = s.ReportFile(ctx, path, kind); err != nil {
+		return "", err
+	}
+	return "Saved " + filepath.Base(path), nil
+}
+func library() (string, error) {
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		return "", err
+	}
+	dir = filepath.Join(dir, "Timeline Downloader", "Collections")
+	return dir, os.MkdirAll(dir, 0700)
+}
+
+var localName = regexp.MustCompile("^[0-9]{8}-[0-9]{6}-[a-f0-9]{16}[.]tdcase$")
+
+type Saved struct {
+	ID, Time string
+	Bytes    int64
+}
+
+func (a *App) Library() ([]Saved, error) {
+	dir, err := library()
+	if err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	out := []Saved{}
+	for _, entry := range entries {
+		if !localName.MatchString(entry.Name()) || !entry.Type().IsRegular() {
+			continue
+		}
+		if info, err := entry.Info(); err == nil {
+			out = append(out, Saved{entry.Name(), info.ModTime().UTC().Format(time.RFC3339), info.Size()})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Time > out[j].Time })
+	return out, nil
+}
+func localFile(id string) (string, error) {
+	if !localName.MatchString(id) {
+		return "", errors.New("invalid collection reference")
+	}
+	dir, err := library()
+	if err != nil {
+		return "", err
+	}
+	path := filepath.Join(dir, id)
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return "", errors.New("collection unavailable")
+	}
+	return path, nil
+}
+func (a *App) RemoveLocal(id string) error {
+	_, finish, err := a.begin()
+	if err != nil {
+		return err
+	}
+	defer finish()
+	path, err := localFile(id)
+	if err != nil {
+		return err
+	}
+	return os.Remove(path)
+}
+func (a *App) OpenCase(id string) (timeline.Report, error) {
+	ctx, finish, err := a.begin()
+	if err != nil {
+		return timeline.Report{}, err
+	}
+	defer finish()
+	var path string
+	if id != "" {
+		path, err = localFile(id)
+	} else {
+		path, err = runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{Title: "Open encrypted investigation", Filters: []runtime.FileFilter{{DisplayName: "Timeline investigation", Pattern: "*.tdcase"}}})
+	}
+	if err != nil || path == "" {
+		return timeline.Report{}, err
+	}
+	return a.replace(ctx, "Investigation", func(s *timeline.Store) error { return s.Load(ctx, path) })
+}
+
+// Resume from the active investigation, preserving work in a separate
+// authenticated snapshot. Never overwrite an analyst's original case.
+func (a *App) Resume(extend bool) (timeline.Report, error) {
+	ctx, finish, err := a.begin()
+	if err != nil {
+		return timeline.Report{}, err
+	}
+	defer finish()
+	a.mu.Lock()
+	s, c := a.store, a.client
+	a.mu.Unlock()
+	if c == nil {
+		return timeline.Report{}, errors.New("connect to Microsoft before resuming")
+	}
+	if s == nil {
+		return timeline.Report{}, noTimeline
+	}
+	var scope defender.Scope
+	if json.Unmarshal(s.Work.Request, &scope) != nil {
+		return timeline.Report{}, errors.New("this investigation has no live request")
+	}
+	if extend {
+		if s.Info.Paused || s.Info.Issues > 0 {
+			return timeline.Report{}, errors.New("retry incomplete windows before extending the timeline")
+		}
+		scope.From, scope.To = scope.To, time.Now().UTC().UnixMilli()
+		scope.Boundary = 0
+	}
+	return a.download(ctx, c, scope, s, "")
+}
+func (a *App) download(ctx context.Context, c *defender.Client, scope defender.Scope, prior *timeline.Store, destination string) (timeline.Report, error) {
+	dir, err := library()
+	if err != nil {
+		return timeline.Report{}, err
+	}
+	var nonce [8]byte
+	rand.Read(nonce[:])
+	path := filepath.Join(dir, fmt.Sprintf("%s-%x.tdcase", time.Now().UTC().Format("20060102-150405"), nonce))
+	return a.replace(ctx, "Microsoft Graph", func(s *timeline.Store) error {
+		if prior != nil {
+			if !strings.EqualFold(prior.Info.Tenant, c.Tenant) {
+				return errors.New("reconnect to the original tenant")
+			}
+			if err := prior.Save(ctx, path); err != nil {
+				return err
+			}
+			if err := s.Load(ctx, path); err != nil {
+				return err
+			}
+		}
+		var last time.Time
+		checkpoint := func(force bool) error {
+			if !force && time.Since(last) < 90*time.Second {
+				return nil
+			}
+			if err := s.Save(ctx, path); err != nil {
+				return fmt.Errorf("cannot save recovery file: %w", err)
+			}
+			last = time.Now()
+			return nil
+		}
+		err := c.Download(ctx, scope, s, a.progress, checkpoint)
+		if err == nil && destination != "" {
+			if saveErr := s.Save(ctx, destination); saveErr != nil {
+				s.Info.Warnings = append(s.Info.Warnings, "Could not save the additional copy. The encrypted local snapshot is still available. Use Save case to retry.")
+			}
+		}
+		if ctx.Err() != nil && len(s.Info.Sources) > 0 {
+			s.Info.Paused = true
+			if saveErr := s.Save(context.Background(), path); saveErr != nil {
+				return fmt.Errorf("could not save the latest checkpoint: %w", saveErr)
+			}
+			return errors.New("collection paused. Open the newest local snapshot in Investigations and choose Resume to continue")
+		}
+		return err
+	})
+}

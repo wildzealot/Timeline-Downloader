@@ -1,4 +1,4 @@
-export const categories = ['Process', 'Network', 'File', 'Sign-in', 'Registry', 'Other'] as const
+export const categories = ['Process', 'Network', 'File', 'Sign-in', 'Registry', 'Other', 'Alert'] as const
 export type Kind = (typeof categories)[number]
 export type Entry = {
   ID: number
@@ -10,9 +10,17 @@ export type Entry = {
   Account: string
   Source: string
   Bookmarked: boolean
+  Note: string
+  SHA256: string
+  Duplicate: boolean
+  AlertID: string
 }
 export type Report = {
   Mode: string
+  Paused: boolean
+  Captured: string
+  Warnings: string[] | null
+  Duplicates: number
   Scope: string
   Unmatched: string[] | null
   Start: number
@@ -26,6 +34,10 @@ export type Report = {
     From: string
     To: string
     Issue: string
+    First: string
+    Last: string
+    Provider: string
+    SHA256: string
     Rows: number
     Skipped: number
     Undated: number
@@ -38,6 +50,9 @@ export type Filter = {
   Account: string
   Kind: string
   Marked: boolean
+  Noted: boolean
+  Unique: boolean
+  ID: number
   From: number
   To: number
   Ascending: boolean
@@ -50,6 +65,9 @@ export const initial: Filter = {
   Account: '',
   Kind: '',
   Marked: false,
+  Noted: false,
+  Unique: false,
+  ID: 0,
   From: 0,
   To: 0,
   Ascending: false,
@@ -66,14 +84,97 @@ export type Page = {
   Bins: Partial<Record<Kind, number>>[]
   Events: Entry[]
 }
-export type Scope = { From: number; To: number; Devices: string[]; Accounts: string[] }
-export type Plan = { Tables: string[]; Windows: number }
+export type Scope = {
+  From: number
+  To: number
+  Devices: string[]
+  Accounts: string[]
+  Tables: string[]
+  Alerts: boolean
+  Details: boolean
+  Extended: boolean
+  Archive: string
+  Workspace: string
+  Lake: string
+  Boundary: number
+}
+export type Plan = {
+  Tables: string[]
+  Windows: number
+  Boundary: number
+  Checks: {
+    Provider: string
+    Table: string
+    First: string
+    Last: string
+    From: string
+    To: string
+    Rows: number
+    Issue: string
+  }[]
+}
+export type Book = {
+  Name: string
+  Findings: string
+  Searches: Record<string, Filter>
+  CanResume: boolean
+  Details: boolean
+}
+export type Local = { ID: string; Time: string; Bytes: number }
+export type Alert = {
+  ID: string
+  Time: string
+  Title: string
+  Severity: string
+  Status: string
+  Description: string
+  RecommendedActions: string
+  IncidentID: string
+  Incident: string
+  IncidentStatus: string
+  Issue: string
+  Techniques: string[] | null
+  Evidence: string[]
+  Records: number[]
+}
+export type Entity = {
+  Name: string
+  Device: string
+  Account: string
+  Parent: string
+  ProcessID: string
+  ParentID: string
+  Time: string
+  Count: number
+  ID: number
+}
+export type Analysis = {
+  Entities: Entity[]
+  Comparison: { Kind: string; Before: number; After: number }[]
+  Bookmarks: number
+  Notes: number
+  Limited: boolean
+}
+
 interface Desktop {
   Sample(): Promise<Report>
-  Connect(tenant: string, client: string): Promise<string>
+  Connect(tenant: string, client: string, details: boolean): Promise<string>
+  Registration(): Promise<string[]>
+  Notebook(): Promise<Book>
+  Note(id: number, note: string): Promise<void>
+  Assess(title: string, findings: string): Promise<void>
+  Search(name: string, f: Filter, remove: boolean): Promise<void>
+  Alerts(): Promise<Alert[]>
+  Analyze(kind: string, q: string, cut: number): Promise<Analysis>
+  Library(): Promise<Local[]>
+  RemoveLocal(id: string): Promise<void>
+  OpenCase(id: string): Promise<Report>
+  Resume(extend: boolean): Promise<Report>
+  Document(kind: string): Promise<string>
+  Portal(kind: string, id: string): Promise<void>
   Disconnect(): Promise<void>
   Plan(scope: Scope): Promise<Plan>
-  Collect(scope: Scope): Promise<Report>
+  Collect(scope: Scope, chooseDestination: boolean): Promise<Report>
   ImportFiles(): Promise<Report>
   Query(filter: Filter): Promise<Page>
   Raw(id: number): Promise<string>
@@ -95,10 +196,18 @@ export const num = (n: number) => n.toLocaleString('en-US')
 export const eventsLabel = (n: number) => num(n) + (n === 1 ? ' event' : ' events')
 export const localISO = (n: number) => new Date(n).toISOString().slice(0, 16)
 export const utc = (s: string) => (s ? s.replace('T', ' ').replace(/Z$/, '') : 'Undated')
-export const time = (n: number) => new Date(n).toISOString().slice(11, 16)
+export function zone() {
+  return localStorage.getItem('local') === 'true' ? 'Local' : 'UTC'
+}
+export function clockISO(n: number) {
+  return new Date(n - (zone() === 'Local' ? new Date(n).getTimezoneOffset() * 60000 : 0)).toISOString()
+}
+export const displayTime = (s: string) =>
+  s ? (zone() === 'UTC' ? utc(s) : utc(clockISO(Date.parse(s)))) : 'Undated'
+export const time = (n: number) => clockISO(n).slice(11, 16)
 export const date = (n: number) =>
   new Date(n).toLocaleDateString('en-US', {
-    timeZone: 'UTC',
+    timeZone: zone() === 'UTC' ? 'UTC' : undefined,
     month: 'short',
     day: 'numeric',
     year: 'numeric',
@@ -107,8 +216,8 @@ export function range(start: number, end: number) {
   if (!end) return 'No dated events'
   const endDay = date(end - 1)
   return date(start) === endDay
-    ? date(start) + '   ·   ' + time(start) + ' – ' + time(end - 1) + ' UTC'
-    : date(start) + ' ' + time(start) + ' – ' + endDay + ' ' + time(end - 1) + ' UTC'
+    ? date(start) + '   ·   ' + time(start) + ' – ' + time(end - 1) + ' ' + zone()
+    : date(start) + ' ' + time(start) + ' – ' + endDay + ' ' + time(end - 1) + ' ' + zone()
 }
 export function inputDate(v: string) {
   return v ? Date.parse(v + 'Z') : 0

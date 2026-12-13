@@ -3,6 +3,7 @@ package timeline
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"math"
 	"math/rand/v2"
 	"time"
@@ -74,6 +75,37 @@ func (s *Store) Sample(ctx context.Context) error {
 				item["Description"] = "Daily sync"
 			default:
 				item["FileName"] = map[int]string{5: "powershell.exe", 11: "outlook.exe", 15: "teams.exe", 18: "notepad.exe"}[k]
+			}
+			if a[k] == "ProcessCreated" {
+				item["ProcessUniqueId"] = 100000 + i
+				item["InitiatingProcessUniqueId"] = 40000 + who
+				if i == count-1 {
+					item["InitiatingProcessUniqueId"] = 100000 + count - 6
+					item["InitiatingProcessFileName"] = "powershell.exe"
+				}
+			}
+			if i == count-120 || i == count-970 || i == count-420 {
+				item["AlertId"] = "sample-" + fmt.Sprint(i)
+				item["IncidentId"] = "2048"
+				item["Title"] = "Unusual sign-in activity"
+				item["Severity"] = "Medium"
+				item["Status"] = "In progress"
+				item["EvidenceRole"] = "Impacted"
+				item["IncidentTitle"] = "Sign-in review across devices"
+				item["AttackTechniques"] = "T1078"
+				item["Description"] = "An example alert for reviewing a sign-in on a managed endpoint. This is a synthetic record."
+				item["RecommendedActions"] = "Confirm the sign-in with the account owner and review nearby device activity."
+				if i == count-420 {
+					item["Title"] = "New location for this account"
+					item["Severity"] = "Low"
+				}
+				if i == count-970 {
+					item["IncidentId"] = "2046"
+					item["IncidentTitle"] = "Device activity review"
+					item["Status"] = "Resolved"
+					item["Title"] = "Unusual application activity"
+					item["Severity"] = "High"
+				}
 			}
 			raw, err := json.Marshal(item)
 			if err != nil {

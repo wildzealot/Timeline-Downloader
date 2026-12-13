@@ -63,6 +63,8 @@ export function Modal({
 }
 
 export function FilterForm({ filter, apply }: { filter: Filter; apply: (arg: Partial<Filter>) => void }) {
+  const [noted, setNoted] = useState(filter.Noted)
+  const [unique, setUnique] = useState(filter.Unique)
   const [kind, setKind] = useState(filter.Kind)
   const [device, setDevice] = useState(filter.Device)
   const [account, setAccount] = useState(filter.Account)
@@ -75,7 +77,16 @@ export function FilterForm({ filter, apply }: { filter: Filter; apply: (arg: Par
     <form
       onSubmit={(e) => {
         e.preventDefault()
-        if (!invalid) apply({ Kind: kind, Device: device.trim(), Account: account.trim(), From: a, To: b })
+        if (!invalid)
+          apply({
+            Noted: noted,
+            Unique: unique,
+            Kind: kind,
+            Device: device.trim(),
+            Account: account.trim(),
+            From: a,
+            To: b,
+          })
       }}
     >
       <label>
@@ -121,9 +132,22 @@ export function FilterForm({ filter, apply }: { filter: Filter; apply: (arg: Par
           />
         </label>
       </div>
+      <label className="check">
+        <input type="checkbox" checked={noted} onChange={(e) => setNoted(e.target.checked)} />
+        Only events with notes
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={unique} onChange={(e) => setUnique(e.target.checked)} />
+        Hide exact duplicates
+      </label>
       {invalid && <p className="problem">The end must be later than the start.</p>}
       <footer>
-        <button type="button" onClick={() => apply({ Device: '', Account: '', Kind: '', From: 0, To: 0 })}>
+        <button
+          type="button"
+          onClick={() =>
+            apply({ ID: 0, Noted: false, Unique: false, Device: '', Account: '', Kind: '', From: 0, To: 0 })
+          }
+        >
           Clear filters
         </button>
         <button className="primary" disabled={invalid}>
@@ -143,6 +167,13 @@ export function Coverage({ report: r, save }: { report: Report; save: () => void
       </h3>
       <p>{range(r.Start, r.End)}</p>
       {r.Scope && <p>{r.Scope}</p>}
+      {r.Paused && (
+        <p className="notice">Paused · Some intervals are still pending. Resume in Investigations.</p>
+      )}
+      {r.Warnings?.map((w) => (
+        <p key={w}>{w}</p>
+      ))}
+      {r.Duplicates > 0 && <p>{num(r.Duplicates)} exact repeats preserved. Hide them under Filters.</p>}
       <p className={r.Skipped || r.Undated || r.Issues ? 'notice' : ''}>
         {num(r.Skipped)} skipped · {num(r.Undated)} undated · {num(r.Issues)}{' '}
         {r.Issues === 1 ? 'source' : 'sources'} incomplete
@@ -163,6 +194,13 @@ export function Coverage({ report: r, save }: { report: Report; save: () => void
               <b>{s.Name}</b>
               <span>{eventsLabel(s.Rows)}</span>
             </div>
+            {s.Provider && <small>{s.Provider}</small>}
+            {s.SHA256 && <small>SHA-256 · {s.SHA256}</small>}
+            {s.First && (
+              <small>
+                Observed {s.First} – {s.Last}
+              </small>
+            )}
             {s.From && (
               <small>
                 {s.From} – {s.To}
@@ -179,7 +217,7 @@ export function Coverage({ report: r, save }: { report: Report; save: () => void
       </div>
       <p>
         {r.Mode === 'Microsoft Graph'
-          ? 'Successful windows match their Graph count. Zero events may reflect retention or visibility limits. This does not establish full portal coverage.'
+          ? 'Successful windows match their source count. Zero events may reflect retention or visibility limits. This does not establish full portal coverage.'
           : r.Mode === 'Sample data'
             ? 'These synthetic records are for exploring the app. They never mix with imported or live records.'
             : 'Overlapping exports may contain duplicates. All readable records are preserved. Dates without an offset are treated as UTC. The chart excludes undated rows.'}
@@ -249,7 +287,7 @@ export function ExportForm({
   )
 }
 
-export function Busy({ progress: p }: { progress: Progress | null }) {
+export function Busy({ progress: p, collection }: { progress: Progress | null; collection: boolean }) {
   const [stopping, setStopping] = useState(false)
   return (
     <div className="busy" role="status">
@@ -273,7 +311,7 @@ export function Busy({ progress: p }: { progress: Progress | null }) {
             void api.Cancel()
           }}
         >
-          Cancel
+          {collection ? 'Pause collection' : 'Cancel'}
         </button>
       </footer>
     </div>
@@ -297,6 +335,22 @@ export function Help({
         TSV, JSONL or NDJSON files, including gzip archives. Import related files together to investigate them
         in one view.
       </p>
+      <details>
+        <summary>
+          <ChevronDown />
+          How do I retain more history?
+        </summary>
+        <p>
+          Use an existing Sentinel workspace for previously retained records. For future history, your
+          administrator can configure longer Sentinel retention or Defender event streaming. These options can
+          incur Azure charges and do not recover expired data.
+        </p>
+        <p>
+          For a local archive, open a live snapshot under Investigations and use Collect new activity before
+          your existing retention expires. Repeat regularly while signed in. This app runs no unattended
+          background service.
+        </p>
+      </details>
       <details open>
         <summary>
           <ChevronDown />
@@ -314,9 +368,9 @@ export function Help({
           Save and protect your work
         </summary>
         <p>
-          Events are indexed in temporary local storage. Replacing the timeline or closing the app clears the
-          working copy. Save JSONL for original fields, CSV for a summary with bookmarks, and the coverage
-          report for any gaps.
+          Live collections create encrypted local snapshots. Use Save case to keep notes, bookmarks, searches
+          and assessments. Reopen on this PC with the same Windows account. Reports and data exports are
+          unencrypted. Save them only in a protected location.
         </p>
       </details>
       <details>
@@ -325,7 +379,7 @@ export function Help({
           About Timeline Downloader
         </summary>
         <p>
-          Windows preview 0.1.0. Based on Timeline Downloader by Matthieu Gras, MIT license. This independent
+          Windows preview 0.2.0. Based on Timeline Downloader by Matthieu Gras, MIT license. This independent
           application is not affiliated with Microsoft.
         </p>
         <details>

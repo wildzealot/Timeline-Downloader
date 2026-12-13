@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { categories, date, eventsLabel, time, type Filter, type Page } from './api'
+import { categories, clockISO, zone, date, eventsLabel, time, type Filter, type Page } from './api'
 import { RotateCcw } from 'lucide-react'
 
 type Props = { page: Page; filter: Filter; update: (patch: Partial<Filter>) => void }
 const clock = (n: number, step: number) =>
-  step >= 60000 ? time(n) : new Date(n).toISOString().slice(11, step >= 1000 ? 19 : 23)
+  step >= 60000 ? time(n) : clockISO(n).slice(11, step >= 1000 ? 19 : 23)
 
 export function Chart({ page, filter, update }: Props) {
   const [hover, setHover] = useState<number | null>(null)
@@ -21,8 +21,11 @@ export function Chart({ page, filter, update }: Props) {
   const long = end - start > 86400000
   const label = (n: number) =>
     long
-      ? new Date(n).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' }) +
-        (end - start < 604800000 ? ' ' + time(n) : '')
+      ? new Date(n).toLocaleDateString('en-US', {
+          timeZone: zone() === 'UTC' ? 'UTC' : undefined,
+          month: 'short',
+          day: 'numeric',
+        }) + (end - start < 604800000 ? ' ' + time(n) : '')
       : clock(n, step)
   return (
     <section className="panel chart" aria-label="Activity over time">
@@ -51,7 +54,7 @@ export function Chart({ page, filter, update }: Props) {
       </div>
       {counts.some(Boolean) && end - start === 1 ? (
         <div className="no-chart">
-          {eventsLabel(counts[0])} · {date(start)} {clock(start, step)} UTC
+          {eventsLabel(counts[0])} · {date(start)} {clock(start, step)} {zone()}
         </div>
       ) : counts.some(Boolean) ? (
         <div className="plot">
@@ -72,7 +75,9 @@ export function Chart({ page, filter, update }: Props) {
                 <button
                   className="bin"
                   key={i}
-                  aria-label={date(from) + ' ' + clock(from, step) + ' UTC, ' + eventsLabel(counts[i])}
+                  aria-label={
+                    date(from) + ' ' + clock(from, step) + ' ' + zone() + ', ' + eventsLabel(counts[i])
+                  }
                   tabIndex={i === first ? 0 : -1}
                   onKeyDown={(e) => {
                     if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return
@@ -101,6 +106,34 @@ export function Chart({ page, filter, update }: Props) {
               )
             })}
           </div>
+          <div className="pins">
+            {bins.map((bin, i) =>
+              bin.Alert ? (
+                <button
+                  key={i}
+                  className="pin"
+                  aria-label={
+                    'Show alert evidence at ' +
+                    date(start + i * step) +
+                    ' ' +
+                    clock(start + i * step, step) +
+                    ' ' +
+                    zone()
+                  }
+                  title={bin.Alert + ' alert evidence records · Show in timeline'}
+                  style={{ left: ((i + 0.5) / bins.length) * 100 + '%' }}
+                  onClick={() => {
+                    setHover(null)
+                    update({
+                      Kind: 'Alert',
+                      From: start + step * i,
+                      To: Math.min(end, start + step * (i + 1)),
+                    })
+                  }}
+                />
+              ) : null,
+            )}
+          </div>
           {Array.from({ length: 9 }, (_, i) => (
             <span
               key={i}
@@ -108,7 +141,7 @@ export function Chart({ page, filter, update }: Props) {
               style={{ left: i * 12.5 + '%' }}
             >
               {label(i === 8 ? end - 1 : start + Math.floor(((end - start) * i) / 8))}
-              {long ? '' : ' UTC'}
+              {long ? '' : ' ' + zone()}
             </span>
           ))}
           {hover !== null && bins[hover] && (
@@ -116,7 +149,7 @@ export function Chart({ page, filter, update }: Props) {
               className="tip"
               style={{ left: 'min(calc(100% - 17rem), ' + (hover * 100) / bins.length + '%)' }}
             >
-              {date(start + hover * step)} · {clock(start + hover * step, step)} UTC
+              {date(start + hover * step)} · {clock(start + hover * step, step)} {zone()}
               <br />
               <b>{eventsLabel(counts[hover])}</b> · Click to zoom
             </div>

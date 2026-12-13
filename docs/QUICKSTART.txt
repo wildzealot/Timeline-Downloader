@@ -1,17 +1,31 @@
-Timeline Downloader 0.1.0 | Windows x64 preview
+Timeline Downloader 0.2.0 | Windows x64 preview
 
-Run Timeline-Downloader.exe. This preview is unsigned and uses the Microsoft Edge WebView2 Runtime. Follow your organization's policies on running and distributing software.
+Run Timeline-Downloader.exe. This public preview is unsigned and requires Microsoft Edge WebView2. Follow your organization's software policies. The service integrations were tested with simulated responses. Live Microsoft verification is pending.
 
-The sample opens offline. Select a row to inspect it, switch to Raw JSON, or select a chart bar to zoom. Click a category to filter. Ctrl+F searches all event fields. Click the page number to jump. Bookmark rows and use the bookmark next to Filters to view your shortlist.
+Explore offline
 
-To investigate existing data, choose Import files. Select related files together. Supported formats include JSONL, NDJSON, CSV and TSV, including gzip. The new workspace replaces the previous one. Check Coverage for missing dates, skipped rows and failed sources.
+The app starts with synthetic sample data. Choose Import files to open related JSONL, NDJSON, CSV or TSV files together. Gzip is supported. Check Coverage for gaps and undated rows. Ctrl+F searches all event fields. Select a bar to zoom, a legend category to filter, or a red diamond to see alert evidence. Select a row to read the original JSON or add a note.
 
-To collect live data, choose New collection. Ask your Microsoft Entra administrator for the Directory (tenant) ID and Application (client) ID of your approved desktop registration. Its Mobile and desktop applications redirect must be http://localhost with admin consent for Microsoft Graph delegated ThreatHunting.Read.All. Your account needs Microsoft Defender advanced hunting access. Sign in only in the Microsoft browser window.
+Collect from Microsoft
 
-Add authorized device names or Defender IDs and user principal names or object IDs. Review the tables and UTC interval, then start collection. Hunting availability depends on your tenant, roles, licensing and retention. A successful query can return zero records. The portal timeline and hunting data can differ. Import historical portal exports alongside previously exported JSONL files to view them together.
+1. Ask your administrator for an approved Entra desktop client and directory ID. A system browser sign-in uses the http://localhost desktop redirect, delegated Microsoft Graph ThreatHunting.Read.All with admin consent and your Defender hunting access.
+2. Choose New collection. The app can remember both public IDs. Only sign in through Microsoft. Never copy passwords, cookies or access tokens into the app.
+3. Optional alert and incident details require SecurityAlert.Read.All and SecurityIncident.Read.All with appropriate roles. Alert evidence can be collected using hunting access alone.
+4. Choose devices or users, tables and an interval in UTC. Use Check sources to review counts and observed dates, then Start collection. Working data uses memory. Consider narrowing large requests.
+5. Native hunting typically covers 30 days, or up to 90 for eligible tenants. A 180-day request requires previously retained data. Automatic uses Graph and the connected analytics context. For older history, select an existing Log Analytics workspace or the experimental Sentinel data lake connector. Additional permissions and Azure query charges can apply. No matches can reflect missing history. Portal and API coverage differ.
+6. Review Coverage for incomplete windows, missing targets and exact duplicates. The app compares returned rows with source counts. This cannot prove every event was retained.
 
-Save the timeline before replacing it or exiting. Use JSONL or JSONL.gz for full records, CSV for a spreadsheet summary with bookmark status, and Coverage for a separate report. CSV may contain shortened values. Coverage reports can include account names, devices and filenames. Protect all exported files. The working database is temporary, can use local disk, and is not separately encrypted. Original files remain in their existing location.
+Keep your work
 
-Disconnect from the Help & about menu to clear the in-app connection. This leaves your browser sign-in unchanged.
+Live collections save local encrypted snapshots under %LOCALAPPDATA%\Timeline Downloader\Collections. Pause a run and open its latest snapshot in Investigations. Reconnect to the same tenant and select Resume collection. Retry gaps or Collect new activity extends an existing investigation without file transfers. No background service runs after the app closes.
+
+Save case preserves notes, bookmarks, findings and saved searches in an encrypted .tdcase file. Use Open case in Investigations with the original Windows account and PC. Updates to a working case require another save. Remove unneeded local snapshots in Investigations.
+
+Alerts & incidents shows source links separately from nearby activity. Entities lets you pivot between accounts, devices, files and network destinations, inspect a process tree, or compare intervals. Reports produces printable HTML and an evidence ZIP with a manifest and hashes. Reports and evidence cover the full investigation. Export also supports filtered JSON Lines and CSV summaries. These outputs are unencrypted. Store them securely and keep original files.
+
+Use Display & privacy for dark mode, compact rows, local time or clearing registration IDs. Disconnect clears the app connection. Your Microsoft browser session stays independent.
+
+For permissions, connector limits and file formats, see https://github.com/wildzealot/Timeline-Downloader
+
 
 Based on Timeline Downloader by Matthieu Gras. See LICENSE and notices.txt.

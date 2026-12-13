@@ -18,4 +18,9 @@
 *.csv
 *.db
 *.sqlite
+*.tdcase
+*.tsv
+*.ndjson
+*.pfx
+*.p12
 .env*

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
+  ShieldAlert,
+  FilePenLine,
   ArrowDown,
   ArrowUp,
   Bookmark,
@@ -17,7 +19,18 @@ import {
   UserRound,
   X,
 } from 'lucide-react'
-import { api, message, num, utc, type Entry, type Page, type Filter, type Kind } from './api'
+import {
+  api,
+  message,
+  num,
+  displayTime,
+  clockISO,
+  zone,
+  type Entry,
+  type Page,
+  type Filter,
+  type Kind,
+} from './api'
 
 function PageJump({ page, go }: { page: Page; go: (index: number) => void }) {
   const [editing, edit] = useState(false)
@@ -59,6 +72,7 @@ function PageJump({ page, go }: { page: Page; go: (index: number) => void }) {
 }
 
 const icons = {
+  Alert: ShieldAlert,
   Process: Terminal,
   Network: Share2,
   File,
@@ -124,7 +138,16 @@ export function Events({ page, selected, pick, toggle, filter, update, filters, 
     const timer = setTimeout(() => update({ Search: q }), 200)
     return () => clearTimeout(timer)
   }, [q, filter.Search, update])
-  const filtered = !!(filter.Kind || filter.Device || filter.Account || filter.From || filter.To)
+  const filtered = !!(
+    filter.Kind ||
+    filter.Device ||
+    filter.Account ||
+    filter.From ||
+    filter.To ||
+    filter.Unique ||
+    filter.Noted ||
+    filter.ID
+  )
   return (
     <section className="panel events">
       <div className="tools line">
@@ -162,6 +185,9 @@ export function Events({ page, selected, pick, toggle, filter, update, filters, 
           <span>
             {[
               filter.Kind,
+              filter.Noted && 'With notes',
+              filter.Unique && 'Unique',
+              filter.ID ? 'Record #' + filter.ID : '',
               filter.Device && 'Device · ' + filter.Device,
               filter.Account && 'Account · ' + filter.Account,
               filter.Marked && 'Bookmarked',
@@ -195,7 +221,7 @@ export function Events({ page, selected, pick, toggle, filter, update, filters, 
             <tr>
               <th aria-sort={filter.Ascending ? 'ascending' : 'descending'}>
                 <button className="sort" onClick={() => update({ Ascending: !filter.Ascending })}>
-                  Time (UTC) {filter.Ascending ? <ArrowUp /> : <ArrowDown />}
+                  Time ({zone()}) {filter.Ascending ? <ArrowUp /> : <ArrowDown />}
                 </button>
               </th>
               <th>Activity</th>
@@ -233,9 +259,9 @@ export function Events({ page, selected, pick, toggle, filter, update, filters, 
                 }}
                 tabIndex={0}
               >
-                <td title={utc(e.Time)}>
-                  <span className="day">{utc(e.Time).slice(0, 11)}</span>
-                  {e.Time && new Date(e.Time).toISOString().slice(11, 23)}
+                <td title={displayTime(e.Time)}>
+                  <span className="day">{displayTime(e.Time).slice(0, 11)}</span>
+                  {e.Time && clockISO(Date.parse(e.Time)).slice(11, 23)}
                 </td>
                 <td title={e.Activity}>
                   <div className="activity">
@@ -299,8 +325,10 @@ type InspectorProps = {
   toggle: (e: Entry) => void
   close: () => void
   error: (s: string) => void
+  annotate: () => void
+  alert: () => void
 }
-export function Inspector({ event: e, toggle, close, error }: InspectorProps) {
+export function Inspector({ event: e, toggle, close, error, annotate, alert }: InspectorProps) {
   const [raw, setRaw] = useState('')
   const [tab, setTab] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -321,7 +349,7 @@ export function Inspector({ event: e, toggle, close, error }: InspectorProps) {
   const data = raw ? JSON.parse(raw) : {}
   const parent = data.InitiatingProcessFileName ?? data.ParentProcessName
   const fields: [string, unknown][] = [
-    ['Timestamp', e.Time ? utc(e.Time) + ' UTC' : 'Undated'],
+    ['Timestamp', e.Time ? displayTime(e.Time) + ' ' + zone() : 'Undated'],
     ['Device', e.Device],
     ['Account', e.Account],
     ['File name', data.FileName],
@@ -344,6 +372,8 @@ export function Inspector({ event: e, toggle, close, error }: InspectorProps) {
         e.Detail,
     ],
     ['Source', e.Source],
+    ['Record', '#' + e.ID + (e.Duplicate ? ' · Exact repeat' : '')],
+    ['SHA-256', e.SHA256],
   ]
   return (
     <aside className="panel inspector" aria-label="Event details">
@@ -362,6 +392,18 @@ export function Inspector({ event: e, toggle, close, error }: InspectorProps) {
         ))}
       </div>
       <div className="inspect-body" key={e.ID}>
+        <div className="inspector-actions">
+          <button className="link" onClick={annotate}>
+            <FilePenLine />
+            {e.Note ? 'Edit note' : 'Add note'}
+          </button>
+          {e.AlertID && (
+            <button className="link" onClick={alert}>
+              View alert
+            </button>
+          )}
+        </div>
+        {e.Note && <p className="annotation">{e.Note}</p>}
         {tab ? (
           <>
             <button

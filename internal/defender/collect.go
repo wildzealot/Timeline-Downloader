@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -14,12 +15,17 @@ import (
 )
 
 type Scope struct {
-	Devices, Accounts []string
-	From, To          int64
+	Devices, Accounts         []string
+	From, To, Boundary        int64
+	Archive, Workspace, Lake  string
+	Alerts, Details, Extended bool
+	Tables                    []string
 }
 type Plan struct {
-	Tables  []string
-	Windows int
+	Tables   []string
+	Windows  int
+	Checks   []Check
+	Boundary int64
 }
 type Reader interface {
 	Query(context.Context, string, time.Time, time.Time) ([][]byte, error)
@@ -56,8 +62,8 @@ func (s Scope) Validate(now time.Time) (Plan, error) {
 		}
 	}
 	from, to := s.times()
-	if !from.Before(to) || to.After(now) || from.Before(now.Add(-90*24*time.Hour-time.Minute)) {
-		return plan, errors.New("select a start before the end within the past 90 days, in UTC")
+	if !from.Before(to) || to.After(now) || to.Sub(from) > 180*24*time.Hour || from.Before(now.Add(-181*24*time.Hour)) {
+		return plan, errors.New("select a start before the end within the past 180 days, in UTC")
 	}
 	if len(s.Devices) > 0 {
 		plan.Tables = append(plan.Tables, devices...)
@@ -65,7 +71,33 @@ func (s Scope) Validate(now time.Time) (Plan, error) {
 	if len(s.Accounts) > 0 {
 		plan.Tables = append(plan.Tables, accounts...)
 	}
-	plan.Windows = len(plan.Tables) * len(worker.SplitTimeRange(from, to, chunk))
+	if s.Archive != "" {
+		if (s.Archive != "logs" && s.Archive != "lake") || !guid.MatchString(s.Workspace) {
+			return plan, errors.New("choose an archive and enter the workspace ID")
+		}
+		if s.Archive == "lake" && !workspaceName.MatchString(s.Lake) {
+			return plan, errors.New("enter a valid Sentinel workspace name")
+		}
+	} else if !s.Extended && from.Before(now.Add(-90*24*time.Hour-time.Minute)) {
+		return plan, errors.New("select a Sentinel history source for dates beyond 90 days")
+	}
+	if len(s.Tables) > 0 {
+		var chosen []string
+		for _, t := range s.Tables {
+			if !slices.Contains(plan.Tables, t) || slices.Contains(chosen, t) {
+				return plan, errors.New("invalid table selection")
+			}
+			chosen = append(chosen, t)
+		}
+		plan.Tables = chosen
+	}
+	if s.Alerts {
+		plan.Tables = append(plan.Tables, "AlertEvidence")
+	}
+	plan.Boundary = s.cut(now)
+	for _, part := range s.parts(plan.Boundary) {
+		plan.Windows += len(plan.Tables) * len(worker.SplitTimeRange(part.from, part.to, chunk))
+	}
 	return plan, nil
 }
 
@@ -73,7 +105,7 @@ func (s Scope) Validate(now time.Time) (Plan, error) {
 // and user input is restricted to identifiers without query metacharacters.
 func (s Scope) predicate(table string) string {
 	var parts []string
-	if strings.HasPrefix(table, "Device") {
+	if strings.HasPrefix(table, "Device") || table == "AlertEvidence" {
 		for _, d := range s.Devices {
 			field := "DeviceName"
 			if deviceID.MatchString(d) {
@@ -83,7 +115,8 @@ func (s Scope) predicate(table string) string {
 			}
 			parts = append(parts, field+" =~ '"+d+"'")
 		}
-	} else {
+	}
+	if !strings.HasPrefix(table, "Device") {
 		for _, u := range s.Accounts {
 			field := "AccountUpn"
 			if guid.MatchString(u) {
@@ -100,12 +133,47 @@ func (s Scope) predicate(table string) string {
 	return strings.Join(parts, " or ")
 }
 
+func (s Scope) validateRun(store *timeline.Store) (Plan, error) {
+	var saved Scope
+	if len(store.Work.Request) > 0 && json.Unmarshal(store.Work.Request, &saved) == nil && s.From == saved.From && s.To == saved.To && s.To <= time.Now().UnixMilli() {
+		return s.Validate(time.UnixMilli(s.To))
+	}
+	return s.Validate(time.Now())
+}
 func Collect(ctx context.Context, s Scope, c Reader, store *timeline.Store, progress timeline.Progress) error {
-	plan, err := s.Validate(time.Now())
+	return run(ctx, s, c, nil, store, progress, nil)
+}
+func (c *Client) Download(ctx context.Context, s Scope, store *timeline.Store, progress timeline.Progress, checkpoint func(bool) error) error {
+	p, err := s.validateRun(store)
 	if err != nil {
 		return err
 	}
-	from, to := s.times()
+	if store.Info.Tenant != "" && !strings.EqualFold(store.Info.Tenant, c.Tenant) {
+		return errors.New("reconnect to the original tenant before resuming")
+	}
+	archive, err := c.prepare(ctx, s, p)
+	if err != nil {
+		return err
+	}
+	store.Info.Tenant, store.Info.Workspace = c.Tenant, s.Workspace
+	s.Boundary = p.Boundary
+	store.Work.Request, _ = json.Marshal(s)
+	if err = run(ctx, s, c, archive, store, progress, checkpoint); err != nil {
+		return err
+	}
+	if s.Alerts && s.Details {
+		if err = c.enrich(ctx, store, progress); err != nil {
+			return err
+		}
+	}
+	store.Info.Paused = false
+	return checkpoint(true)
+}
+func run(ctx context.Context, s Scope, c, archive Reader, store *timeline.Store, progress timeline.Progress, checkpoint func(bool) error) error {
+	plan, err := s.validateRun(store)
+	if err != nil {
+		return err
+	}
 	var targets []string
 	if len(s.Devices) > 0 {
 		targets = append(targets, "Devices · "+strings.Join(s.Devices, ", "))
@@ -114,46 +182,80 @@ func Collect(ctx context.Context, s Scope, c Reader, store *timeline.Store, prog
 		targets = append(targets, "Accounts · "+strings.Join(s.Accounts, ", "))
 	}
 	store.Info.Scope = strings.Join(targets, " / ")
-	store.Info.Unmatched = append(append([]string{}, s.Devices...), s.Accounts...)
-	store.Info.Start, store.Info.End = s.From, s.To
-	windows := worker.SplitTimeRange(from, to, chunk)
-	done := 0
-	var stopped error
-	completed := 0
-	for _, table := range plan.Tables {
-		var blocked error
-		for _, w := range windows {
-			if ctx.Err() != nil {
-				return ctx.Err()
+	var ok []timeline.Source
+	for _, source := range store.Info.Sources {
+		if source.Issue == "" {
+			ok = append(ok, source)
+		}
+	}
+	if len(ok) == 0 {
+		store.Info.Unmatched = append(append([]string{}, s.Devices...), s.Accounts...)
+	}
+	store.Info.Sources = append([]timeline.Source{}, ok...)
+	store.Info.Issues = 0
+	if store.Info.Start == 0 || s.From < store.Info.Start {
+		store.Info.Start = s.From
+	}
+	store.Info.End = s.To
+	store.Info.Paused = true
+	store.Info.Warnings = []string{"Counts reflect accessible records only. An empty window cannot establish historical retention or sensor coverage."}
+	if store.Info.Start < time.Now().Add(-30*24*time.Hour-time.Minute).UnixMilli() {
+		store.Info.Warnings = append(store.Info.Warnings, "History beyond 30 days depends on prior retention and table access. Check the first and last observed records for each source.")
+	}
+	done, completed := 0, 0
+	for _, part := range s.parts(plan.Boundary) {
+		r := c
+		if part.provider != hunting {
+			if archive == nil {
+				return errors.New("sign in to the selected archive")
 			}
-			emit := func() { progress(table, done, plan.Windows, store.Info.Rows) }
-			emit()
-			skipped := stopped
-			if skipped == nil {
-				skipped = blocked
-			}
-			if skipped != nil {
-				gap(store, table, w.From, w.To, "Not run · "+skipped.Error())
-			} else {
-				run := collector{Reader: c, store: store, table: table, predicate: s.predicate(table), emit: emit}
-				err = run.fetch(ctx, w.From, w.To)
-				completed += run.success
-				if errors.Is(err, errAccess) || errors.Is(err, errThrottled) {
-					stopped = err
+			r = archive
+		}
+		var stopped error
+		windows := worker.SplitTimeRange(part.from, part.to, chunk)
+		for _, table := range plan.Tables {
+			var blocked error
+			for _, w := range windows {
+				for _, u := range pending(w, table, part.provider, ok) {
+					if ctx.Err() != nil {
+						return ctx.Err()
+					}
+					emit := func() { progress(part.provider+" · "+table, done, plan.Windows, store.Info.Rows) }
+					emit()
+					skipped := stopped
+					if skipped == nil {
+						skipped = blocked
+					}
+					if skipped != nil {
+						gap(store, table, u.From, u.To, "Not run · "+skipped.Error(), part.provider)
+					} else {
+						batch := collector{Reader: r, store: store, table: table, predicate: s.predicate(table), provider: part.provider, emit: emit}
+						err = batch.fetch(ctx, u.From, u.To)
+						completed += batch.success
+						if errors.Is(err, errAccess) || errors.Is(err, errThrottled) {
+							stopped = err
+						}
+						if errors.Is(err, errTableAccess) {
+							blocked = err
+						}
+						if checkpoint != nil && batch.success > 0 && ctx.Err() == nil {
+							if err = checkpoint(false); err != nil {
+								return err
+							}
+						}
+					}
 				}
-				if errors.Is(err, errTableAccess) {
-					blocked = err
-				}
+				done++
 			}
-			done++
 		}
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	if completed == 0 && len(store.Info.Sources) > 0 {
+	if completed == 0 && len(ok) == 0 && len(store.Info.Sources) > 0 {
 		return fmt.Errorf("no window succeeded. %s · %s", store.Info.Sources[0].Name, store.Info.Sources[0].Issue)
 	}
+	store.Info.Paused = false
 	return nil
 }
 
@@ -163,12 +265,13 @@ type collector struct {
 	table, predicate string
 	emit             func()
 	success          int
+	provider         string
 	// Bound retries when even the count requests cannot return results.
 	consecutiveFailures int
 }
 
-func gap(store *timeline.Store, table string, from, to time.Time, issue string) {
-	store.AddSource(timeline.Source{Name: table, From: iso(from), To: iso(to), Issue: issue})
+func gap(store *timeline.Store, table string, from, to time.Time, issue, provider string) {
+	store.AddSource(timeline.Source{Name: table, Provider: provider, From: iso(from), To: iso(to), Issue: issue})
 }
 
 // Count first, then fetch. Never commit a truncated response or retain a partial
@@ -178,7 +281,7 @@ func (c *collector) fetch(ctx context.Context, from, to time.Time) error {
 		return ctx.Err()
 	}
 	c.emit()
-	base := fmt.Sprintf("%s | where Timestamp >= datetime(%s) and Timestamp < datetime(%s) | where %s", c.table, iso(from), iso(to), c.predicate)
+	base := query(c.table, c.predicate, c.provider, from, to)
 	found, err := c.Query(ctx, base+" | summarize Expected=count()", from, to)
 	var count struct{ Expected json.Number }
 	var expected int64
@@ -213,7 +316,7 @@ func (c *collector) fetch(ctx context.Context, from, to time.Time) error {
 		mid := from.Add(to.Sub(from) / 2).Truncate(time.Millisecond)
 		left := c.fetch(ctx, from, mid)
 		if errors.Is(left, errThrottled) || errors.Is(left, errAccess) || ctx.Err() != nil {
-			gap(c.store, c.table, mid, to, "Not run · previous request interrupted")
+			gap(c.store, c.table, mid, to, "Not run · previous request interrupted", c.provider)
 			return left
 		}
 		if right := c.fetch(ctx, mid, to); right != nil {
@@ -225,8 +328,9 @@ func (c *collector) fetch(ctx context.Context, from, to time.Time) error {
 		err = c.store.AddWindow(ctx, from, to, c.table, rows)
 	}
 	if err != nil {
-		gap(c.store, c.table, from, to, err.Error())
+		gap(c.store, c.table, from, to, err.Error(), c.provider)
 	} else {
+		c.store.Info.Sources[len(c.store.Info.Sources)-1].Provider = c.provider
 		c.success++
 		c.consecutiveFailures = 0
 	}

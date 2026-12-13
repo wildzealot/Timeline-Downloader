@@ -2,7 +2,9 @@ package timeline
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
@@ -11,11 +13,12 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// An empty filename gives this connection a private, temporary SQLite database.
+// Keep working records in memory. Only encrypted case saves persist them.
 // Keep a single connection so every operation sees the same workspace.
 type Store struct {
 	db   *sql.DB
 	Info Report
+	Work Work
 	// Query and Mark are serialized by the desktop app. Reuse an immutable
 	// aggregate when only sort direction or the requested page changes.
 	last *aggregate
@@ -27,12 +30,18 @@ type aggregate struct {
 }
 
 type Source struct {
-	Name, From, To, Issue  string
-	Rows, Skipped, Undated int
+	Name, From, To, Issue         string
+	Provider, SHA256, First, Last string
+	Rows, Skipped, Undated        int
+	FirstID, LastID               int
 }
 
 type Report struct {
 	Mode                           string
+	Captured, Tenant, Workspace    string
+	Warnings                       []string
+	Paused                         bool
+	Duplicates                     int
 	Scope                          string
 	Unmatched                      []string
 	Sources                        []Source
@@ -41,26 +50,31 @@ type Report struct {
 }
 
 func New(mode string) (*Store, error) {
-	db, err := sql.Open("sqlite", "")
+	db, err := sql.Open("sqlite", ":memory:")
 	if err != nil {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	_, err = db.Exec(`CREATE TABLE events(
+	_, err = db.Exec(`PRAGMA temp_store=MEMORY; CREATE TABLE events(
  id INTEGER PRIMARY KEY, stamp INTEGER, time TEXT NOT NULL, activity TEXT NOT NULL, kind TEXT NOT NULL,
  detail TEXT NOT NULL, device TEXT NOT NULL, account TEXT NOT NULL, source TEXT NOT NULL,
- raw TEXT NOT NULL, marked INTEGER DEFAULT 0);
+ raw TEXT NOT NULL, marked INTEGER DEFAULT 0, note TEXT NOT NULL DEFAULT '', hash TEXT NOT NULL, alert TEXT NOT NULL, dupe INTEGER NOT NULL);
+ CREATE INDEX byhash ON events(hash); CREATE INDEX byalert ON events(alert) WHERE alert<>'';
  CREATE INDEX bytime ON events(stamp,id);`)
 	if err != nil {
 		db.Close()
 		return nil, err
 	}
-	return &Store{db: db, Info: Report{Mode: mode, Sources: []Source{}}}, nil
+	return &Store{db: db, Work: Work{Searches: map[string]Filter{}, Enrichment: map[string]Detail{}}, Info: Report{Mode: mode, Captured: time.Now().UTC().Format(time.RFC3339), Sources: []Source{}}}, nil
 }
 
 func (s *Store) Close() error { return s.db.Close() }
 
 func (s *Store) AddSource(src Source) {
+	if src.Rows > 0 {
+		src.FirstID = s.Info.Rows + 1
+		src.LastID = s.Info.Rows + src.Rows
+	}
 	s.Info.Sources = append(s.Info.Sources, src)
 	s.Info.Rows += src.Rows
 	s.Info.Skipped += src.Skipped
@@ -78,7 +92,7 @@ func (s *Store) Batch(ctx context.Context, fn func(Insert) error) error {
 		return err
 	}
 	defer tx.Rollback()
-	stmt, err := tx.Prepare("INSERT INTO events(stamp,time,activity,kind,detail,device,account,source,raw) VALUES(?,?,?,?,?,?,?,?,?)")
+	stmt, err := tx.Prepare("INSERT INTO events(stamp,time,activity,kind,detail,device,account,source,raw,marked,note,hash,alert,dupe) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,EXISTS(SELECT 1 FROM events WHERE hash=?))")
 	if err != nil {
 		return err
 	}
@@ -88,7 +102,12 @@ func (s *Store) Batch(ctx context.Context, fn func(Insert) error) error {
 		if r.Time != "" {
 			ts = r.ticks
 		}
-		_, err := stmt.ExecContext(ctx, ts, r.Time, r.Activity, r.Kind, r.Detail, r.Device, r.Account, r.Source, r.Raw)
+		sum := sha256.Sum256([]byte(r.Raw))
+		digest := hex.EncodeToString(sum[:])
+		if r.SHA256 != "" && r.SHA256 != digest {
+			return errors.New("record integrity check failed")
+		}
+		_, err := stmt.ExecContext(ctx, ts, r.Time, r.Activity, r.Kind, r.Detail, r.Device, r.Account, r.Source, r.Raw, r.Bookmarked, r.Note, digest, r.AlertID, digest)
 		return err
 	})
 	if err != nil {
@@ -112,7 +131,8 @@ func (s *Store) SetBounds() error {
 
 type Filter struct {
 	Search, Kind, Device, Account string
-	Marked                        bool
+	Marked, Noted, Unique         bool
+	ID                            int64
 	From, To                      int64
 	Ascending                     bool
 	Page, Size                    int
@@ -135,6 +155,16 @@ func (f Filter) clauses() (string, []any) {
 	if f.Kind != "" {
 		where += " AND kind=?"
 		args = append(args, f.Kind)
+	}
+	if f.Noted {
+		where += " AND note<>''"
+	}
+	if f.Unique {
+		where += " AND dupe=0"
+	}
+	if f.ID > 0 {
+		where += " AND id=?"
+		args = append(args, f.ID)
 	}
 	if f.Marked {
 		where += " AND marked=1"
@@ -220,14 +250,14 @@ func (s *Store) Query(ctx context.Context, f Filter) (Page, error) {
 	size := max(1, min(100, f.Size))
 	p.Pages = max(1, (p.Total+size-1)/size)
 	p.Number = max(1, min(f.Page, p.Pages))
-	rows, err := s.db.QueryContext(ctx, "SELECT id,time,activity,kind,detail,device,account,source,marked FROM events"+where+f.order()+" LIMIT ? OFFSET ?", append(args, size, (p.Number-1)*size)...)
+	rows, err := s.db.QueryContext(ctx, "SELECT id,time,activity,kind,detail,device,account,source,marked,note,hash,alert,dupe FROM events"+where+f.order()+" LIMIT ? OFFSET ?", append(args, size, (p.Number-1)*size)...)
 	if err != nil {
 		return p, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var e Event
-		if err = rows.Scan(&e.ID, &e.Time, &e.Activity, &e.Kind, &e.Detail, &e.Device, &e.Account, &e.Source, &e.Bookmarked); err != nil {
+		if err = rows.Scan(&e.ID, &e.Time, &e.Activity, &e.Kind, &e.Detail, &e.Device, &e.Account, &e.Source, &e.Bookmarked, &e.Note, &e.SHA256, &e.AlertID, &e.Duplicate); err != nil {
 			return p, err
 		}
 		p.Events = append(p.Events, e)
@@ -259,11 +289,19 @@ func (s *Store) Mark(id int64, on bool) error {
 // the whole window so the report never counts unsaved records.
 func (s *Store) AddWindow(ctx context.Context, from, to time.Time, table string, rows [][]byte) error {
 	seen := make(map[string]bool)
+	var first, last int64
+	var firstTime, lastTime string
 	err := s.Batch(ctx, func(add Insert) error {
 		for _, raw := range rows {
 			r, err := Parse(raw, table)
 			if err != nil || r.Time == "" || r.ticks < from.UnixNano() || r.ticks >= to.UnixNano() {
 				return fmt.Errorf("%s returned an invalid or out-of-window event", table)
+			}
+			if firstTime == "" || r.ticks < first {
+				first, firstTime = r.ticks, r.Time
+			}
+			if lastTime == "" || r.ticks > last {
+				last, lastTime = r.ticks, r.Time
 			}
 			if len(s.Info.Unmatched) > 0 {
 				for _, v := range r.identifiers {
@@ -286,7 +324,7 @@ func (s *Store) AddWindow(ctx context.Context, from, to time.Time, table string,
 			}
 		}
 		s.Info.Unmatched = remaining
-		s.AddSource(Source{Name: table, From: from.Format(time.RFC3339Nano), To: to.Format(time.RFC3339Nano), Rows: len(rows)})
+		s.AddSource(Source{Name: table, First: firstTime, Last: lastTime, From: from.Format(time.RFC3339Nano), To: to.Format(time.RFC3339Nano), Rows: len(rows)})
 	}
 	return err
 }

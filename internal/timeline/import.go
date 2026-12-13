@@ -5,7 +5,9 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
 	"encoding/csv"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,8 +32,13 @@ func (s *Store) Import(ctx context.Context, files []string, progress Progress) e
 		progress(src.Name, i, len(files), s.Info.Rows)
 		f, err := os.Open(path)
 		if err == nil {
-			err = s.read(ctx, f, &src, func() { progress(src.Name, i, len(files), s.Info.Rows+src.Rows) })
+			hash := sha256.New()
+			err = s.read(ctx, io.TeeReader(f, hash), &src, func() { progress(src.Name, i, len(files), s.Info.Rows+src.Rows) })
 			f.Close()
+			if err == nil {
+				src.SHA256 = hex.EncodeToString(hash.Sum(nil))
+				src.Provider = "File"
+			}
 		}
 		if err != nil {
 			if ctx.Err() != nil {

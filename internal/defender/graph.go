@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/runtime"
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
@@ -23,12 +24,19 @@ const endpoint = "https://graph.microsoft.com/v1.0/security/runHuntingQuery"
 const scope = "https://graph.microsoft.com/ThreatHunting.Read.All"
 
 type Client struct {
-	pipe runtime.Pipeline
-	User string
+	pipe         runtime.Pipeline
+	User, Tenant string
+	Details      bool
+	cred         *azidentity.InteractiveBrowserCredential
+	account, app string
+	archive      *workspaceReader
 }
 
 func Connect(ctx context.Context, tenant, app string) (*Client, error) {
-	if !guid.MatchString(tenant) || !guid.MatchString(app) {
+	return SignIn(ctx, tenant, app, false)
+}
+func SignIn(ctx context.Context, tenant, app string, details bool) (*Client, error) {
+	if (tenant != "organizations" && !guid.MatchString(tenant)) || !guid.MatchString(app) {
 		return nil, errors.New("enter both IDs from your Microsoft Entra app registration")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
@@ -40,6 +48,9 @@ func Connect(ctx context.Context, tenant, app string) (*Client, error) {
 		return nil, errors.New("could not start Microsoft sign-in. Check your tenant and app registration")
 	}
 	scopes := []string{scope}
+	if details {
+		scopes = append(scopes, "https://graph.microsoft.com/SecurityAlert.Read.All", "https://graph.microsoft.com/SecurityIncident.Read.All")
+	}
 	record, err := cred.Authenticate(ctx, &policy.TokenRequestOptions{Scopes: scopes})
 	if ctx.Err() != nil {
 		return nil, errors.New("sign-in canceled or timed out")
@@ -47,20 +58,22 @@ func Connect(ctx context.Context, tenant, app string) (*Client, error) {
 	if err != nil {
 		return nil, errors.New("sign-in did not finish. Check the browser message, IDs, desktop redirect URI and admin consent")
 	}
-	if !strings.EqualFold(record.TenantID, tenant) {
+	if !guid.MatchString(record.TenantID) || (tenant != "organizations" && !strings.EqualFold(record.TenantID, tenant)) {
 		return nil, errors.New("Microsoft returned a different tenant. Choose the requested directory")
 	}
 	user := record.Username
 	if user == "" {
 		user = "Work or school account"
 	}
-	p := runtime.NewPipeline("timeline-downloader", "v0.1.0", runtime.PipelineOptions{
+	return &Client{pipe: pipeline(cred, scopes), User: user, Tenant: record.TenantID, cred: cred, app: app, account: record.HomeAccountID, Details: details}, nil
+}
+func pipeline(cred azcore.TokenCredential, scopes []string) runtime.Pipeline {
+	return runtime.NewPipeline("timeline-downloader", "v0.2.0", runtime.PipelineOptions{
 		PerRetry: []policy.Policy{runtime.NewBearerTokenPolicy(cred, scopes, nil)},
 	}, &policy.ClientOptions{
 		Transport: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		Retry:     policy.RetryOptions{MaxRetries: 3, RetryDelay: 2 * time.Second, MaxRetryDelay: 2 * time.Minute, TryTimeout: 4 * time.Minute},
 	})
-	return &Client{pipe: p, User: user}, nil
 }
 
 var errLimit = errors.New("response exceeded the service limit")

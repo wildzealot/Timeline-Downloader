@@ -56,7 +56,7 @@ func (a *App) beforeClose(ctx context.Context) bool {
 	if !warn {
 		return false
 	}
-	choice, err := runtime.MessageDialog(ctx, runtime.MessageDialogOptions{Type: runtime.QuestionDialog, Title: "Close Timeline Downloader?", Message: "Closing stops any task and clears the temporary timeline and bookmarks. Export anything you want to keep first. Close now?", DefaultButton: "No"})
+	choice, err := runtime.MessageDialog(ctx, runtime.MessageDialogOptions{Type: runtime.QuestionDialog, Title: "Close Timeline Downloader?", Message: "Closing stops active work. Save your investigation to keep unsaved notes, searches and bookmarks. Close now?", DefaultButton: "No"})
 	return err != nil || choice != "Yes"
 }
 
@@ -94,13 +94,13 @@ func (a *App) progress(name string, done, total, rows int) {
 	runtime.EventsEmit(a.ctx, "progress", map[string]any{"Name": name, "Done": done, "Total": total, "Rows": rows})
 }
 
-func (a *App) Connect(tenant, clientID string) (string, error) {
+func (a *App) Connect(tenant, clientID string, details bool) (string, error) {
 	ctx, finish, err := a.begin()
 	if err != nil {
 		return "", err
 	}
 	defer finish()
-	client, err := defender.Connect(ctx, strings.TrimSpace(tenant), strings.TrimSpace(clientID))
+	client, err := defender.SignIn(ctx, strings.TrimSpace(tenant), strings.TrimSpace(clientID), details)
 	if err != nil {
 		return "", err
 	}
@@ -119,7 +119,20 @@ func (a *App) Disconnect() {
 	a.mu.Unlock()
 }
 
-func (a *App) Plan(scope defender.Scope) (defender.Plan, error) { return scope.Validate(time.Now()) }
+func (a *App) Plan(scope defender.Scope) (defender.Plan, error) {
+	ctx, finish, err := a.begin()
+	if err != nil {
+		return defender.Plan{}, err
+	}
+	defer finish()
+	a.mu.Lock()
+	client := a.client
+	a.mu.Unlock()
+	if client == nil {
+		return defender.Plan{}, errors.New("sign in first")
+	}
+	return client.Preflight(ctx, scope, a.progress)
+}
 
 // Build separately so a canceled, unreadable or completely failed run never
 // replaces the investigator's existing workspace.
@@ -129,7 +142,10 @@ func (a *App) replace(ctx context.Context, mode string, fill func(*timeline.Stor
 	if err != nil {
 		return empty, err
 	}
-	if err = fill(next); err != nil {
+	if err = fill(next); err == nil {
+		err = next.Summarize()
+	}
+	if err != nil {
 		next.Close()
 		return empty, err
 	}
@@ -143,7 +159,7 @@ func (a *App) replace(ctx context.Context, mode string, fill func(*timeline.Stor
 		a.store.Close()
 	}
 	a.store = next
-	a.changed = mode == "Microsoft Graph"
+	a.changed = mode == "Microsoft Graph" && len(next.Work.Request) == 0
 	return next.Info, nil
 }
 
@@ -156,7 +172,7 @@ func (a *App) Sample() (timeline.Report, error) {
 	return a.replace(ctx, "Sample data", func(s *timeline.Store) error { return s.Sample(ctx) })
 }
 
-func (a *App) Collect(scope defender.Scope) (timeline.Report, error) {
+func (a *App) Collect(scope defender.Scope, chooseDestination bool) (timeline.Report, error) {
 	ctx, finish, err := a.begin()
 	if err != nil {
 		return timeline.Report{}, err
@@ -168,7 +184,17 @@ func (a *App) Collect(scope defender.Scope) (timeline.Report, error) {
 	if client == nil {
 		return timeline.Report{}, errors.New("sign in with Microsoft to continue")
 	}
-	return a.replace(ctx, "Microsoft Graph", func(s *timeline.Store) error { return defender.Collect(ctx, scope, client, s, a.progress) })
+	var destination string
+	if chooseDestination {
+		destination, err = runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{Title: "Save a copy after collection", DefaultFilename: "investigation-" + time.Now().UTC().Format("20060102-150405") + ".tdcase", Filters: []runtime.FileFilter{{DisplayName: "Encrypted investigation", Pattern: "*.tdcase"}}})
+		if err != nil || destination == "" {
+			return timeline.Report{}, err
+		}
+		if !strings.HasSuffix(strings.ToLower(destination), ".tdcase") {
+			return timeline.Report{}, errors.New("choose a .tdcase file")
+		}
+	}
+	return a.download(ctx, client, scope, nil, destination)
 }
 
 func (a *App) ImportFiles() (timeline.Report, error) {
@@ -213,8 +239,11 @@ func (a *App) Mark(id int64, on bool) error {
 	if a.store == nil {
 		return noTimeline
 	}
+	if a.cancel != nil {
+		return errors.New("finish the active task first")
+	}
 	err := a.store.Mark(id, on)
-	if err == nil && a.store.Info.Mode != "Sample data" {
+	if err == nil {
 		a.changed = true
 	}
 	return err
