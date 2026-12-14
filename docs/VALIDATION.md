@@ -30,17 +30,18 @@ If approval is requested or access is denied, record which step stopped. Review 
 
 ## Verify incomplete collection recovery
 
-For 0.8.0, follow the [recovery guide](RECOVERY.md). Use existing throttled cases or an approved test transport. Do not exhaust production quotas to induce a rate limit.
+For 0.8.0 and later, follow the [recovery guide](RECOVERY.md). Use existing throttled cases or an approved test transport. Do not exhaust production quotas to induce a rate limit.
 
 1. Keep the original case. Reopen a previously throttled case on the same Windows profile. Check the initial saved count, unresolved intervals, a bookmark or note and one original record hash.
 2. If the case is already queued, check **Investigations → Recovery queue**. Otherwise choose **Connect and retry gaps** or **Retry gaps** in **Coverage**. Use the original Microsoft account, directory, registration and sign-in method. Check the local retry time, pause, resume, close and reopen the app. Reconnect to the original account and open the updated snapshot after recovery.
 3. Confirm the original record hash and note still match. Verify the process count stays unchanged if that table was complete. Inspect every required table for failed, unqueried and empty intervals. Missing access and expired history must remain visible.
 4. When no gaps remain, run **Compare with source** if authorized. Compare known events in at least two tables. A zero count is acceptable where the source itself has no matching records.
 
-### Local recovery checks in 0.8.0
+### Local recovery checks through 0.8.1
 
 - The Go tests simulate 15-minute, two-hour and 24-hour limits, throttling during source review and on the final interval, missing retry headers, authentication expiry, temporary transport failure, changed daily counts, busy-table subdivision and separate incident recovery.
 - The Windows tests exercise encrypted checkpoint reload after a simulated interruption, tamper rejection, scope locking, queue controls and scheduled recovery. One test reads synthetic Azure Storage records and Event Hubs batches from a temporary folder and verifies that mixed organizations and malformed records cannot replace a good snapshot.
+- The 0.8.1 tests exit a child process after writing an encrypted interval and before updating the queue index. The parent checks the saved event, gap, retry time, lock cleanup and absence of duplicate rows. Other tests cover incomplete responses, service-directed delays through source review, unrelated work behind a busy case and independent cancellation of local outputs.
 - Still pending in an approved environment are actual Microsoft sign-in, tenant retention, live Graph and optional archive results, post-reboot recovery, managed-laptop policy and delivery from an organization's existing Azure destination. Synthetic results cannot establish any of these.
 
 ## Verify 180 days without file transfers

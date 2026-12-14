@@ -31,7 +31,11 @@ type Work struct {
 type Recovery struct {
 	HuntingAt, ArchiveAt, DetailsAt                int64
 	Slowdown, Failures, Mismatches, DetailFailures int
-	Reconnect                                      bool
+	ArchiveFailures                                int
+	// A local transfer or count mismatch applies only to this case.
+	// Older cases without this flag retain their original service hold.
+	LocalRetry bool `json:",omitempty"`
+	Reconnect  bool
 }
 
 func (r Recovery) Due() int64 {

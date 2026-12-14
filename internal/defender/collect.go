@@ -203,10 +203,11 @@ func (c *Client) download(ctx context.Context, s Scope, store *timeline.Store, p
 	}
 	if durable(ctx) {
 		r.Slowdown = c.pace.slowdown
-		if r.HuntingAt != 0 || r.ArchiveAt != 0 {
-			r.Failures = min(7, r.Failures+1)
-		} else {
+		if r.HuntingAt == 0 {
 			r.Failures = 0
+		}
+		if r.ArchiveAt == 0 {
+			r.ArchiveFailures = 0
 		}
 	}
 	if s.Alerts && s.Details && r.DetailsAt <= time.Now().UnixMilli() && !r.Reconnect {
@@ -241,6 +242,7 @@ func runAvailable(ctx context.Context, s Scope, c, archive Reader, store *timeli
 	now := time.Now().UnixMilli()
 	if r.HuntingAt <= now {
 		r.HuntingAt = 0
+		r.LocalRetry = false
 	}
 	if r.ArchiveAt <= now {
 		r.ArchiveAt = 0
@@ -249,6 +251,10 @@ func runAvailable(ctx context.Context, s Scope, c, archive Reader, store *timeli
 		if source.Issue == "" {
 			ok = append(ok, source)
 		} else if automatic(ctx) && !source.Retryable {
+			retained = append(retained, source)
+		} else if durable(ctx) && source.Retryable && ((source.Provider == hunting && r.HuntingAt > now) || (source.Provider != hunting && r.ArchiveAt > now)) {
+			// Waking a different provider must not relabel an earlier failure
+			// or count the skipped request as a new attempt.
 			retained = append(retained, source)
 		}
 	}
@@ -268,10 +274,18 @@ func runAvailable(ctx context.Context, s Scope, c, archive Reader, store *timeli
 	}
 	exclude := slices.Clone(ok)
 	if review != nil {
-		retained = append(retained, review.gaps...)
+		for _, v := range review.gaps {
+			if v.Retryable && durable(ctx) && review.policy.HuntingAt > 0 {
+				if review.policy.HuntingAt <= now {
+					continue
+				}
+				*r = review.policy
+			}
+			retained = append(retained, v)
+		}
 	}
 	for _, v := range retained {
-		if v.Retryable && durable(ctx) {
+		if v.Retryable && durable(ctx) && review != nil && r.HuntingAt == 0 {
 			retryWindow(r, v.Provider, errThrottled, c)
 		}
 		store.AddSource(v)
@@ -333,6 +347,9 @@ func runAvailable(ctx context.Context, s Scope, c, archive Reader, store *timeli
 	stopped := map[string]error{}
 	if r.HuntingAt > now {
 		stopped[hunting] = errThrottled
+		if r.LocalRetry {
+			stopped[hunting] = &temporaryFailure{reason: "waiting for this case's next transfer check"}
+		}
 	}
 	if r.ArchiveAt > now {
 		stopped[logs] = errThrottled
@@ -392,6 +409,9 @@ func runAvailable(ctx context.Context, s Scope, c, archive Reader, store *timeli
 				store.Info.Sources[len(store.Info.Sources)-1].Retryable = true
 				at := time.Now().Add(time.Minute << r.Mismatches).UnixMilli()
 				if provider == hunting {
+					if r.HuntingAt == 0 {
+						r.LocalRetry = true
+					}
 					r.HuntingAt = max(r.HuntingAt, at)
 				} else {
 					r.ArchiveAt = max(r.ArchiveAt, at)

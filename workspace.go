@@ -88,7 +88,7 @@ func (a *App) edit(fn func(*timeline.Store) error) error {
 	if a.store == nil {
 		return noTimeline
 	}
-	if a.cancel != nil && a.recovering == "" {
+	if a.outputCancel != nil || a.cancel != nil && a.recovering == "" {
 		return errors.New("finish the active task first")
 	}
 	if err := fn(a.store); err != nil {
@@ -153,7 +153,7 @@ func (a *App) Portal(kind, id string) error {
 	return nil
 }
 func (a *App) Document(kind string) (string, error) {
-	ctx, finish, err := a.begin()
+	ctx, finish, err := a.startOperation(true)
 	if err != nil {
 		return "", err
 	}
@@ -181,6 +181,9 @@ func (a *App) Document(kind string) (string, error) {
 		return "", errors.New("choose a filename ending in " + ext)
 	}
 	if kind == "case" {
+		if err = checkCaseDestination(path); err != nil {
+			return "", err
+		}
 		if err = s.Save(ctx, path); err != nil {
 			return "", access.Local(err)
 		}
@@ -202,6 +205,33 @@ func library() (string, error) {
 }
 
 var localName = regexp.MustCompile("^[0-9]{8}-[0-9]{6}-[a-f0-9]{16}[.]tdcase$")
+
+// A Save dialog may point at a snapshot owned by recovery or Task Scheduler.
+// Protect only the app's reserved file names inside its collection directory.
+func checkCaseDestination(path string) error {
+	if !strings.HasSuffix(strings.ToLower(path), ".tdcase") {
+		return errors.New("choose a .tdcase file")
+	}
+	if !localName.MatchString(strings.ToLower(filepath.Base(path))) {
+		return nil
+	}
+	dir, err := library()
+	if err != nil {
+		return err
+	}
+	owner, err := os.Stat(dir)
+	if err != nil {
+		return access.Local(err)
+	}
+	target, err := os.Stat(filepath.Dir(path))
+	if err != nil {
+		return access.Local(err)
+	}
+	if os.SameFile(owner, target) {
+		return errors.New("choose another file name to keep your edits separate from the app’s recovery snapshot")
+	}
+	return nil
+}
 
 type Saved struct {
 	ID, Time string

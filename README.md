@@ -4,7 +4,7 @@ Build a timeline of Microsoft Defender XDR activity on Windows. Follow a device 
 
 ## Downloads and code signing policy
 
-**Local build 0.8.0** adds automatic recovery for temporary Graph failures. [Read the recovery guide](docs/RECOVERY.md) for the new controls, separate snapshots and optional Defender stream folder. The public download below remains on 0.7.0 until release testing is complete.
+**Local build 0.8.1** retries interrupted transfers and keeps separate cases moving when one is busy. You can save or export the current investigation during background recovery. [Read the recovery guide](docs/RECOVERY.md) for the queue, separate snapshots and optional Defender stream folder. The public download below remains on 0.7.0 until release testing is complete.
 
 [All releases](https://github.com/wildzealot/Timeline-Downloader/releases) · [Code signing policy](docs/CODE_SIGNING.md) · [Privacy policy](docs/PRIVACY.md)
 

@@ -1,4 +1,4 @@
-Timeline Downloader 0.8.0 | Windows x64
+Timeline Downloader 0.8.1 | Windows x64
 
 Check the release notes and Readiness for installation details. For a Store installation, look for Microsoft Store under Package origin. Use a build permitted by your organization. Timeline Downloader requires Microsoft Edge WebView2. The service integrations were tested with simulated responses. Live Microsoft verification is pending.
 
@@ -16,7 +16,7 @@ When Microsoft Graph limits collection
 
 Check Investigations → Recovery queue. If Microsoft limits the initial source check, choose Queue collection to authorize the request. While the app is open and connected, it waits until the service permits another attempt. Hunting, archive queries and alert details have separate retry times. Count unknown means an interval still needs data.
 
-You can investigate the saved events while waiting. The app updates a separate encrypted snapshot. Save your notes before choosing Open updated case. Edits to your open copy stay with that copy. Pause stops automatic recovery. Resume enables it again. Dismiss and keep case removes the queue entry and keeps the snapshot.
+You can investigate, save or export the open case while recovery updates a separate encrypted snapshot. Canceling a save or export leaves recovery running. Save your notes before choosing Open updated case. Edits to your open copy stay with that copy. Pause stops automatic recovery. Resume enables it again. Dismiss and keep case removes the queue entry and keeps the snapshot.
 
 After a restart, reconnect with the original account and sign-in method. If an older case has no queue entry, choose Connect and retry gaps or Retry gaps in Coverage. Check permissions and retention for unresolved gaps. No retry can restore expired events.
 

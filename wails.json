@@ -6,5 +6,5 @@
   "frontend:build": "npm run build",
   "frontend:dev:watcher": "npm run dev",
   "frontend:dev:serverUrl": "auto",
-  "info": { "companyName": "wildzealot", "copyright": "MIT license. Includes work by Matthieu Gras.", "productName": "Timeline Downloader", "productVersion": "0.8.0", "comments": "Microsoft Defender event collection and investigation" }
+  "info": { "companyName": "wildzealot", "copyright": "MIT license. Includes work by Matthieu Gras.", "productName": "Timeline Downloader", "productVersion": "0.8.1", "comments": "Microsoft Defender event collection and investigation" }
 }

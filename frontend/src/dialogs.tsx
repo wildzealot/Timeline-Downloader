@@ -511,7 +511,7 @@ export function Help({
           About Timeline Downloader
         </summary>
         <p>
-          Windows 0.8.0. Based on Timeline Downloader by Matthieu Gras, MIT license. This independent
+          Windows 0.8.1. Based on Timeline Downloader by Matthieu Gras, MIT license. This independent
           application is not affiliated with Microsoft.
         </p>
         <details>

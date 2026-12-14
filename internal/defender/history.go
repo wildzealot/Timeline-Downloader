@@ -199,7 +199,7 @@ func (w *workspaceReader) Query(ctx context.Context, kql string, a, b time.Time)
 	case 429:
 		return nil, &rateLimit{retryAfter: res.Header.Get("Retry-After")}
 	case 408, 500, 502, 503:
-		return nil, &temporaryFailure{fmt.Sprintf("workspace returned HTTP %d", res.StatusCode)}
+		return nil, temporaryHTTP(ctx, res, fmt.Sprintf("workspace returned HTTP %d", res.StatusCode))
 	case 413, 504:
 		return nil, errLimit
 	default:
@@ -220,8 +220,8 @@ func decodeWorkspace(d *json.Decoder, isLake bool) ([][]byte, error) {
 	var table frame
 	if isLake {
 		var frames []frame
-		if d.Decode(&frames) != nil {
-			return nil, errors.New("invalid data lake response")
+		if err := decodeResponse(d, &frames, "invalid data lake response"); err != nil {
+			return nil, err
 		}
 		end := false
 		for _, f := range frames {
@@ -246,8 +246,8 @@ func decodeWorkspace(d *json.Decoder, isLake bool) ([][]byte, error) {
 			Tables []frame
 			Error  *json.RawMessage
 		}
-		if d.Decode(&resp) != nil {
-			return nil, errors.New("invalid workspace response")
+		if err := decodeResponse(d, &resp, "invalid workspace response"); err != nil {
+			return nil, err
 		}
 		if resp.Error != nil || len(resp.Tables) != 1 {
 			return nil, errLimit
@@ -334,6 +334,9 @@ func (c *Client) Preflight(ctx context.Context, s Scope, progress timeline.Progr
 		}
 	}
 	c.review = rememberPlan(s, p)
+	if p.CanQueue {
+		retryWindow(&c.review.policy, hunting, stopped[hunting], graph)
+	}
 	return p, nil
 }
 

@@ -15,6 +15,7 @@ type reviewedPlan struct {
 	fingerprint           [32]byte
 	available, useArchive bool
 	canQueue              bool
+	policy                timeline.Recovery
 	gaps                  []timeline.Source
 	rows                  map[string]int
 }

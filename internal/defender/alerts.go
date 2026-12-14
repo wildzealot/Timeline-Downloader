@@ -1,6 +1,7 @@
 package defender
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -55,16 +56,26 @@ func (c *Client) get(ctx context.Context, kind, id string) (json.RawMessage, err
 			return nil, &rateLimit{retryAfter: res.Header.Get("Retry-After")}
 		}
 		if res.StatusCode == 408 || res.StatusCode >= 500 {
-			return nil, &temporaryFailure{"Graph details temporarily unavailable"}
+			return nil, temporaryHTTP(ctx, res, "Graph details temporarily unavailable")
 		}
 		if res.StatusCode == 403 || res.StatusCode == 401 {
 			return nil, denied(action, res.StatusCode)
 		}
 		return nil, fmt.Errorf("Graph %s returned HTTP %d", kind, res.StatusCode)
 	}
-	b, err := io.ReadAll(io.LimitReader(res.Body, 16<<20))
+	const maxDetail = 16 << 20
+	b, err := io.ReadAll(io.LimitReader(res.Body, maxDetail+1))
+	if err != nil {
+		return nil, &temporaryFailure{reason: "Graph detail transfer interrupted"}
+	}
+	if len(b) > maxDetail {
+		return nil, errors.New("Graph detail exceeds the supported size")
+	}
 	var obj struct{ ID string }
-	if err != nil || json.Unmarshal(b, &obj) != nil || !strings.EqualFold(obj.ID, id) {
+	if err = decodeResponse(json.NewDecoder(bytes.NewReader(b)), &obj, "incomplete Graph detail response"); err != nil {
+		return nil, err
+	}
+	if !strings.EqualFold(obj.ID, id) {
 		return nil, errors.New("incomplete or mismatched detail response")
 	}
 	return b, nil

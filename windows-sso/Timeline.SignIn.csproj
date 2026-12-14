@@ -13,7 +13,7 @@
     <Nullable>enable</Nullable>
     <DebugType>none</DebugType>
     <InvariantGlobalization>false</InvariantGlobalization>
-    <Version>0.8.0</Version>
+    <Version>0.8.1</Version>
     <Product>Timeline Downloader</Product>
     <Company>wildzealot</Company>
     <InformationalVersion>$(Version).0</InformationalVersion>

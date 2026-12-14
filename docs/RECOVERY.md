@@ -1,6 +1,6 @@
 [Timeline Downloader](../README.md) / Collection recovery
 
-# Recover a collection in 0.8.0
+# Recover a collection in 0.8.1
 
 Open **Investigations → Recovery queue**. Expand **Progress by table** to see which tables have saved events and which still have gaps. **Count unknown** means a query did not finish. An empty result means the service returned zero matching rows for the interval it could read.
 
@@ -17,6 +17,12 @@ Open **Investigations → Recovery queue**. Expand **Progress by table** to see 
 The working copy and the recovery snapshot are separate. Annotations saved before a retry travel with that case. Later edits in an open copy stay there. Save them before switching snapshots. An extra file chosen at collection time is a point-in-time copy. Automatic recovery writes to the local library.
 
 **Pause** stops automatic work. **Dismiss and keep case** removes the queue entry. The local case remains under **Local snapshots**. Stop a schedule or folder monitor before deleting its snapshot.
+
+## Keep investigating during recovery
+
+You can use **Save case**, **Export** and the **Reports** page while a separate snapshot updates in the background. Canceling a save or export leaves the recovery running. Choose another file name if the app identifies your destination as a managed snapshot. The current investigation stays open until you choose a replacement.
+
+If one case is busy in another instance, the collector checks for other eligible work. An interrupted transfer or a changed count delays its own case. A service-wide retry instruction still applies across collections for that account. If a wait expires while you review the source checks, queuing the collection uses the elapsed time.
 
 ## What the collector checks
 

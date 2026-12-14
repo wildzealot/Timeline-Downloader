@@ -62,22 +62,23 @@ func main() {
 }
 
 type App struct {
-	ctx         context.Context
-	mu          sync.Mutex
-	cancel      context.CancelFunc
-	client      *defender.Client
-	store       *timeline.Store
-	changed     bool
-	rolling     string
-	recovering  string
-	collecting  string
-	connectedAt int64
-	stream      *streamWatch
+	ctx          context.Context
+	mu           sync.Mutex
+	cancel       context.CancelFunc
+	outputCancel context.CancelFunc
+	client       *defender.Client
+	store        *timeline.Store
+	changed      bool
+	rolling      string
+	recovering   string
+	collecting   string
+	connectedAt  int64
+	stream       *streamWatch
 }
 
 func (a *App) beforeClose(ctx context.Context) bool {
 	a.mu.Lock()
-	warn := a.changed || a.cancel != nil
+	warn := a.changed || a.cancel != nil || a.outputCancel != nil
 	a.mu.Unlock()
 	if !warn {
 		return false
@@ -93,6 +94,9 @@ func (a *App) shutdown(ctx context.Context) {
 	if a.cancel != nil {
 		a.cancel()
 	}
+	if a.outputCancel != nil {
+		a.outputCancel()
+	}
 	a.client.Close()
 	a.client = nil
 	if a.store != nil {
@@ -102,19 +106,33 @@ func (a *App) shutdown(ctx context.Context) {
 }
 
 func (a *App) begin() (context.Context, func(), error) {
+	return a.startOperation(false)
+}
+
+// Recovery owns a private snapshot. A foreground save or export can read
+// the active investigation while it runs, with independent cancellation.
+func (a *App) startOperation(output bool) (context.Context, func(), error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.cancel != nil {
+	if a.outputCancel != nil || a.cancel != nil && (!output || a.recovering == "") {
 		return nil, nil, errors.New("another operation is in progress")
 	}
 	ctx, cancel := context.WithCancel(a.ctx)
-	a.cancel = cancel
-	return ctx, func() { a.mu.Lock(); defer a.mu.Unlock(); cancel(); a.cancel = nil }, nil
+	slot := &a.cancel
+	if output {
+		slot = &a.outputCancel
+	}
+	*slot = cancel
+	return ctx, func() { a.mu.Lock(); defer a.mu.Unlock(); cancel(); *slot = nil }, nil
 }
 
 func (a *App) Cancel() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if a.outputCancel != nil {
+		a.outputCancel()
+		return
+	}
 	if a.cancel != nil {
 		if a.collecting != "" {
 			if dir, err := library(); err == nil {
@@ -264,8 +282,8 @@ func (a *App) Collect(scope defender.Scope, chooseDestination bool) (timeline.Re
 		if err != nil || destination == "" {
 			return timeline.Report{}, err
 		}
-		if !strings.HasSuffix(strings.ToLower(destination), ".tdcase") {
-			return timeline.Report{}, errors.New("choose a .tdcase file")
+		if err := checkCaseDestination(destination); err != nil {
+			return timeline.Report{}, err
 		}
 	}
 	return a.download(ctx, client, scope, nil, destination, false)
@@ -342,7 +360,7 @@ func (a *App) Mark(id int64, on bool) error {
 	if a.store == nil {
 		return noTimeline
 	}
-	if a.cancel != nil && a.recovering == "" {
+	if a.outputCancel != nil || a.cancel != nil && a.recovering == "" {
 		return errors.New("finish the active task first")
 	}
 	err := a.store.Mark(id, on)
@@ -353,7 +371,7 @@ func (a *App) Mark(id int64, on bool) error {
 }
 
 func (a *App) Export(format string, f timeline.Filter) (string, error) {
-	ctx, finish, err := a.begin()
+	ctx, finish, err := a.startOperation(true)
 	if err != nil {
 		return "", err
 	}

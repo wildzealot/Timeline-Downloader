@@ -5,6 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"strings"
 	"time"
 
 	"timeline-downloader/internal/timeline"
@@ -32,7 +36,42 @@ func retries(ctx context.Context) int {
 	return o.failures
 }
 
-type temporaryFailure struct{ reason string }
+type temporaryFailure struct {
+	reason string
+	until  int64
+}
+
+// Preserve a service-directed delay when the SDK returns its final HTTP
+// response. The same absolute time must survive the review dialog.
+func temporaryHTTP(ctx context.Context, resp *http.Response, reason string) error {
+	e := &temporaryFailure{reason: reason}
+	if header := strings.TrimSpace(resp.Header.Get("Retry-After")); header != "" {
+		e.until = ceilMillis(retryTime(header, time.Now(), retries(ctx)))
+	}
+	return e
+}
+
+func ceilMillis(t time.Time) int64 { return t.Add(time.Millisecond - time.Nanosecond).UnixMilli() }
+
+// Read through EOF. A valid first object followed by a service error or
+// another frame is not proof of an empty window. Never surface raw bodies.
+func decodeResponse(d *json.Decoder, dest any, issue string) error {
+	err := d.Decode(dest)
+	if err == nil {
+		err = d.Decode(new(json.RawMessage))
+		if err == io.EOF {
+			return nil
+		}
+		if err == nil {
+			return errors.New(issue)
+		}
+	}
+	var network net.Error
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.As(err, &network) {
+		return &temporaryFailure{reason: issue}
+	}
+	return errors.New(issue)
+}
 
 func (e *temporaryFailure) Error() string { return e.reason }
 func transient(err error) bool {
@@ -40,19 +79,29 @@ func transient(err error) bool {
 	return errors.As(err, &temporary) || errors.Is(err, errThrottled)
 }
 func deadline(err error, attempt int) int64 {
+	var temp *temporaryFailure
+	if errors.As(err, &temp) && temp.until > 0 {
+		return temp.until
+	}
 	var rate *rateLimit
 	var header string
 	if errors.As(err, &rate) {
 		header = rate.retryAfter
 	}
-	return retryTime(header, time.Now(), attempt).UTC().Add(time.Millisecond - time.Nanosecond).UnixMilli()
+	return ceilMillis(retryTime(header, time.Now(), attempt))
 }
 func (c *Client) RestorePace(r timeline.Recovery) {
+	if r.LocalRetry || r.HuntingAt == 0 {
+		return
+	}
 	if t := time.UnixMilli(r.HuntingAt); t.After(c.pace.holdUntil) && t.After(time.Now()) {
 		c.pace.holdUntil = t
 		c.pace.next = t
 	}
 	c.pace.slowdown = max(c.pace.slowdown, min(28, r.Slowdown))
+	if c.pace.slowdown > 0 && c.pace.next.Before(time.Now()) {
+		c.pace.next = time.Now()
+	}
 }
 func (c *Client) Owns(binding, tenant string) bool {
 	return c != nil && binding != "" && binding == c.caseOwner() && c.Tenant == tenant
@@ -65,14 +114,19 @@ func retryWindow(r *timeline.Recovery, provider string, err error, graph Reader)
 	if !transient(err) {
 		return false
 	}
-	at := deadline(err, r.Failures)
 	if provider == hunting {
+		at := deadline(err, r.Failures)
+		var temp *temporaryFailure
+		r.LocalRetry = errors.As(err, &temp) && temp.until == 0
+		r.Failures = min(7, r.Failures+1)
 		if h, ok := graph.(*huntingSession); ok && errors.Is(err, errThrottled) && h.client.pace.holdUntil.After(time.Now()) {
-			at = h.client.pace.holdUntil.Add(time.Millisecond - time.Nanosecond).UnixMilli()
+			at = ceilMillis(h.client.pace.holdUntil)
+			r.Slowdown = h.client.pace.slowdown
 		}
 		r.HuntingAt = max(r.HuntingAt, at)
 	} else {
-		r.ArchiveAt = max(r.ArchiveAt, at)
+		r.ArchiveAt = max(r.ArchiveAt, deadline(err, r.ArchiveFailures))
+		r.ArchiveFailures = min(7, r.ArchiveFailures+1)
 	}
 	return true
 }

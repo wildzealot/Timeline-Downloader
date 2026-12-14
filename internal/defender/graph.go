@@ -98,7 +98,7 @@ func fromWindows(s windowsSession, user, tid, tenant, app string, details bool) 
 	if user == "" {
 		user = "Connected work account"
 	}
-	p := runtime.NewPipeline("timeline-downloader", "v0.8.0", runtime.PipelineOptions{}, &policy.ClientOptions{
+	p := runtime.NewPipeline("timeline-downloader", "v0.8.1", runtime.PipelineOptions{}, &policy.ClientOptions{
 		Transport: s, Retry: retryOptions(),
 	})
 	return &Client{pipe: p, native: s, User: user, Tenant: tid, app: app, Details: details}, nil
@@ -142,7 +142,7 @@ func SignIn(ctx context.Context, tenant, app string, details bool) (*Client, err
 	return &Client{pipe: pipeline(cred, scopes), User: user, Tenant: record.TenantID, cred: cred, app: app, account: record.HomeAccountID, Details: details}, nil
 }
 func pipeline(cred azcore.TokenCredential, scopes []string) runtime.Pipeline {
-	return runtime.NewPipeline("timeline-downloader", "v0.8.0", runtime.PipelineOptions{
+	return runtime.NewPipeline("timeline-downloader", "v0.8.1", runtime.PipelineOptions{
 		PerRetry: []policy.Policy{runtime.NewBearerTokenPolicy(cred, scopes, nil)},
 	}, &policy.ClientOptions{
 		Transport: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
@@ -189,7 +189,7 @@ func (c *Client) querySchema(ctx context.Context, kql string, from, to time.Time
 		case 429:
 			return nil, &rateLimit{retryAfter: response.Header.Get("Retry-After")}
 		case 408, 500, 502, 503:
-			return nil, &temporaryFailure{fmt.Sprintf("Microsoft Graph returned HTTP %d", response.StatusCode)}
+			return nil, temporaryHTTP(ctx, response, fmt.Sprintf("Microsoft Graph returned HTTP %d", response.StatusCode))
 		case 400:
 			var body struct{ Error struct{ Message string } }
 			_ = json.NewDecoder(response.Body).Decode(&body)
@@ -218,7 +218,10 @@ func decodeGraph(resp *http.Response, schema *[]timeline.ExpertColumn) ([][]byte
 		Next    string `json:"@odata.nextLink"`
 		Partial bool   `json:"isPartial"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil || body.Results == nil || body.Error != nil {
+	if err := decodeResponse(json.NewDecoder(resp.Body), &body, "incomplete Microsoft Graph response"); err != nil {
+		return nil, err
+	}
+	if body.Results == nil || body.Error != nil {
 		return nil, errors.New("incomplete Microsoft Graph response")
 	}
 	if body.Next != "" || body.Partial {

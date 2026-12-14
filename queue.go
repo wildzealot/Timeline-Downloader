@@ -250,8 +250,11 @@ func (a *App) RecoveryAction(id, action string) error {
 		if j.active() && !held(dir, id) {
 			return errors.New("pause recovery first")
 		}
+		if err := os.Remove(path + ".queue"); err != nil {
+			return err
+		}
 		_ = os.Remove(path + ".hold")
-		return os.Remove(path + ".queue")
+		return nil
 	}
 	return errSchedule
 }
@@ -263,7 +266,10 @@ func (j recoveryJob) overlaps(dir, id string, key [32]byte, from, to int64) bool
 // One process at a time may issue requests for a given owner/scope. Refuse
 // overlapping active jobs rather than letting two copies consume the quota.
 func gateCollection(dir, id string, c *defender.Client, scope defender.Scope) (func(), error) {
-	key := collectionKey(scope)
+	return gateScope(dir, id, c, collectionKey(scope), scope.From, scope.To)
+}
+
+func gateScope(dir, id string, c *defender.Client, key [32]byte, from, to int64) (func(), error) {
 	release, err := claim(filepath.Join(dir, fmt.Sprintf("%x.collect", key)))
 	if err != nil {
 		return nil, errOverlap
@@ -278,7 +284,7 @@ func gateCollection(dir, id string, c *defender.Client, scope defender.Scope) (f
 			continue
 		}
 		c.RestorePace(j.Policy)
-		if j.overlaps(dir, id, key, scope.From, scope.To) {
+		if j.overlaps(dir, id, key, from, to) {
 			release()
 			return nil, errOverlap
 		}
@@ -362,46 +368,75 @@ func (a *App) recoverOne() {
 	if err != nil {
 		return
 	}
-	for _, job := range jobs {
-		if !job.active() || held(dir, job.ID) || job.Due > time.Now().UnixMilli() && job.State != "Collecting" {
-			continue
-		}
-		a.mu.Lock()
-		c := a.client
-		eligible := c != nil && c.Owns(job.Owner, job.Tenant) && (!job.Details || c.Details) && (job.State != "Reconnect" || a.connectedAt > job.Updated)
-		a.mu.Unlock()
-		if !eligible {
-			continue
-		}
-		ctx, end, err := a.begin()
+	if len(jobs) == 0 {
+		return
+	}
+	ctx, end, err := a.begin()
+	if err != nil {
+		return
+	}
+	defer end()
+	a.mu.Lock()
+	c, connectedAt := a.client, a.connectedAt
+	a.mu.Unlock()
+	if c == nil {
+		return
+	}
+	eligible := func(job recoveryJob) bool {
+		return c.Owns(job.Owner, job.Tenant) && (!job.Details || c.Details) && (job.State != "Reconnect" || connectedAt > job.Updated)
+	}
+	visitAvailable(ctx, dir, jobs, eligible, func(job recoveryJob) bool {
+		// Take the scope lock before opening a potentially large encrypted
+		// case. A competing process must not stall unrelated collections.
+		release, err := gateScope(dir, job.ID, c, job.Key, job.From, job.To)
 		if err != nil {
-			return
+			return false
 		}
-		defer end()
+		defer release()
 		a.mu.Lock()
-		if c != a.client {
+		if c != a.client || ctx.Err() != nil {
 			a.mu.Unlock()
-			return
+			return true
 		}
 		a.recovering = job.ID
 		a.mu.Unlock()
 		defer func() { a.mu.Lock(); a.recovering = ""; a.mu.Unlock() }()
-		resumeQueued(ctx, dir, job.ID, c)
-		return
+		resumeQueued(ctx, dir, job, c)
+		return true
+	})
+}
+
+// A scan can race a pause, a new deadline or a sign-in change. Recheck
+// the current encrypted entry while holding its lock, then run at most one
+// available job. Unavailable jobs keep their original position for next time.
+func visitAvailable(ctx context.Context, dir string, jobs []recoveryJob, eligible func(recoveryJob) bool, visit func(recoveryJob) bool) {
+	ready := func(j recoveryJob) bool {
+		return j.active() && (j.State == "Collecting" || j.Due <= time.Now().UnixMilli()) && !held(dir, j.ID) && eligible(j)
+	}
+	for _, candidate := range jobs {
+		if ctx.Err() != nil {
+			return
+		}
+		if !ready(candidate) {
+			continue
+		}
+		unlock, err := claim(filepath.Join(dir, candidate.ID+".busy"))
+		if err != nil {
+			continue
+		}
+		handled := func() bool {
+			defer unlock()
+			current, err := readRecovery(dir, candidate.ID)
+			return err == nil && ready(current) && ctx.Err() == nil && visit(current)
+		}()
+		if handled {
+			return
+		}
 	}
 }
 
-func resumeQueued(ctx context.Context, dir, id string, c *defender.Client) {
-	base := filepath.Join(dir, id)
-	unlock, err := claim(base + ".busy")
-	if err != nil {
-		return
-	}
-	defer unlock()
-	j, err := readRecovery(dir, id)
-	if err != nil || !j.active() || held(dir, id) || !c.Owns(j.Owner, j.Tenant) {
-		return
-	}
+func resumeQueued(ctx context.Context, dir string, j recoveryJob, c *defender.Client) {
+	base := filepath.Join(dir, j.ID)
 	fail := func() {
 		j.State, j.Message = "Review", "Recovery stopped. Open the snapshot and check access, coverage and local storage."
 		_ = j.save(dir)
@@ -424,12 +459,7 @@ func resumeQueued(ctx context.Context, dir, id string, c *defender.Client) {
 		_ = j.save(dir)
 		return
 	}
-	unlockScope, err := gateCollection(dir, id, c, scope)
-	if err != nil {
-		return
-	}
-	defer unlockScope()
-	if err = j.collect(ctx, dir, c, scope, db, func(string, int, int, int) {}, false, true); err != nil && ctx.Err() == nil && !held(dir, id) {
+	if err = j.collect(ctx, dir, c, scope, db, func(string, int, int, int) {}, false, true); err != nil && ctx.Err() == nil && !held(dir, j.ID) {
 		fail()
 	}
 }
