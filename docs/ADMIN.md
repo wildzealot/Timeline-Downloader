@@ -10,21 +10,22 @@ The app connects to the Microsoft public cloud using the signed-in analyst's wor
 
 ## Request for IT
 
-Copy this message into your internal request system. Include the [preview release](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.6.0-preview.1) for review.
+Copy this message into your internal request system. Include the [preview release](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.6.0-preview.2) for review.
 
 ```text
 Could you check whether our organization has approved Timeline Downloader
-0.6.0 Preview 1 for a read-only pilot? I want to test Windows sign-in and
+0.6.0 Preview 2 for a read-only pilot? I want to test Windows sign-in and
 one day of Defender activity for an authorized test device.
 
 Please confirm the approved deployment path for the desktop app and
 sign-in helper. If signing is required, can the packaging team provide a
-signed, managed installation? Does the approved Entra
-desktop registration have the Windows broker redirect and admin consent
-for delegated Microsoft Graph ThreatHunting.Read.All?
+signed, managed installation?
 
-If approved, please send the Directory (tenant) ID and Application (client)
-ID through our internal channel. I also need read access to the selected
+Preview 2 includes a shared Entra application. Please verify its public
+client ID against the approved release and check the publisher, delegated
+Microsoft Graph ThreatHunting.Read.All consent and any user assignment.
+An authorized administrator can use New collection → Set up my organization
+on an approved PC to review the request. I also need access to the selected
 Defender table and test device.
 
 For a separate 180-day test, do we already retain that table in a
@@ -47,13 +48,15 @@ An analyst who already meets these conditions can [test the existing configurati
 
 ## Configure Windows sign-in
 
-1. Review both files in the [release](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.6.0-preview.1). The preview includes an unsigned Windows x64 desktop application and a bundled, self-contained Microsoft Authentication Library (MSAL) component. Confirm endpoint policy permits both. Compare the downloaded executable with the [published SHA-256 digest](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.6.0-preview.1/SHA256SUMS.txt).
+1. Review both files in the [release](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.6.0-preview.2). The preview includes an unsigned Windows x64 desktop application and a bundled, self-contained Microsoft Authentication Library (MSAL) component. Confirm endpoint policy permits both. Compare the downloaded executable with the [published SHA-256 digest](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.6.0-preview.2/SHA256SUMS.txt).
 
    ```powershell
    Get-FileHash .\Timeline-Downloader.exe -Algorithm SHA256
    ```
 
    A matching digest verifies the downloaded bytes against that reference. It does not establish publisher identity.
+
+   If **Readiness → Entra registration** shows **Built in**, follow [shared app approval](PUBLISHER.md#customer-administrators). Steps 2–5 below apply to organizations using their own registration.
 
 2. In the [Microsoft Entra admin center](https://entra.microsoft.com/), open **Entra ID → App registrations**. Select the approved registration or follow your organization's [registration process](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app). For a single organization, choose a single-tenant public desktop client. On **Overview**, find **Directory (tenant) ID** and **Application (client) ID**. Do not use the object ID.
 

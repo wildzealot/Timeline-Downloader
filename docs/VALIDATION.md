@@ -2,7 +2,7 @@
 
 # Live tenant validation
 
-**Status for 0.6.0 Preview 1** — Local and simulated checks passed. A trusted managed installation, live Windows sign-in, scheduled execution and collection of real 180-day history remain unverified.
+**Status for 0.6.0 Preview 2** — The Windows app launched with the registered public client ID. Local tests covered the setup screens and simulated approval, denial, cancellation and sign-in. Live customer consent, analyst sign-in, a trusted managed installation, live scheduled collection and 180-day coverage remain unverified.
 
 **After Preview 1**, Windows Task Scheduler successfully ran a temporary task with synthetic events in a separate process. Live silent sign-in and scheduled collection from Microsoft still require an authorized pilot. See [offline checks](#what-was-tested-offline) for the exact scope.
 
@@ -12,7 +12,7 @@ Use this checklist on an authorized Windows workstation. You can complete it wit
 
 Use the [five work account checks](CHECK-ACCESS.md) to separate what you can verify yourself from what needs an owner’s approval.
 
-- [ ] For a managed deployment, verify the approved package signer, version and hash against IT's internal record. Check the ID fields are replaced by an organization-managed notice. For the public download, verify that your organization approves the [unsigned preview](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.6.0-preview.1) and its sign-in component. Compare the executable with the [published checksum](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.6.0-preview.1/SHA256SUMS.txt). Leave normal browser and sign-in policies in place.
+- [ ] For a managed deployment, verify the approved package signer, version and hash against IT's internal record. Check the ID fields are replaced by an organization-managed notice. For the public download, verify that your organization approves the [unsigned preview](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.6.0-preview.2) and its sign-in component. Compare the executable with the [published checksum](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.6.0-preview.2/SHA256SUMS.txt). Leave normal browser and sign-in policies in place.
 - [ ] For a [shared registration](PUBLISHER.md), confirm **Readiness → Built in** and no ID fields. In an authorized pilot directory verify the pre-approval experience, the scoped IT request and the consent screen in **Set up my organization**. Only an authorized administrator should approve. Verify the expected enterprise app, permissions and user assignment in Entra. Then sign in separately as an analyst. Verify denial and revocation in a dedicated test environment without disturbing production grants. Repeat in a second authorized organization.
 - [ ] For an organization-owned build, confirm that the [desktop registration and delegated consent](ADMIN.md#configure-windows-sign-in) already exist. If prompted, enter the two IDs locally. If these are missing, use the [internal request](ADMIN.md#request-for-it).
 - [ ] Choose one authorized test device or account. Find one event in a table you can independently read in Defender, preferably within the past 24 hours. Record its UTC time, action and target in your approved internal notes.

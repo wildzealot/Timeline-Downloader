@@ -2,7 +2,7 @@
 
 # Code signing policy
 
-**The GitHub release 0.6.0 Preview 1 is unsigned.** A Microsoft Store submission is in preparation. No Store release has been certified. Existing GitHub downloads retain their original signatures and checksums.
+**[0.6.0 Preview 2](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.6.0-preview.2) is unsigned.** A Microsoft Store submission is in preparation. No Store release has been certified. Existing GitHub downloads retain their original signatures and checksums.
 
 ## Pick the right distribution channel
 

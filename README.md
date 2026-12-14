@@ -8,10 +8,12 @@ Build a timeline of Microsoft Defender XDR activity on Windows. Follow a device 
 
 A [Microsoft Store MSIX build](docs/STORE.md) is in preparation. There is no certified Store release yet. The GitHub preview below remains unsigned.
 
-**[Download for Windows x64](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.6.0-preview.1/Timeline-Downloader.exe)** · [ZIP with quick start](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.6.0-preview.1/Timeline-Downloader-windows-x64.zip) · [SHA-256 checksums](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.6.0-preview.1/SHA256SUMS.txt) · [Release notes](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.6.0-preview.1)
+**[Download Preview 2 for Windows x64 · ZIP with quick start](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.6.0-preview.2/Timeline-Downloader-windows-x64.zip)** · [Standalone EXE](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.6.0-preview.2/Timeline-Downloader.exe) · [SHA-256 checksums](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.6.0-preview.2/SHA256SUMS.txt) · [Release notes](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.6.0-preview.2)
 
 > [!IMPORTANT]
-> **0.6.0 Preview 1 is unsigned.** If signed software is required, use the [managed installation guide](docs/ADMIN.md#build-a-signed-managed-installer) with your IT team. Follow your organization's software policy. The Windows build and simulated collection tests passed. Live Microsoft sign-in, scheduled runs and 180-day coverage still need [tenant validation](docs/VALIDATION.md). [See the offline test results](docs/VALIDATION.md#what-was-tested-offline).
+> **0.6.0 Preview 2 is unsigned.** Use it only if your organization permits it. If Windows blocks the app, give IT the [release notes and checksums](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.6.0-preview.2). If signing is required, see the [managed installation guide](docs/ADMIN.md#build-a-signed-managed-installer). Live customer approval, sign-in, scheduled runs and 180-day coverage still need [tenant validation](docs/VALIDATION.md).
+
+**Testing the new Entra setup?** Extract the ZIP, launch `Timeline-Downloader.exe` and choose **New collection → Continue with Windows**. If you need approval, choose **Ask IT for access**. [See the walkthrough](docs/PUBLISHER.md#analysts).
 
 | What would you like to do? | Start here |
 | --- | --- |
@@ -45,6 +47,7 @@ Select **Import files** and choose related JSONL, NDJSON, CSV or TSV files toget
 
 After software approval, open **Readiness**. It checks the Windows sign-in component, tests encrypted storage with a temporary record and checks the executable signature using local trust information. A Store build checks its package origin with Windows. **Recheck PC** repeats these local checks without connecting to Microsoft.
 
+- **Built in** means the shared application ID is included. Your organization still controls approval and Defender access.
 - **IDs supplied** means the identifiers have the expected format. An approved managed installation supplies and locks them for you.
 - **Check 180-day history** starts a guided review with the automatic source selected. Choose a target and select **Check sources** to contact Microsoft. This step checks counts and matching dates. You can close the review without downloading event records.
 - **Latest source check** keeps the results in this session until you run another check or disconnect. Expand a table for exact dates and access errors. **Coverage** shows the outcome of a downloaded investigation.
@@ -74,7 +77,7 @@ Your organization must allow the desktop app and its sign-in component, approve 
 | The app asks for two IDs | You're using the older public preview or an organization-owned build. Follow [organization-owned setup](docs/ENTRA.md). Use an existing approved registration if available. |
 | An organization-managed notice | Your IT team configured the app. Use your work account. |
 
-**Version check** · The public 0.6.0 Preview 1 still asks for two IDs. [Standard builds from current source](docs/REFERENCE.md#build-and-release) use shared sign-in. The registration is active. Microsoft has yet to verify the publisher. Live customer consent and collection tests remain open.
+**Version check** · Preview 1 and Preview 2 share the Windows file version 0.6.0.0. In the public Preview 2 download, **Readiness → Entra registration** shows **Built in**. Microsoft has yet to verify the Entra publisher. Keep the original build and registration available for live updates to existing cases.
 
 Use one authorized test device with a known recent event. Save your current case first. The app connects to the Microsoft public cloud without private browsing, cookie copying or file transfers.
 
