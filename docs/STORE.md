@@ -51,6 +51,8 @@ Copy the [template](store-identity.example.json) once to `store-identity.local.j
 ./scripts/Build.ps1 -StoreIdentity ./store-identity.local.json
 ```
 
+For [shared work-account sign-in](PUBLISHER.md), add `-PublisherClientId` with the reviewed multitenant Entra application ID to both the rehearsal and the final build. Check the value in `verification.json`. The Store product identity and the Entra public client ID serve separate purposes. The default build keeps the organization registration guide.
+
 The script runs the app tests, builds the desktop app and Windows sign-in helper, validates the manifest, reopens the MSIX, compares each staged file and checks that the final app accepts its companion without signing in. Compare the identity in `verification.json` with Partner Center. Only Microsoft can confirm ownership and availability.
 
 Use the new **.msix** in `release/store/<version>/` for [Partner Center upload](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/upload-app-packages). Keep the verification report and SHA-256 file for your records. Keep the unsigned upload out of end-user downloads. Microsoft [signs the package after certification](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options).

@@ -25,6 +25,9 @@ func (a *App) Registration() []string {
 	if winlogin.Managed() {
 		return []string{publicTenant, publicClient, "managed"}
 	}
+	if winlogin.PublisherBuild() {
+		return []string{publicTenant, publicClient, "publisher"}
+	}
 	return []string{publicTenant, publicClient}
 }
 

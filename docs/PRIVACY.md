@@ -16,6 +16,8 @@ New live cases keep a hashed reference to the Microsoft account, directory and a
 
 ## When the app contacts Microsoft
 
+- In a build with a shared registration, the public application ID is built in. Microsoft identifies the directory during work-account sign-in. Each organization controls consent. The app uses the resolved directory for the connected session, case checks and Windows schedules. Saved registration IDs from other builds are ignored. The publisher does not receive customer investigation data through this registration.
+
 - Guided setup works locally. Choosing a setup link opens Microsoft Entra or the project guide on GitHub in your default browser. No registration IDs or case data are appended to those links. Pasting labeled IDs requires your action. **Copy request for IT** excludes your IDs and case data. **Copy both IDs** places the two public identifiers on the clipboard. Neither action sends a message.
 - The optional administrator script runs separately from the desktop application. It uses the administrator's interactive Azure CLI account to check the selected directory and existing app name. When explicitly requested, it creates and checks the desktop registration and enterprise application. Directory audit records may be retained by Microsoft and your organization.
 

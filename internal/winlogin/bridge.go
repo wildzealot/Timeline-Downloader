@@ -28,13 +28,30 @@ var payload embed.FS
 // Set only by the signed, single-directory MSIX build.
 var enterprise, publicClient, publicTenant string
 
+// Only a publisher build supplies the public ID for the multitenant desktop
+// registration. Entra resolves the actual directory during interactive sign-in.
+var publisherClient string
+
+func PublisherBuild() bool { return publisherClient != "" }
+
 // A Store build ships its helper inside the MSIX but does not lock sign-in
 // to any one tenant. This flag alone is never evidence of Store certification.
 var storeBuild string
 
 func StoreBuild() bool { return storeBuild == "true" }
 
-func Registration() (string, string) { return publicTenant, publicClient }
+func Registration() (string, string) {
+	if PublisherBuild() {
+		return "organizations", publisherClient
+	}
+	return publicTenant, publicClient
+}
+
+// Check the compiled defaults against the intended Store package. A private
+// tenant or editable registration must never enter the public Store build.
+func StoreRegistrationMatches(expected string) bool {
+	return StoreBuild() && !Managed() && publicTenant == "" && publicClient == "" && publisherClient == expected
+}
 
 func Managed() bool { return enterprise == "true" }
 

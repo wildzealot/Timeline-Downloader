@@ -88,7 +88,7 @@ function Assert-StoreLayout {
 }
 
 function New-StorePackage {
-    param([string]$Tools, [string]$Executable, [string]$Broker, $Identity, [string]$Version, [switch]$Rehearsal)
+    param([string]$Tools, [string]$Executable, [string]$Broker, $Identity, [string]$Version, [switch]$Rehearsal, [string]$PublisherClientId)
     if (!$Rehearsal -and ($Identity.Name -eq 'Local.TimelineDownloader.Rehearsal' -or $Identity.Publisher -eq 'CN=Local MSIX Rehearsal')) {
         throw 'A rehearsal package cannot be published.'
     }
@@ -109,13 +109,16 @@ function New-StorePackage {
         Assert-StoreLayout $unpacked $Identity $Version -Unpacked
         # Exercise the final Wails linker settings and companion resolution,
         # without installing the package, opening the UI or signing in.
-        $check = Start-Process -FilePath (Join-Path $unpacked 'Timeline-Downloader.exe') -ArgumentList '--check-store-layout' -WindowStyle Hidden -Wait -PassThru
+        $checkArgs = @('--check-store-layout')
+        if ($PublisherClientId) { $checkArgs += $PublisherClientId }
+        $check = Start-Process -FilePath (Join-Path $unpacked 'Timeline-Downloader.exe') -ArgumentList $checkArgs -WindowStyle Hidden -Wait -PassThru
         if ($check.ExitCode -ne 0) { throw 'The compiled Store app failed its offline layout check.' }
         $report = [ordered]@{
             Purpose = if ($Rehearsal) { 'Rehearsal only. No submission package retained.' } else { 'Partner Center upload only. Pending Microsoft certification.' }
             Identity = $Identity
             PackageVersion = $Version
             ProductVersion = Get-TimelineProductVersion
+            PublisherClientId = $PublisherClientId
             Architecture = 'x64'
             SHA256 = (Get-FileHash -LiteralPath $package).Hash.ToLowerInvariant()
             Payload = @(Get-ChildItem -LiteralPath $unpacked -File -Recurse | Sort-Object FullName | ForEach-Object {

@@ -8,6 +8,8 @@ Your organization can use one approved desktop registration for its analysts. Ea
 
 ## Choose your path
 
+If Readiness shows **Built in**, follow [shared work-account sign-in](PUBLISHER.md) instead. Customer administrators review consent for the publisher's app. The registration steps below apply to organizations using their own client.
+
 | What you have | Where to go |
 | --- | --- |
 | Two public IDs from IT | **New collection → I have the two IDs** |

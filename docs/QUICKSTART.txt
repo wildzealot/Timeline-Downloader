@@ -16,7 +16,11 @@ Press Ctrl+F and search for scheduled task. Select the Inventory report task to 
 
 Collect from Microsoft
 
-New collection connects Timeline Downloader to Defender XDR through Microsoft Graph. Choose I have the two IDs to enter approved registration details. Paste both labeled lines from IT into either field or enter each ID separately. Ask IT for access prepares a request you can review and copy. Register Timeline Downloader guides authorized administrators. If the IDs are already filled in, use Setup options and IT help to return to the guide. Organization-managed IDs are locked.
+New collection connects Timeline Downloader to Defender XDR through Microsoft Graph. Open Readiness to check the Entra registration type.
+
+Built in means the publisher supplied the shared application. Use your approved work account. Microsoft identifies the directory without asking for IDs. If approval is missing, open Need administrator approval? and copy the request for IT. Each organization controls consent, user assignments and Defender access.
+
+If you see setup choices, choose I have the two IDs to enter your organization's approved registration. Paste both labeled lines from IT into either field or enter each ID separately. Ask IT for access prepares a request you can review and copy. Register Timeline Downloader guides authorized administrators. If the IDs are already filled in, use Setup options and IT help to return to the guide. Organization-managed IDs are locked.
 
 Administrator setup and optional automation are at https://github.com/wildzealot/Timeline-Downloader/blob/main/docs/ENTRA.md
 
@@ -24,7 +28,7 @@ Open Readiness for local checks, including an encrypted storage test and package
 
 Open Help & about and choose Check work account access for five read-only checks. If an action is denied, read Required access and What you can check. Copy request for IT copies a summary without account names, registration IDs or events. It does not send anything.
 
-1. Ask IT for the directory and client IDs of an approved Entra desktop app. Windows sign-in needs the desktop redirect ms-appx-web://Microsoft.AAD.BrokerPlugin/{client_id} with the client ID in place of the braces and placeholder. IT must approve delegated Microsoft Graph ThreatHunting.Read.All and you need Defender hunting access.
+1. Ask IT for the directory and client IDs only if the app prompts for them. Windows sign-in needs the desktop redirect ms-appx-web://Microsoft.AAD.BrokerPlugin/{client_id} with the client ID in place of the braces and placeholder. IT must approve delegated Microsoft Graph ThreatHunting.Read.All and you need Defender hunting access.
 2. Open New collection, enter both public IDs if prompted and choose Continue with Windows. Use Choose a different work account if needed. Complete any Microsoft prompts. Private browsing is unnecessary. Never paste passwords, cookies or tokens into the app. Default browser is optional and needs the http://localhost desktop redirect.
 3. Optional alert and incident details require SecurityAlert.Read.All and SecurityIncident.Read.All with appropriate roles. Alert evidence can be collected using hunting access alone.
 4. Choose devices or users, tables and an interval in UTC. Choose number of days accepts 1 through 180. Use Check sources to review counts and observed dates, then Start collection. If some checks failed, Collect available intervals preserves the failures as gaps. The shorter 30-day option returns you to scope review. Working data uses memory. Consider narrowing large requests.

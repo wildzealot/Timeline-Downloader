@@ -110,3 +110,38 @@ func TestWindowsSignInRequiresAccountBinding(t *testing.T) {
 		t.Fatal("unidentified account accepted")
 	}
 }
+
+func TestSharedRegistrationKeepsOrganizationsSeparate(t *testing.T) {
+	const app = "aaaa1111-1111-1111-1111-111111111111"
+	const one = "bbbb2222-2222-2222-2222-222222222222"
+	const two = "cccc3333-3333-3333-3333-333333333333"
+	b := &testBroker{binding: strings.Repeat("A", 64)}
+	c, err := fromWindows(b, "analyst", one, "organizations", app, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	identity, ok := c.DailyIdentity()
+	if !ok || identity.Tenant != one || identity.App != app {
+		t.Fatal("schedule must retain the resolved directory and publisher client")
+	}
+	db := workspace(t)
+	db.Info.Tenant, db.Work.OwnerBinding = one, c.caseOwner()
+	// Even a matching account reference cannot authorize a different directory.
+	other := &Client{Tenant: two, app: app, native: b}
+	if c.CheckCase(db) != nil || other.CheckCase(db) == nil {
+		t.Fatal("Windows case crossed a directory boundary")
+	}
+	browser := &Client{Tenant: one, app: app, account: "analyst"}
+	db.Work.OwnerBinding = browser.caseOwner()
+	browser.Tenant = two
+	if browser.CheckCase(db) == nil || browser.caseOwner() == db.Work.OwnerBinding {
+		t.Fatal("browser case crossed a directory boundary")
+	}
+	for _, wrong := range []string{"", "organizations", "common"} {
+		bad := &testBroker{binding: b.binding}
+		if _, err := fromWindows(bad, "analyst", wrong, "organizations", app, false); err == nil || !bad.closed {
+			t.Fatal("accepted an unresolved directory")
+		}
+	}
+}

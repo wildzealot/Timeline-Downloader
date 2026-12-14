@@ -138,6 +138,8 @@ Exact repeated JSON records are flagged by SHA-256. **Filters → Hide exact dup
 
 ## Build and release
 
+Use [publisher setup](PUBLISHER.md) for a shared Entra desktop registration. The `-PublisherClientId` build option supplies the public client ID and uses the `organizations` authority. Users sign in without ID entry. The build ignores any saved registration IDs. It cannot be combined with private registration flags or the organization-managed build. A customer that requires its own registration can retain one of the original builds below.
+
 On Windows x64 with Go 1.26, Node.js 24, .NET 10 SDK 10.0.405 or a newer patch in the same feature band, and PowerShell 7.4 or newer, run this command in the repository root.
 
 ```powershell

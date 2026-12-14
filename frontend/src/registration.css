@@ -1,3 +1,22 @@
+.publisher-access {
+  margin: 1rem 0;
+  border-left: 3px solid var(--accent);
+  background: var(--mint);
+  padding: 0.95rem 1.1rem;
+  border-radius: 6px;
+}
+.publisher-access p {
+  margin: 0.45rem 0 0;
+}
+.publisher-access code {
+  display: block;
+  margin: 0.35rem 0;
+  overflow-wrap: anywhere;
+  font-size: 0.93rem;
+}
+.publisher-access .setup-copy {
+  margin: 0.6rem 0 0;
+}
 .setup-options {
   display: grid;
   gap: 0.75rem;

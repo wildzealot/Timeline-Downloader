@@ -19,6 +19,7 @@ import {
   handoff,
   neededScopes,
   parseHandoff,
+  publisherRequest,
   publicID,
   redirectURI,
   registrationIssue,
@@ -83,6 +84,35 @@ function CopyText({ text, label }: { text: string; label: string }) {
           <textarea readOnly rows={4} value={text} onFocus={(e) => e.currentTarget.select()} />
         </label>
       )}
+    </div>
+  )
+}
+
+export function PublisherAccess({ client, details }: { client: string; details: boolean }) {
+  return (
+    <div className="publisher-access">
+      <strong>Timeline Downloader</strong>
+      <p>
+        Sign in with the account your organization approved for Defender XDR. Microsoft identifies your
+        directory automatically.
+      </p>
+      <details>
+        <summary>
+          <ChevronDown />
+          Need administrator approval?
+        </summary>
+        <p>
+          Ask IT to review the shared enterprise application. Your organization can approve it without
+          registering a new app.
+        </p>
+        <p>Public application ID for IT verification</p>
+        <code>{client}</code>
+        <p>
+          Compare this value with the publisher’s release notes before approval. The request excludes IDs and
+          case data.
+        </p>
+        <CopyText text={publisherRequest(details)} label="Copy request for IT" />
+      </details>
     </div>
   )
 }

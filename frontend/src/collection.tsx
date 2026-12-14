@@ -3,6 +3,7 @@ import { registrationIssue } from './entra'
 import {
   DetailOption,
   MethodPicker,
+  PublisherAccess,
   RegistrationFields,
   RegistrationSetup,
   type SetupPage,
@@ -138,6 +139,7 @@ export function Collection({
   const [tenant, setTenant] = useState('')
   const [client, setClient] = useState('')
   const [managed, lock] = useState(false)
+  const [publisher, setPublisher] = useState(false)
   const [registrationState, setRegistrationState] = useState<'loading' | 'loaded' | 'failed'>('loading')
   const configured = registrationState === 'loaded'
   const [fallback, offerHunting] = useState(false)
@@ -151,7 +153,8 @@ export function Collection({
         setTenant(r.tenant)
         setClient(r.client)
         lock(r.managed)
-        setSetup(r.managed || !registrationIssue(r.tenant, r.client) ? 'signin' : 'start')
+        setPublisher(r.publisher)
+        setSetup(r.managed || r.publisher || !registrationIssue(r.tenant, r.client) ? 'signin' : 'start')
         setRegistrationState('loaded')
       })
       .catch(() => {
@@ -253,10 +256,10 @@ export function Collection({
         setDetails(withDetails)
         wantDetails(withDetails)
         localStorage.setItem('method', method)
-        if (remember && !managed) {
+        if (remember && !managed && !publisher) {
           localStorage.setItem('directory', directory)
           localStorage.setItem('application', application)
-        } else {
+        } else if (!publisher) {
           localStorage.removeItem('directory')
           localStorage.removeItem('application')
         }
@@ -334,7 +337,7 @@ export function Collection({
       <p role="status">Checking for an existing registration…</p>
     )
   }
-  if (step === 0 && !connected && !managed && setup !== 'signin') {
+  if (step === 0 && !connected && !managed && !publisher && setup !== 'signin') {
     return (
       <form
         className="collector"
@@ -414,7 +417,7 @@ export function Collection({
                   </button>
                 </div>
               )}
-              {!managed && (
+              {!managed && !publisher && (
                 <button
                   className="link setup-link"
                   type="button"
@@ -448,7 +451,9 @@ export function Collection({
                   Choose a different work account
                 </label>
               )}
-              {managed ? (
+              {publisher ? (
+                <PublisherAccess client={client} details={requestDetails} />
+              ) : managed ? (
                 <p className="notice">
                   Your organization has configured the directory and application for this installation.
                 </p>

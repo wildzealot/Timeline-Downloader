@@ -63,8 +63,19 @@ func (a *App) Readiness() Environment {
 
 func checkRegistration(tenant, app string) error {
 	publicTenant, publicClient := winlogin.Registration()
+	// Schedules use Microsoft's resolved tenant and the original client ID.
+	if winlogin.PublisherBuild() && !strings.EqualFold(app, publicClient) {
+		return errors.New("this installation uses the shared Timeline Downloader registration. Reconnect with the original build for an older case")
+	}
 	if winlogin.Managed() && (publicTenant == "" || publicClient == "" || !strings.EqualFold(tenant, publicTenant) || !strings.EqualFold(app, publicClient)) {
 		return errors.New("use the directory and application configured by your organization")
 	}
 	return nil
+}
+
+func checkInteractiveRegistration(tenant, app string) error {
+	if winlogin.PublisherBuild() && tenant != "organizations" {
+		return errors.New("sign in with your work or school account using the built-in registration")
+	}
+	return checkRegistration(tenant, app)
 }

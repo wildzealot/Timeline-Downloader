@@ -16,9 +16,9 @@ func TestStoreBuildPolicy(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("LOCALAPPDATA", dir)
 	a := &App{}
-	tenant, client := winlogin.Registration()
-	if winlogin.Managed() || tenant != "" || client != "" || len(a.Registration()) != 2 {
-		t.Fatal("the Store build must have no private registration or tenant lock")
+	_, client := winlogin.Registration()
+	if !winlogin.StoreRegistrationMatches(client) || winlogin.StoreRegistrationMatches("invalid") {
+		t.Fatal("a Store build must have only its expected public registration or none")
 	}
 	// This test process has no MSIX identity or adjacent packaged helper.
 	e := a.Readiness()

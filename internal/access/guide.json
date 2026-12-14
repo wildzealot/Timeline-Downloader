@@ -12,12 +12,12 @@
     },
     "Windows sign-in": {
       "need": "An approved Entra desktop registration with the Windows broker redirect and delegated ThreatHunting.Read.All.",
-      "check": "Confirm both IDs in the approved app’s Overview. Choose the correct work account.",
+      "check": "Choose the correct work account. If ID fields are shown, compare them with the registration approved by IT.",
       "ask": "Ask the Entra app owner to check the Windows redirect, user assignment and admin consent."
     },
     "Browser sign-in": {
       "need": "An approved Entra desktop registration with the http://localhost redirect and delegated ThreatHunting.Read.All.",
-      "check": "Check both IDs and choose the work account approved for this tenant.",
+      "check": "Choose the work account approved by IT. If ID fields are shown, confirm both values with the app owner.",
       "ask": "Ask the Entra app owner to verify the desktop redirect, user assignment and admin consent."
     },
     "Windows sign-in with alert details": {

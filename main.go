@@ -30,9 +30,12 @@ var assets embed.FS
 func main() {
 	// Offline packaging test for the compiled app and its adjacent helper.
 	// Only Windows can establish the origin of an installed package.
-	if len(os.Args) == 2 && os.Args[1] == "--check-store-layout" {
-		tenant, client := winlogin.Registration()
-		if !winlogin.StoreBuild() || winlogin.Managed() || tenant != "" || client != "" || !winlogin.Packaged() {
+	if len(os.Args) >= 2 && os.Args[1] == "--check-store-layout" {
+		expected := ""
+		if len(os.Args) == 3 {
+			expected = os.Args[2]
+		}
+		if len(os.Args) > 3 || !winlogin.StoreRegistrationMatches(expected) || !winlogin.Packaged() {
 			os.Exit(1)
 		}
 		return
@@ -122,7 +125,7 @@ func (a *App) Connect(tenant, clientID string, details bool, method string) (str
 	defer finish()
 	var client *defender.Client
 	tenant, clientID = strings.TrimSpace(tenant), strings.TrimSpace(clientID)
-	if err := checkRegistration(tenant, clientID); err != nil {
+	if err := checkInteractiveRegistration(tenant, clientID); err != nil {
 		return "", err
 	}
 	switch method {

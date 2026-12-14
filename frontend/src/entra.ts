@@ -55,6 +55,16 @@ export function neededScopes(details: boolean) {
     : ['ThreatHunting.Read.All']
 }
 
+export function publisherRequest(details: boolean) {
+  return [
+    'Please review the shared Timeline Downloader enterprise application for read-only Defender XDR access. Confirm the public client ID against the approved release and verify its publisher before granting consent.',
+    'Please check administrator consent for delegated Microsoft Graph ' +
+      neededScopes(details).join(', ') +
+      ', any required user assignment and my Defender roles and device scope.',
+    'https://github.com/wildzealot/Timeline-Downloader/blob/main/docs/PUBLISHER.md#customer-administrators',
+  ].join('\n\n')
+}
+
 export function accessRequest(windows: boolean, details: boolean) {
   const method = windows ? 'Windows sign-in' : 'default browser sign-in'
   const redirect = windows

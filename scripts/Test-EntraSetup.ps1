@@ -6,6 +6,8 @@ $directory = 'bbbb2222-2222-2222-2222-222222222222'
 $application = 'aaaa1111-1111-1111-1111-111111111111'
 
 function Invoke-RegistrationFixture([string]$Scenario, [string]$Method = 'Windows') {
+    $multi = $Method -eq 'Publisher'
+    $expectedAudience = if ($multi) { 'AzureADMultipleOrgs' } else { 'AzureADMyOrg' }
     $state = @{ Writes=@(); Checks=0; Uri=''; Manifest=''; Permissions=@() }
     $LASTEXITCODE = 0
     function Invoke-FixtureAzureCLI {
@@ -30,7 +32,7 @@ function Invoke-RegistrationFixture([string]$Scenario, [string]$Method = 'Window
             }
             'ad app create' {
                 $state.Writes += 'create'
-                if ((& $arg $args '--sign-in-audience') -cne 'AzureADMyOrg' -or (& $arg $args '--display-name') -cne 'Timeline Downloader') {
+                if ((& $arg $args '--sign-in-audience') -cne $expectedAudience -or (& $arg $args '--display-name') -cne 'Timeline Downloader') {
                     throw 'Unexpected registration.'
                 }
                 $state.Manifest = (& $arg $args '--required-resource-accesses').TrimStart('@')
@@ -47,14 +49,20 @@ function Invoke-RegistrationFixture([string]$Scenario, [string]$Method = 'Window
             'ad app update' {
                 if ((& $arg $args '--id') -ne $application) { throw 'Wrong update target.' }
                 $state.Writes += 'redirect'
-                $state.Uri = & $arg $args '--public-client-redirect-uris'
+                $first = [array]::IndexOf($args, '--public-client-redirect-uris') + 1
+                $last = [array]::IndexOf($args, '--only-show-errors') - 1
+                if ($first -lt 1 -or $last -lt $first) { throw 'Missing desktop redirects.' }
+                $state.Uri = @($args[$first..$last])
                 if ($Scenario -eq 'failed') { throw 'Simulated redirect failure.' }
                 return
             }
             'ad app show' {
                 if ((& $arg $args '--id') -ne $application) { throw 'Wrong check target.' }
                 $uri = if ($Scenario -eq 'mismatch') { 'wrong' } else { $state.Uri }
-                return (@{id=$application;audience='AzureADMyOrg';redirects=@($uri);permissions=$state.Permissions} | ConvertTo-Json -Depth 8 -Compress)
+                $actualAudience = if ($Scenario -eq 'personal') { 'AzureADandPersonalMicrosoftAccount' } else { $expectedAudience }
+                if ($Scenario -eq 'extra') { $uri = @($uri) + 'https://example.invalid' }
+                if ($Scenario -eq 'missing') { $uri = @($uri)[0] }
+                return (@{id=$application;audience=$actualAudience;redirects=@($uri);permissions=$state.Permissions} | ConvertTo-Json -Depth 8 -Compress)
             }
             'ad sp create' {
                 if ((& $arg $args '--id') -ne $application) { throw 'Wrong principal target.' }
@@ -68,10 +76,17 @@ function Invoke-RegistrationFixture([string]$Scenario, [string]$Method = 'Window
     Set-Alias -Name az -Value Invoke-FixtureAzureCLI -Scope Local
     if ((Get-Command az).Definition -ne 'Invoke-FixtureAzureCLI') { throw 'Fixture unavailable.' }
     $options = @{ TenantId=$directory; SignInMethod=$Method; Confirm=$false; Create=($Scenario -ne 'check'); WhatIf=($Scenario -eq 'dry') }
+    if ($multi) {
+        $options.Remove('SignInMethod')
+        $options.MultitenantPublisher = $true
+        if ($Scenario -eq 'mixed') { $options.SignInMethod = 'Windows' }
+    }
     $expected = @{
         wrong='Sign in to Azure CLI*'; existing='An app with this name*'; lookup='Simulated lookup failure*'
         invalid='*Missing or invalid new application ID*'; switched='*Sign in to Azure CLI*'
         mismatch='*could not be verified*'; failed='*Simulated redirect failure*'
+        personal='*could not be verified*'; extra='*could not be verified*'; missing='*could not be verified*'
+        mixed='The publisher registration supports*'
     }
     $failure = ''
     try { $output = @(& $entry @options) } catch { $failure = $_.Exception.Message }
@@ -84,13 +99,20 @@ function Invoke-RegistrationFixture([string]$Scenario, [string]$Method = 'Window
         'invalid' { 'create' }
         'failed' { 'create redirect' }
         'mismatch' { 'create redirect' }
+        'personal' { 'create redirect' }
+        'extra' { 'create redirect' }
+        'missing' { 'create redirect' }
         default { '' }
     }
     if (($state.Writes -join ' ') -cne $wanted) { throw "Incorrect operations for $Scenario." }
     if ($state.Manifest -and (Test-Path -LiteralPath $state.Manifest)) { throw 'Temporary manifest left behind.' }
-    if ($Scenario -eq 'success') {
+    if ($Scenario -eq 'success' -and $multi) {
+        if ($state.Uri.Count -ne 2 -or $state.Uri[0] -cne "ms-appx-web://Microsoft.AAD.BrokerPlugin/$application" -or
+            $state.Uri[1] -cne 'http://localhost' -or $output[-1] -cne "PublisherClientId = $application" -or
+            ($output -match 'Directory \(tenant\) ID =')) { throw 'Unexpected multitenant configuration.' }
+    } elseif ($Scenario -eq 'success') {
         $uri = if ($Method -eq 'Windows') { "ms-appx-web://Microsoft.AAD.BrokerPlugin/$application" } else { 'http://localhost' }
-        if ($state.Uri -cne $uri -or $output[-2] -cne "Directory (tenant) ID = $directory" -or $output[-1] -cne "Application (client) ID = $application") {
+        if ($state.Uri.Count -ne 1 -or $state.Uri[0] -cne $uri -or $output[-2] -cne "Directory (tenant) ID = $directory" -or $output[-1] -cne "Application (client) ID = $application") {
             throw 'Unexpected setup handoff.'
         }
     }
@@ -101,3 +123,6 @@ foreach ($scenario in 'check','dry','wrong','existing','lookup','invalid','switc
     Invoke-RegistrationFixture $scenario
 }
 Invoke-RegistrationFixture 'success' 'Browser'
+foreach ($scenario in 'check','dry','wrong','existing','mixed','switched','personal','extra','missing','success') {
+    Invoke-RegistrationFixture $scenario 'Publisher'
+}

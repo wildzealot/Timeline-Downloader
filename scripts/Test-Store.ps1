@@ -24,6 +24,12 @@ if ($report.Identity.Name -cne (Read-StoreIdentity -Rehearsal).Name -or $report.
 }
 Assert-StoreRejection { & "$PSScriptRoot/Build.ps1" -StoreRehearsal -Enterprise } 'Store builds cannot*'
 Assert-StoreRejection { & "$PSScriptRoot/Build.ps1" -StoreRehearsal -PublicClientId 'fixture' } 'Store builds cannot*'
+foreach ($id in '', 'invalid', '00000000-0000-0000-0000-000000000000', '00000003-0000-0000-c000-000000000000') {
+    Assert-StoreRejection { & "$PSScriptRoot/Build.ps1" -StoreRehearsal -PublisherClientId $id } 'Supply the approved multitenant*'
+}
+$fixture = 'aaaa1111-1111-1111-1111-111111111111'
+Assert-StoreRejection { & "$PSScriptRoot/Build.ps1" -PublisherClientId $fixture -Enterprise } 'Publisher sign-in cannot*'
+Assert-StoreRejection { & "$PSScriptRoot/Build.ps1" -PublisherClientId $fixture -DirectoryId 'organizations' } 'Publisher sign-in cannot*'
 Assert-StoreRejection { & "$PSScriptRoot/Build.ps1" -StoreRehearsal -StoreIdentity $example } 'Choose either*'
 Assert-StoreRejection { Read-StoreIdentity $example } 'Supply the exact*'
 Assert-StoreRejection { New-StorePackage -Identity (Read-StoreIdentity -Rehearsal) } 'A rehearsal package*'
@@ -58,7 +64,7 @@ try {
     $tools = Get-WindowsPackagingTools -PackOnly
     $desktop = Join-Path $root 'build/bin/Timeline-Downloader.exe'
     $broker = Join-Path $root 'internal/winlogin/payload/Timeline.SignIn.exe'
-    New-StorePackage $tools $desktop $broker $identity $version
+    New-StorePackage $tools $desktop $broker $identity $version -PublisherClientId $report.PublisherClientId
     $out = Join-Path $folder.FullName "release/store/$version"
     $file = "Timeline-Downloader-Store-x64-$version.msix"
     $package = Join-Path $out $file
@@ -79,8 +85,13 @@ try {
     Assert-StoreRejection { Assert-StoreLayout $layout $identity $version -Unpacked } 'Unexpected Store application*'
     Set-Content -LiteralPath (Join-Path $layout 'extra.txt') -Value 'fixture'
     Assert-StoreRejection { Assert-StoreLayout $layout $identity $version -Unpacked } 'Unexpected or missing file*'
+    $correct = @('--check-store-layout')
+    $wrong = @('--check-store-layout')
+    if ($report.PublisherClientId) { $correct += $report.PublisherClientId } else { $wrong += $fixture }
+    $check = Start-Process -FilePath (Join-Path $layout 'Timeline-Downloader.exe') -ArgumentList $wrong -WindowStyle Hidden -Wait -PassThru
+    if ($check.ExitCode -ne 1) { throw 'The Store app accepted the wrong Entra registration configuration.' }
     Remove-Item -LiteralPath (Join-Path $layout 'Timeline.SignIn.exe')
-    $check = Start-Process -FilePath (Join-Path $layout 'Timeline-Downloader.exe') -ArgumentList '--check-store-layout' -WindowStyle Hidden -Wait -PassThru
+    $check = Start-Process -FilePath (Join-Path $layout 'Timeline-Downloader.exe') -ArgumentList $correct -WindowStyle Hidden -Wait -PassThru
     if ($check.ExitCode -ne 1) { throw 'The Store app accepted an absent helper or failed to run.' }
     Write-Output 'Store identity, version, channel separation, manifest, companion and upload checksum checks passed.'
 } finally {

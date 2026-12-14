@@ -5,6 +5,7 @@ import {
   handoff,
   neededScopes,
   parseHandoff,
+  publisherRequest,
   redirectURI,
   registrationIssue,
 } from '../src/entra.ts'
@@ -12,6 +13,16 @@ import {
 const tenant = 'bbbb2222-2222-2222-2222-222222222222'
 const client = 'aaaa1111-1111-1111-1111-111111111111'
 const graph = '00000003-0000-0000-c000-000000000000'
+test('the shared app requests consent without requiring either ID or another registration', () => {
+  const basic = publisherRequest(false)
+  assert.match(basic, /shared Timeline Downloader enterprise application/)
+  assert.match(basic, /ThreatHunting\.Read\.All/)
+  assert.doesNotMatch(
+    basic,
+    /SecurityIncident|SecurityAlert|tenant ID|Application \(client\) ID|register a new|redirect URI|[0-9a-f]{8}-[0-9a-f]{4}/i,
+  )
+  assert.match(publisherRequest(true), /SecurityAlert\.Read\.All, SecurityIncident\.Read\.All/)
+})
 const pair = 'Directory (tenant) ID = ' + tenant + '\nApplication (client) ID = ' + client
 
 test('PowerShell and desktop IDs round-trip without changing permissions', () => {

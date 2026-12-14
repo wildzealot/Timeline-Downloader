@@ -230,11 +230,14 @@ export type Environment = {
 }
 export type Assessment = { plan: Plan; when: number; targets: number; end: number }
 export function registration([tenant, client, policy]: string[]) {
-  if (policy === 'managed') return { tenant, client, managed: true }
+  if (policy === 'managed' || policy === 'publisher') {
+    return { tenant, client, managed: policy === 'managed', publisher: policy === 'publisher' }
+  }
   return {
     tenant: localStorage.getItem('directory') || tenant,
     client: localStorage.getItem('application') || client,
     managed: false,
+    publisher: false,
   }
 }
 

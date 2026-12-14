@@ -52,7 +52,7 @@ type Props = {
 export function Readiness({ connected, assessment, history, setup, open, help }: Props) {
   const [version, recheck] = useState(0)
   const [failed, fail] = useState(false)
-  const [config, set] = useState<{ env: Environment; identified: boolean }>()
+  const [config, set] = useState<{ env: Environment; identified: boolean; publisher: boolean }>()
   useEffect(() => {
     let current = true
     set(undefined)
@@ -60,8 +60,8 @@ export function Readiness({ connected, assessment, history, setup, open, help }:
     Promise.all([api.Readiness(), api.Registration()])
       .then(([env, ids]) => {
         if (!current) return
-        const { tenant, client } = registration(ids)
-        set({ env, identified: !registrationIssue(tenant, client) })
+        const { tenant, client, publisher } = registration(ids)
+        set({ env, identified: !registrationIssue(tenant, client), publisher })
       })
       .catch(() => {
         if (current) fail(true)
@@ -155,23 +155,32 @@ export function Readiness({ connected, assessment, history, setup, open, help }:
               status={
                 env.Managed
                   ? 'Managed'
-                  : config?.identified
-                    ? 'IDs supplied'
-                    : env.Connected
-                      ? 'In session'
-                      : 'IDs needed'
+                  : config?.publisher
+                    ? 'Built in'
+                    : config?.identified
+                      ? 'IDs supplied'
+                      : env.Connected
+                        ? 'In session'
+                        : 'IDs needed'
               }
               state={config?.identified || env.Connected ? 'ok' : 'unknown'}
             >
               {env.Managed
                 ? 'Your organization configured the directory and client for this installation.'
-                : config?.identified
-                  ? 'The IDs have valid formats. Only Microsoft can confirm registration and consent.'
-                  : env.Connected
-                    ? 'Connected for this session. Public IDs have not been saved.'
-                    : 'Your organization registers Timeline Downloader once. Use the setup guide to enter the IDs, ask IT or register the desktop app.'}
+                : config?.publisher
+                  ? 'Microsoft identifies your directory at sign-in. An administrator must approve the shared Timeline Downloader app. Use Check sources to verify data access.'
+                  : config?.identified
+                    ? 'The IDs have valid formats. Only Microsoft can confirm registration and consent.'
+                    : env.Connected
+                      ? 'Connected for this session. Public IDs have not been saved.'
+                      : 'Your organization registers Timeline Downloader once. Use the setup guide to enter the IDs, ask IT or register the desktop app.'}
             </Result>
-            {!env.Managed && !env.Connected && !config?.identified && (
+            {config?.publisher && !env.Connected && (
+              <button onClick={setup}>
+                Sign in with a work account <ArrowRight />
+              </button>
+            )}
+            {!env.Managed && !config?.publisher && !env.Connected && !config?.identified && (
               <button onClick={setup}>
                 Set up Timeline Downloader <ArrowRight />
               </button>

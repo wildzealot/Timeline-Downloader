@@ -18,6 +18,7 @@ A [Microsoft Store MSIX build](docs/STORE.md) is in preparation. There is no cer
 | Learn the interface without signing in | [Try the sample](#try-the-sample) |
 | Work with files you already have | [Open existing files](#open-existing-files) |
 | Set up your first connection | [Guided setup and administrator automation](docs/ENTRA.md) · [Five read-only checks](docs/CHECK-ACCESS.md) |
+| Evaluate sign-in without entering IDs | [Shared Microsoft Entra registration](docs/PUBLISHER.md) |
 | Collect activity with your work account | [Connect](#connect-to-microsoft-defender) |
 | Check local setup and access | [Readiness](#check-readiness) |
 | Investigate older activity | [Request up to 180 days](#request-up-to-180-days) · [Options without Sentinel](docs/HISTORY.md) |
@@ -70,6 +71,8 @@ If all three apply, you can test without a new Entra request. The public downloa
 **Unsure where to find the IDs?** Check your internal software guide or the approved app registration’s **Overview** page if you have access. The client ID identifies this app. Your email address and user ID cannot replace it. If approval is missing or unclear, use the [request for IT](docs/ADMIN.md#request-for-it).
 
 ## Connect to Microsoft Defender
+
+**Shared sign-in** is available as an [opt-in build configuration](docs/PUBLISHER.md). When Readiness shows **Built in**, choose **New collection → Continue with Windows**. Each customer approves the shared app in its own directory. The public preview still uses organization-supplied IDs. A production publisher identity and live cross-tenant pilot are pending.
 
 **Which application is this?** The client ID belongs to **Timeline Downloader** in Microsoft Entra. Microsoft Graph connects it to Defender XDR. Devices and users are selected after sign-in.
 

@@ -5,6 +5,7 @@ param(
     [switch]$Enterprise,
     [string]$StoreIdentity,
     [switch]$StoreRehearsal,
+    [string]$PublisherClientId,
     [string]$PublicClientId,
     [string]$DirectoryId,
     [string]$SigningThumbprint,
@@ -13,6 +14,16 @@ param(
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $storeBuild = $PSBoundParameters.ContainsKey('StoreIdentity') -or $StoreRehearsal
+if ($PSBoundParameters.ContainsKey('PublisherClientId')) {
+    if ($Enterprise -or $SignPath -or $Stage -ne 'Full' -or $DirectoryId -or $PublicClientId) {
+        throw 'Publisher sign-in cannot be combined with a private registration, enterprise or staged release.'
+    }
+    if ($PublisherClientId -notmatch '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\z' -or
+        [guid]$PublisherClientId -eq [guid]::Empty -or $PublisherClientId -eq '00000003-0000-0000-c000-000000000000') {
+        throw 'Supply the approved multitenant Application (client) ID for Timeline Downloader.'
+    }
+    $PublisherClientId = $PublisherClientId.ToLowerInvariant()
+}
 if ($storeBuild) {
     if ($Stage -ne 'Full' -or $SignPath -or $Enterprise -or $PublicClientId -or $DirectoryId -or $SigningThumbprint -or $TimestampServer) {
         throw 'Store builds cannot include private signing options, other release channels or a preconfigured tenant.'
@@ -70,6 +81,10 @@ try {
         $tools = Get-WindowsPackagingTools -PackOnly
         $extra = @('-ldflags', '-X timeline-downloader/internal/winlogin.storeBuild=true')
     }
+    if ($PublisherClientId) {
+        $publisherFlag = "-X timeline-downloader/internal/winlogin.publisherClient=$PublisherClientId"
+        if ($storeBuild) { $extra[1] += " $publisherFlag" } else { $extra = @('-ldflags', $publisherFlag) }
+    }
     $broker = 'internal/winlogin/payload/Timeline.SignIn.exe'
     Push-Location windows-sso
     try {
@@ -108,8 +123,8 @@ try {
     & "$PSScriptRoot/Notices.ps1"
     npm.cmd --prefix frontend run build
     go test -count=1 ./...
-    if ($storeBuild) {
-        go test -count=1 -ldflags $extra[1] -run '^TestStoreBuildPolicy$' -v .
+    if ($storeBuild -or $PublisherClientId) {
+        go test -count=1 -ldflags $extra[1] -run '^(TestStoreBuildPolicy|TestManagedRegistration)$' -v .
     }
     go vet ./...
     go run github.com/wailsapp/wails/v2/cmd/wails@v2.17.2 build -s -skipbindings -m -platform windows/amd64 -webview2 browser -trimpath -nocolour @extra
@@ -117,7 +132,7 @@ try {
     Assert-TimelineMetadata "build/bin/$exe" desktop
     [TimelineRelease]::VerifyEmbedded((Get-Item -LiteralPath "build/bin/$exe").FullName, (Get-Item -LiteralPath $broker).FullName)
     if ($storeBuild) {
-        New-StorePackage -Tools $tools -Executable "build/bin/$exe" -Broker $broker -Identity $identity -Version $version -Rehearsal:$StoreRehearsal
+        New-StorePackage -Tools $tools -Executable "build/bin/$exe" -Broker $broker -Identity $identity -Version $version -Rehearsal:$StoreRehearsal -PublisherClientId $PublisherClientId
         return
     }
     if ($Enterprise) {
