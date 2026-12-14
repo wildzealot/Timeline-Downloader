@@ -6,7 +6,7 @@ For a build with a **Built in** registration, use [customer administrator consen
 
 See [one-time Entra setup](ENTRA.md) for the guided portal steps, optional administrator-run PowerShell helper and analyst instructions. The helper checks the current tenant and searches for an existing registration by default. Registration creation requires explicit approval. Consent remains a separate administrative decision.
 
-The public preview connects to the Microsoft public cloud using the signed-in analyst's work account. It ships without a tenant or application ID. An approved desktop registration, delegated consent and the analyst's own data access are separate prerequisites.
+The app connects to the Microsoft public cloud using the signed-in analyst's work account. Preview 1 ships without a tenant or application ID. Current standard builds embed the shared public application ID. An approved desktop registration, delegated consent and the analyst's own data access are separate prerequisites.
 
 ## Request for IT
 

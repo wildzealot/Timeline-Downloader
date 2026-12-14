@@ -138,7 +138,7 @@ Exact repeated JSON records are flagged by SHA-256. **Filters → Hide exact dup
 
 ## Build and release
 
-Use [publisher setup](PUBLISHER.md) for a shared Entra desktop registration. The `-PublisherClientId` build option supplies the public client ID and uses the `organizations` authority. Users sign in without ID entry. The build ignores any saved registration IDs. It cannot be combined with private registration flags or the organization-managed build. A customer that requires its own registration can retain one of the original builds below.
+A standard Windows or Store build now includes the [shared Entra registration](PUBLISHER.md). The app uses the `organizations` authority, identifies the directory at sign-in and ignores saved registration IDs. Analysts do not have to enter either ID. A maintainer can supply another authorized public client with `-PublisherClientId`. Forks should provide their own approved client or use `-OrganizationSetup`. Shared sign-in cannot be combined with private registration flags, managed installation or the legacy staged signing path.
 
 On Windows x64 with Go 1.26, Node.js 24, .NET 10 SDK 10.0.405 or a newer patch in the same feature band, and PowerShell 7.4 or newer, run this command in the repository root.
 
@@ -148,7 +148,7 @@ pwsh -File ./scripts/Build.ps1
 
 The script restores locked dependencies and builds a self-contained Windows sign-in component. It checks the native library and fixed service routes offline, builds the React interface, runs Go tests and static checks, and embeds both components in a Wails executable. End users need no separate .NET installation. The `release` directory contains the executable, ZIP, notices, quick start and checksums. To compare a downloaded file with the published SHA-256 digest, use `Get-FileHash .\Timeline-Downloader.exe -Algorithm SHA256`.
 
-The public preview has no embedded Microsoft client registration. Portable builds can supply editable defaults using `-PublicClientId` and `-DirectoryId` with the organization's approved public identifiers. For a registered, consented [multitenant application](https://learn.microsoft.com/en-us/entra/identity-platform/howto-convert-app-to-be-multi-tenant), the directory may be `organizations`. The app binds each session to the directory Microsoft returns. Build defaults are visible in the executable. Never supply secrets.
+For the [organization-owned setup wizard](ENTRA.md) run `./scripts/Build.ps1 -OrganizationSetup`. The original 0.6.0 Preview 1 also uses an organization's own IDs. Portable builds can supply editable defaults using `-PublicClientId` and `-DirectoryId` with the organization's approved public identifiers. For a registered, consented [multitenant application](https://learn.microsoft.com/en-us/entra/identity-platform/howto-convert-app-to-be-multi-tenant), the directory may be `organizations`. The app binds each session to the directory Microsoft returns. Build defaults are visible in the executable. Never supply secrets.
 
 Optional signing uses `-SigningThumbprint` and `-TimestampServer` with a trusted current-user Windows code signing certificate. The script signs the Windows component and the main executable and checks signatures and timestamps before packaging. The public preview is unsigned.
 

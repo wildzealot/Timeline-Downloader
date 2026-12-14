@@ -18,8 +18,7 @@ import (
 	"timeline-downloader/internal/winlogin"
 )
 
-// Optional organization-owned public client defaults, injected at build time.
-// The standard public preview contains neither a tenant nor an application ID.
+// Sign-in policy and public client defaults are injected at build time.
 func (a *App) Registration() []string {
 	publicTenant, publicClient := winlogin.Registration()
 	if winlogin.Managed() {
@@ -40,6 +39,8 @@ func (a *App) OpenSetupPage(page string) error {
 		url = "https://entra.microsoft.com/"
 	case "guide":
 		url = "https://github.com/wildzealot/Timeline-Downloader/blob/main/docs/ENTRA.md"
+	case "publisher":
+		url = "https://github.com/wildzealot/Timeline-Downloader/blob/main/docs/PUBLISHER.md#customer-administrators"
 	default:
 		return errors.New("unknown registration help page")
 	}

@@ -8,14 +8,35 @@
 .publisher-access p {
   margin: 0.45rem 0 0;
 }
-.publisher-access code {
+.approval-id {
   display: block;
   margin: 0.35rem 0;
   overflow-wrap: anywhere;
   font-size: 0.93rem;
 }
-.publisher-access .setup-copy {
-  margin: 0.6rem 0 0;
+.publisher-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-top: 0.9rem;
+  flex-wrap: wrap;
+}
+.publisher-actions button,
+.organization-setup code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.organization-setup .setup-automation ul {
+  margin: 0.4rem 0 0.85rem;
+}
+.organization-setup .notice {
+  flex-wrap: wrap;
+}
+.organization-setup footer {
+  flex-wrap: wrap;
+}
+.organization-setup .setup-automation .link {
+  padding: 0;
 }
 .setup-options {
   display: grid;

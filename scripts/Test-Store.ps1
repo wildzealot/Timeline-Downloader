@@ -30,6 +30,8 @@ foreach ($id in '', 'invalid', '00000000-0000-0000-0000-000000000000', '00000003
 $fixture = 'aaaa1111-1111-1111-1111-111111111111'
 Assert-StoreRejection { & "$PSScriptRoot/Build.ps1" -PublisherClientId $fixture -Enterprise } 'Publisher sign-in cannot*'
 Assert-StoreRejection { & "$PSScriptRoot/Build.ps1" -PublisherClientId $fixture -DirectoryId 'organizations' } 'Publisher sign-in cannot*'
+Assert-StoreRejection { & "$PSScriptRoot/Build.ps1" -OrganizationSetup -PublisherClientId $fixture } 'OrganizationSetup selects*'
+Assert-StoreRejection { & "$PSScriptRoot/Build.ps1" -OrganizationSetup -Enterprise } 'OrganizationSetup selects*'
 Assert-StoreRejection { & "$PSScriptRoot/Build.ps1" -StoreRehearsal -StoreIdentity $example } 'Choose either*'
 Assert-StoreRejection { Read-StoreIdentity $example } 'Supply the exact*'
 Assert-StoreRejection { New-StorePackage -Identity (Read-StoreIdentity -Rehearsal) } 'A rehearsal package*'

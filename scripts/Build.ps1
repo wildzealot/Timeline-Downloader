@@ -5,6 +5,7 @@ param(
     [switch]$Enterprise,
     [string]$StoreIdentity,
     [switch]$StoreRehearsal,
+    [switch]$OrganizationSetup,
     [string]$PublisherClientId,
     [string]$PublicClientId,
     [string]$DirectoryId,
@@ -14,7 +15,16 @@ param(
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $storeBuild = $PSBoundParameters.ContainsKey('StoreIdentity') -or $StoreRehearsal
-if ($PSBoundParameters.ContainsKey('PublisherClientId')) {
+if ($OrganizationSetup -and ($Stage -ne 'Full' -or $SignPath -or $Enterprise -or $PSBoundParameters.ContainsKey('PublisherClientId') -or $DirectoryId -or $PublicClientId)) {
+    throw 'OrganizationSetup selects the editable setup wizard. Do not combine it with other registration or staged build options.'
+}
+# This is the public desktop client identifier. No home directory ID or
+# credentials are embedded. Keep private and staged packages independent.
+if (!$PSBoundParameters.ContainsKey('PublisherClientId') -and $Stage -eq 'Full' -and
+        !$OrganizationSetup -and !$Enterprise -and !$SignPath -and !$PublicClientId -and !$DirectoryId) {
+    $PublisherClientId = '0847683c-36fc-43e6-8da9-9f1fc168e801'
+}
+if ($PSBoundParameters.ContainsKey('PublisherClientId') -or $PublisherClientId) {
     if ($Enterprise -or $SignPath -or $Stage -ne 'Full' -or $DirectoryId -or $PublicClientId) {
         throw 'Publisher sign-in cannot be combined with a private registration, enterprise or staged release.'
     }

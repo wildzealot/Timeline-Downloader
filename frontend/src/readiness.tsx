@@ -168,7 +168,7 @@ export function Readiness({ connected, assessment, history, setup, open, help }:
               {env.Managed
                 ? 'Your organization configured the directory and client for this installation.'
                 : config?.publisher
-                  ? 'Microsoft identifies your directory at sign-in. An administrator must approve the shared Timeline Downloader app. Use Check sources to verify data access.'
+                  ? 'Sign in with your work account. If your team needs approval, choose Ask IT for access. Entra administrators can select Set up my organization.'
                   : config?.identified
                     ? 'The IDs have valid formats. Only Microsoft can confirm registration and consent.'
                     : env.Connected

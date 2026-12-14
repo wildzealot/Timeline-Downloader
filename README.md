@@ -17,8 +17,8 @@ A [Microsoft Store MSIX build](docs/STORE.md) is in preparation. There is no cer
 | --- | --- |
 | Learn the interface without signing in | [Try the sample](#try-the-sample) |
 | Work with files you already have | [Open existing files](#open-existing-files) |
-| Set up your first connection | [Guided setup and administrator automation](docs/ENTRA.md) · [Five read-only checks](docs/CHECK-ACCESS.md) |
-| Evaluate sign-in without entering IDs | [Shared Microsoft Entra registration](docs/PUBLISHER.md) |
+| Connect using your work account | [Sign-in and administrator approval](docs/PUBLISHER.md) · [Five read-only checks](docs/CHECK-ACCESS.md) |
+| Use your organization's own client | [Guided registration and administrator automation](docs/ENTRA.md) |
 | Collect activity with your work account | [Connect](#connect-to-microsoft-defender) |
 | Check local setup and access | [Readiness](#check-readiness) |
 | Investigate older activity | [Request up to 180 days](#request-up-to-180-days) · [Options without Sentinel](docs/HISTORY.md) |
@@ -60,23 +60,21 @@ After software approval, open **Readiness**. It checks the Windows sign-in compo
 
 **Yes, if your organization has already approved access for this app.** Windows single sign-on identifies you. Microsoft Entra controls what the app may request. Defender controls which data you may read.
 
-Follow the [five read-only checks](docs/CHECK-ACCESS.md) or open **Help & about → Check work account access**. These are the three requirements for a first collection.
-
-- Your organization permits this preview and its bundled Windows sign-in component on your PC.
-- You have the **Directory (tenant) ID** and **Application (client) ID** of an approved desktop registration for Timeline Downloader. The registration has the Windows sign-in redirect and [admin consent for delegated `ThreatHunting.Read.All`](https://learn.microsoft.com/en-us/graph/permissions-reference#threathuntingreadall).
-- You can use Defender **Advanced hunting** for the intended device or account and tables.
-
-If all three apply, you can test without a new Entra request. The public download has no built-in registration. Portal access alone does not grant the app permission.
-
-**Unsure where to find the IDs?** Check your internal software guide or the approved app registration’s **Overview** page if you have access. The client ID identifies this app. Your email address and user ID cannot replace it. If approval is missing or unclear, use the [request for IT](docs/ADMIN.md#request-for-it).
+Your organization must allow the desktop app and its sign-in component, approve [delegated ThreatHunting.Read.All](https://learn.microsoft.com/en-us/graph/permissions-reference#threathuntingreadall), and give you Defender Advanced Hunting access to the intended devices and tables. See the [five read-only checks](docs/CHECK-ACCESS.md).
 
 ## Connect to Microsoft Defender
 
-**Shared sign-in** is available as an [opt-in build configuration](docs/PUBLISHER.md). When Readiness shows **Built in**, choose **New collection → Continue with Windows**. Each customer approves the shared app in its own directory. The public preview still uses organization-supplied IDs. A production publisher identity and live cross-tenant pilot are pending.
+**Start with New collection.** Timeline Downloader connects to Defender XDR through Microsoft Graph. You'll choose devices or users after sign-in.
 
-**Which application is this?** The client ID belongs to **Timeline Downloader** in Microsoft Entra. Microsoft Graph connects it to Defender XDR. Devices and users are selected after sign-in.
+| What you see | What to do |
+| --- | --- |
+| **Continue with Windows** and **Set up my organization** | Sign in with your work account. Microsoft identifies your organization. No registration IDs are needed. |
+| Microsoft asks for approval | Use **Request approval** if Microsoft offers it. Otherwise select **Ask IT for access → Copy request for IT** and send it through your help desk. Try signing in again after approval. |
+| You're the Entra administrator | Use **Set up my organization** on your own approved PC. [Check the public app ID](docs/PUBLISHER.md#customer-administrators) and permissions, then choose **Review in Microsoft**. If you approve, Microsoft adds the enterprise application for your team. |
+| The app asks for two IDs | You're using the older public preview or an organization-owned build. Follow [organization-owned setup](docs/ENTRA.md). Use an existing approved registration if available. |
+| An organization-managed notice | Your IT team configured the app. Use your work account. |
 
-Builds from current source include [guided setup](docs/ENTRA.md) under **New collection**. Choose **I have the two IDs**, **Ask IT for access** or **Register Timeline Downloader**. Returning users can reach the guide through **Setup options and IT help**. The public 0.6.0 Preview 1 uses the original ID fields. The same approved IDs work there.
+**Version check** · The public 0.6.0 Preview 1 still asks for two IDs. [Standard builds from current source](docs/REFERENCE.md#build-and-release) use shared sign-in. The registration is active. Microsoft has yet to verify the publisher. Live customer consent and collection tests remain open.
 
 Use one authorized test device with a known recent event. Save your current case first. The app connects to the Microsoft public cloud without private browsing, cookie copying or file transfers.
 
@@ -89,7 +87,11 @@ Use one authorized test device with a known recent event. Save your current case
 For user activity, enter a sign-in name or Entra object ID under **User accounts**. See [supported targets and tables](docs/REFERENCE.md#targets). If your organization approved **Default browser** sign-in, you can use a normal browser window with its [registered redirect](docs/ADMIN.md#configure-windows-sign-in).
 
 <details>
-<summary>Show the Windows sign-in form</summary>
+<summary>Compare the new Windows sign-in form and Preview 1</summary>
+
+![Current build with Windows sign-in, IT request and administrator setup](docs/images/shared-connection.png)
+
+**Preview 1**
 
 ![Windows sign-in with account selection, tenant ID and client ID fields](docs/images/windows-sign-in.png)
 

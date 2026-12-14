@@ -3,6 +3,8 @@ const guid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const empty = '00000000-0000-0000-0000-000000000000'
 const graph = '00000003-0000-0000-c000-000000000000'
 export const guideURL = 'https://github.com/wildzealot/Timeline-Downloader/blob/main/docs/ENTRA.md'
+export const publisherGuide =
+  'https://github.com/wildzealot/Timeline-Downloader/blob/main/docs/PUBLISHER.md#customer-administrators'
 
 export function publicID(value: string) {
   return guid.test(value) && value !== empty
@@ -55,13 +57,32 @@ export function neededScopes(details: boolean) {
     : ['ThreatHunting.Read.All']
 }
 
+export function approvalReason(code: string) {
+  switch (code) {
+    case 'AADSTS65001':
+    case 'AADSTS90094':
+      return 'Microsoft requires approval for the requested access.'
+    case 'AADSTS65004':
+      return 'Consent was declined. Check with IT before trying again.'
+    case 'AADSTS700016':
+      return 'Microsoft couldn’t find this app in the selected directory. Check your work account and ask IT to confirm the app is approved.'
+    default:
+      return ''
+  }
+}
+
 export function publisherRequest(details: boolean) {
   return [
-    'Please review the shared Timeline Downloader enterprise application for read-only Defender XDR access. Confirm the public client ID against the approved release and verify its publisher before granting consent.',
+    'Please review the shared Timeline Downloader enterprise application for read-only Defender XDR access.',
+    'On your own approved installation, select New collection → Set up my organization. ' +
+      (details
+        ? 'For these optional permissions, select Include Graph alert details and linked incidents before opening setup. '
+        : '') +
+      'Compare the public client ID with the publisher guide and verify the organization and permissions on Microsoft’s page. Entra adds the enterprise app on first approval.',
     'Please check administrator consent for delegated Microsoft Graph ' +
       neededScopes(details).join(', ') +
       ', any required user assignment and my Defender roles and device scope.',
-    'https://github.com/wildzealot/Timeline-Downloader/blob/main/docs/PUBLISHER.md#customer-administrators',
+    publisherGuide,
   ].join('\n\n')
 }
 

@@ -1,8 +1,9 @@
 import { AccessHelp, guideFor } from './access'
-import { registrationIssue } from './entra'
+import { approvalReason, registrationIssue } from './entra'
 import {
   DetailOption,
   MethodPicker,
+  OrganizationSetup,
   PublisherAccess,
   RegistrationFields,
   RegistrationSetup,
@@ -112,6 +113,8 @@ export function Collection({
   )
   const [choose, pickAccount] = useState(false)
   const [setup, setSetup] = useState<SetupPage>('start')
+  const [sharedPage, showSharedPage] = useState<'signin' | 'request' | 'admin'>('signin')
+  const [approvalIssue, setApprovalIssue] = useState('')
   const windows = method === 'windows'
   const [after, changeAfter] = useState(30)
   const [customAfter, setCustomAfter] = useState(45)
@@ -164,6 +167,14 @@ export function Collection({
       current = false
     }
   }, [])
+  function openShared(page: typeof sharedPage) {
+    error('')
+    if (page === 'signin') {
+      setApprovalIssue('')
+      offerHunting(false)
+    }
+    showSharedPage(page)
+  }
   function setupPage(page: SetupPage) {
     error('')
     offerHunting(false)
@@ -223,7 +234,7 @@ export function Collection({
       heading.tabIndex = -1
       heading.focus({ preventScroll: true })
     }
-  }, [step, setup, configured])
+  }, [step, setup, sharedPage, configured])
   function move(n: number) {
     error('')
     setStep(n)
@@ -309,6 +320,13 @@ export function Collection({
       }
     } catch (ex) {
       const signal = guideFor(message(ex))
+      const reason = step === 0 && publisher && signal && approvalReason(signal.code)
+      if (reason) {
+        setApprovalIssue(reason)
+        showSharedPage('request')
+        offerHunting(withDetails && signal.code !== 'AADSTS700016')
+        return
+      }
       offerHunting(
         step === 0 &&
           withDetails &&
@@ -335,6 +353,26 @@ export function Collection({
       </p>
     ) : (
       <p role="status">Checking for an existing registration…</p>
+    )
+  }
+  if (step === 0 && !connected && publisher && sharedPage !== 'signin') {
+    return (
+      <div className="collector">
+        <OrganizationSetup
+          key={sharedPage}
+          page={sharedPage}
+          open={openShared}
+          client={client}
+          details={requestDetails}
+          reason={approvalIssue}
+          huntingOnly={fallback}
+          retry={(includeDetails) => {
+            openShared('signin')
+            wantDetails(includeDetails)
+            void next(includeDetails)
+          }}
+        />
+      </div>
     )
   }
   if (step === 0 && !connected && !managed && !publisher && setup !== 'signin') {
@@ -452,7 +490,7 @@ export function Collection({
                 </label>
               )}
               {publisher ? (
-                <PublisherAccess client={client} details={requestDetails} />
+                <PublisherAccess open={openShared} disabled={signing} />
               ) : managed ? (
                 <p className="notice">
                   Your organization has configured the directory and application for this installation.

@@ -9,6 +9,7 @@ import {
   ExternalLink,
   Globe,
   IdCard,
+  LoaderCircle,
   Mail,
   Monitor,
 } from 'lucide-react'
@@ -19,6 +20,7 @@ import {
   handoff,
   neededScopes,
   parseHandoff,
+  publisherGuide,
   publisherRequest,
   publicID,
   redirectURI,
@@ -41,8 +43,13 @@ type Options = Method & {
   wantDetails: (value: boolean) => void
 }
 
-function SetupLink({ page }: { page: 'entra' | 'guide' }) {
+function SetupLink({ page }: { page: 'entra' | 'guide' | 'publisher' }) {
   const [failed, fail] = useState(false)
+  const [label, url] = {
+    entra: ['Open Microsoft Entra', 'https://entra.microsoft.com/'],
+    guide: ['Open automated setup guide', guideURL],
+    publisher: ['View administrator guide', publisherGuide],
+  }[page]
   return (
     <>
       <button
@@ -50,13 +57,9 @@ function SetupLink({ page }: { page: 'entra' | 'guide' }) {
         className="link"
         onClick={() => void api.OpenSetupPage(page).catch(() => fail(true))}
       >
-        {page === 'entra' ? 'Open Microsoft Entra' : 'Open automated setup guide'} <ExternalLink />
+        {label} <ExternalLink />
       </button>
-      {failed && (
-        <p role="alert">
-          Open {page === 'entra' ? 'https://entra.microsoft.com/' : guideURL} in your browser.
-        </p>
-      )}
+      {failed && <p role="alert">Open {url} in your browser.</p>}
     </>
   )
 }
@@ -88,32 +91,184 @@ function CopyText({ text, label }: { text: string; label: string }) {
   )
 }
 
-export function PublisherAccess({ client, details }: { client: string; details: boolean }) {
+type SharedPage = 'signin' | 'request' | 'admin'
+
+export function PublisherAccess({ open, disabled }: { open: (page: SharedPage) => void; disabled: boolean }) {
   return (
     <div className="publisher-access">
-      <strong>Timeline Downloader</strong>
+      <strong>First time connecting?</strong>
       <p>
-        Sign in with the account your organization approved for Defender XDR. Microsoft identifies your
-        directory automatically.
+        Sign in with your work account. Microsoft finds your organization automatically. If approval is
+        needed, your administrator can add Timeline Downloader to Entra once for your team.
       </p>
-      <details>
-        <summary>
-          <ChevronDown />
-          Need administrator approval?
-        </summary>
-        <p>
-          Ask IT to review the shared enterprise application. Your organization can approve it without
-          registering a new app.
-        </p>
-        <p>Public application ID for IT verification</p>
-        <code>{client}</code>
-        <p>
-          Compare this value with the publisher’s release notes before approval. The request excludes IDs and
-          case data.
-        </p>
-        <CopyText text={publisherRequest(details)} label="Copy request for IT" />
-      </details>
+      <div className="publisher-actions">
+        <button type="button" disabled={disabled} onClick={() => open('request')}>
+          <Mail /> Ask IT for access
+        </button>
+        <button className="link" type="button" disabled={disabled} onClick={() => open('admin')}>
+          <Building2 /> Set up my organization
+        </button>
+      </div>
     </div>
+  )
+}
+
+const reviewMessages = {
+  returned:
+    'Microsoft returned from review. Sign in separately with your analyst account and use Check sources to verify access.',
+  declined: 'Microsoft returned an error or a declined request. Review the decision with IT before retrying.',
+  incomplete: 'Microsoft did not confirm the review. Check Enterprise applications in Entra before retrying.',
+  timeout: 'The review window expired. Check the decision in Entra before starting another review.',
+  cancelled:
+    'Stopped waiting. Close the Microsoft tab if you are finished. Decisions already made in Entra still apply.',
+}
+
+export function OrganizationSetup({
+  page,
+  open,
+  client,
+  details,
+  reason,
+  retry,
+  huntingOnly,
+}: {
+  page: Exclude<SharedPage, 'signin'>
+  open: (page: SharedPage) => void
+  client: string
+  details: boolean
+  reason: string
+  retry: (details: boolean) => void
+  huntingOnly: boolean
+}) {
+  const [authorized, confirm] = useState(false)
+  const [waiting, wait] = useState(false)
+  const [response, setResponse] = useState('')
+  const [returned, setReturned] = useState(false)
+  async function review() {
+    if (!authorized || waiting) return
+    wait(true)
+    setResponse('')
+    try {
+      const result = await api.ReviewOrganization(details)
+      setResponse(reviewMessages[result] || reviewMessages.incomplete)
+      setReturned(result === 'returned')
+    } catch {
+      setResponse(
+        'Could not open or complete Microsoft review. Follow the administrator guide to check Entra.',
+      )
+    } finally {
+      confirm(false)
+      wait(false)
+    }
+  }
+  const note = publisherRequest(details)
+  if (page === 'request') {
+    return (
+      <section className="registration-setup organization-setup">
+        <h3>{reason ? 'Check organization access' : 'Ask IT for access'}</h3>
+        {reason && (
+          <p role="alert" className="notice">
+            {reason}
+          </p>
+        )}
+        <ol>
+          <li>
+            If Microsoft offers <b>Request approval</b>, submit your request there.
+          </li>
+          <li>Otherwise, send the note below to your Entra administrator through your IT help desk.</li>
+          <li>
+            After approval, sign in again and use <b>Check sources</b> to test your Defender access.
+          </li>
+        </ol>
+        {huntingOnly && (
+          <p className="notice">
+            Optional alert details may need more permissions.{' '}
+            <button type="button" onClick={() => retry(false)}>
+              Try hunting only
+            </button>
+          </p>
+        )}
+        <label>
+          Request preview
+          <textarea readOnly rows={5} value={note} />
+        </label>
+        <CopyText text={note} label="Copy request for IT" />
+        <button type="button" className="link" onClick={() => open('admin')}>
+          <Building2 /> I’m an administrator
+        </button>
+        <footer>
+          <button type="button" onClick={() => open('signin')}>
+            <ArrowLeft /> Back
+          </button>
+          <button type="button" className="primary" onClick={() => retry(details)}>
+            {reason ? 'Try sign-in again' : 'Sign in'} <ArrowRight />
+          </button>
+        </footer>
+      </section>
+    )
+  }
+  return (
+    <section className="registration-setup organization-setup">
+      <h3>Set up my organization</h3>
+      <p>
+        For Entra administrators. First approval adds <strong>Timeline Downloader</strong> to Enterprise
+        applications. Your team can then sign in without creating a registration or entering IDs.
+      </p>
+      <div className="setup-automation">
+        <strong>Read-only access on behalf of signed-in users</strong>
+        <ul>
+          {neededScopes(details).map((scope, i) => (
+            <li key={scope}>
+              {['Defender hunting', 'Alert details', 'Linked incidents'][i]} · <code>{scope}</code>
+            </li>
+          ))}
+        </ul>
+        <strong>Public application ID</strong>
+        <code className="approval-id">{client}</code>
+        <SetupLink page="publisher" />
+      </div>
+      <p>
+        Compare the ID with your approved release. Microsoft opens in your default browser for the
+        administrator’s home organization. Check the organization, publisher and permissions before accepting.
+        Stop if they differ or your policy blocks the publisher.
+      </p>
+      {waiting && (
+        <p role="status" className="notice">
+          <LoaderCircle className="spin" /> Waiting for Microsoft. Return here after review.
+        </p>
+      )}
+      {response && (
+        <p role="status" className="notice">
+          {response}
+        </p>
+      )}
+      {!waiting && !returned && (
+        <label className="check">
+          <input type="checkbox" checked={authorized} onChange={(e) => confirm(e.target.checked)} />
+          I’m authorized to review organization-wide consent.
+        </label>
+      )}
+      <footer>
+        {waiting ? (
+          <button type="button" onClick={() => void api.Cancel()}>
+            Stop waiting
+          </button>
+        ) : returned ? (
+          <button type="button" className="primary" onClick={() => open('signin')}>
+            Return to sign-in <ArrowRight />
+          </button>
+        ) : (
+          <>
+            <button type="button" onClick={() => open('signin')}>
+              <ArrowLeft /> Back
+            </button>
+            <button type="button" disabled={!authorized} className="primary" onClick={review}>
+              Review in Microsoft <ExternalLink />
+            </button>
+          </>
+        )}
+      </footer>
+    </section>
   )
 }
 

@@ -2,27 +2,42 @@
 
 # Sign in with a work account across organizations
 
-**Status** — This repository supports a publisher-owned multitenant registration. The build and sign-in screens have been tested with a synthetic client ID and simulated responses. There is no published production client ID or verified cross-tenant pilot yet. The public 0.6.0 Preview 1 still needs an [organization-owned registration](ENTRA.md).
+**For the current Windows pilot** · Standard builds include Timeline Downloader’s organizational sign-in. The public 0.6.0 Preview 1 still uses the [organization-owned setup](ENTRA.md). Look for **Built in** under **Readiness → Entra registration** to identify the new experience.
 
-A publisher registers Timeline Downloader once in its own Microsoft Entra workforce directory. Each customer reviews the app and approves delegated access in its own directory. Microsoft records a local enterprise application there. This avoids a separate app registration for each customer. See [how multitenant consent works](https://learn.microsoft.com/en-us/entra/identity-platform/howto-convert-app-to-be-multi-tenant).
+The publisher registered Timeline Downloader once. When an authorized administrator approves access in a customer directory, Microsoft creates the local enterprise application if needed. Your organization controls permissions and assignment. [How multitenant consent works](https://learn.microsoft.com/en-us/entra/identity-platform/howto-convert-app-to-be-multi-tenant).
 
 ## Analysts
 
-1. Confirm your organization approves the software and its publisher. Open **Readiness → Entra registration**. **Built in** means this build includes the public client ID. It says nothing about your organization's consent.
-2. Select **New collection → Continue with Windows**. If Windows selects the wrong account, select **Choose a different work account**. Use **Default browser** if approved. Microsoft may require MFA or a compliant device.
-3. If you need approval, expand **Need administrator approval?** and copy the request into your internal support system. Keep optional alert details off for the first test.
-4. Select a permitted test device, a table with recent activity and **Last 24 hours**. Use **Check sources** to verify access before collection.
+1. Open **New collection → Continue with Windows**. Use a work account approved for Defender XDR. If Windows selects a different account, select **Choose a different work account**. You can also choose **Default browser**. Microsoft may require MFA or a compliant device.
+2. If Microsoft offers **Request approval**, use your organization's request process. Otherwise choose **Ask IT for access → Copy request for IT** and submit the note to your help desk. Recognized missing-consent errors open the guide automatically. No one needs your password, codes or case data.
+3. After approval, choose **Try sign-in again** or reopen **New collection**. Confirm the analyst account and organization. Leave optional alert details off for your first test.
+4. Select an authorized test device, a table with recent activity and **Last 24 hours**. Use **Check sources**. A successful sign-in alone cannot confirm hunting access.
 
-The shared app accepts organizational accounts in the Microsoft public cloud. It uses the directory Microsoft resolves during sign-in. For a guest or cross-directory investigation, verify the actual organization before collecting. Use your organization's designated installation if you need a specific tenant configuration.
+![First connection, with actions for analysts and administrators](images/shared-connection.png)
+
+The app supports organizational accounts in the Microsoft public cloud. For work as a guest or in another directory, verify which organization Microsoft selected. Use your organization's designated installation if you need a specific tenant.
 
 ## Customer administrators
 
-1. Obtain the **Application (client) ID** and publisher details from an independently approved release. Compare them with the application shown in Entra and the value under **Need administrator approval?**. Never approve on display name alone. Until a production identity is published, use an approved pilot identity or the [organization-owned option](ENTRA.md).
-2. If the application already exists under **Entra ID → Enterprise applications → All applications**, open **Security → Permissions**. For a pending request, use [Admin consent requests → My Pending](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/review-admin-consent-requests). If the enterprise app has yet to be provisioned, an authorized administrator can follow Microsoft's [tenant-wide consent procedure](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/grant-admin-consent#construct-the-url-for-granting-tenant-wide-admin-consent) with the verified publisher client ID and the customer's verified directory. Use the intended customer tenant and review all permissions.
-3. The baseline is delegated Microsoft Graph [ThreatHunting.Read.All](https://learn.microsoft.com/en-us/graph/permissions-reference#threathuntingreadall). Optional Graph alert and incident details need separate review of `SecurityAlert.Read.All` and `SecurityIncident.Read.All`. Adding permissions can require another approval. The desktop app requests no application-only access.
-4. Apply your normal app assignment and Conditional Access rules. Consider restricting assignment to the analyst group. Confirm Defender licensing, hunting permissions, table access and device scope for each analyst. Test consent and denial with accounts authorized for the pilot.
+| Verify before approval | Expected for the project pilot |
+| --- | --- |
+| Application name | Timeline Downloader |
+| Public Application (client) ID | `0847683c-36fc-43e6-8da9-9f1fc168e801` |
+| Sign-in audience | Microsoft Entra work or school accounts |
+| Microsoft publisher verification | Unverified at the time of the pilot. Follow your organization's publisher and software approval policies. |
+| Default Graph permission | Delegated [ThreatHunting.Read.All](https://learn.microsoft.com/en-us/graph/permissions-reference#threathuntingreadall) |
 
-Each organization controls its grant. Your Entra administrator can review or withdraw access locally. The publisher receives no customer credentials or investigation data from the desktop app. Historical availability continues to depend on the customer's data sources and retention.
+1. Use an independently approved copy of the app on your own administrative workstation. Select **New collection**. Leave **Include Graph alert details and linked incidents** off unless those extra permissions are approved for review. This option adds delegated `SecurityAlert.Read.All` and `SecurityIncident.Read.All` to the request.
+2. Select **Set up my organization**. Compare the ID above with your approved build and verify every requested permission. A name match alone is insufficient. Stop if you cannot verify the application.
+3. If authorized, confirm your role and select **Review in Microsoft**. This opens [Microsoft's organization-wide consent screen](https://learn.microsoft.com/en-us/entra/identity-platform/v2-admin-consent) in your default browser. Microsoft determines your authority. Use an account from the intended home organization. Confirm the directory, publisher and permissions before deciding. If you administer another directory as a guest, use the [tenant-specific Entra procedure](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/grant-admin-consent) instead.
+4. Return to the app. The browser response ends the review. It cannot establish a connection or prove access. **Stop waiting** closes the local listener without reversing an Entra decision. If the window expires, check the existing decision before retrying.
+5. In **Entra ID → Enterprise applications → All applications**, confirm the application ID and **Security → Permissions**. Review **Users and groups** if assignment is required. Follow your organization's Conditional Access rules. Analysts still need Defender licensing, hunting permissions and access to the intended devices and tables. Have an analyst independently test **Check sources**.
+
+![Review permissions and app identity before opening Microsoft](images/organization-review.png)
+
+**Using your own approval process?** Review [pending admin consent requests](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/review-admin-consent-requests) or use [Microsoft's tenant-wide consent procedure](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/grant-admin-consent) with the independently verified public client ID. Your organization can restrict assignment or withdraw consent. For the [private registration option](ENTRA.md), follow your organization's instructions.
+
+**Validation status** · Microsoft returned the expected audience, redirects, home enterprise app and delegated permission for the publisher registration. The UI and approval return paths have been tested with simulations. Actual customer approval, analyst authentication and cross-tenant collection require an authorized [live pilot](VALIDATION.md).
 
 ## Publisher setup
 
@@ -67,7 +82,7 @@ The explicit publisher option selects work or school accounts across directories
 ### 3. Review, package and pilot
 
 1. Confirm audience, permissions, ownership, redirects, publisher domain, support links and [privacy policy](PRIVACY.md) in Entra. Publish the approved public client ID and publisher name in the release notes after review. Keep administrator credentials and internal tenant settings out of builds.
-2. Supply the public **Application (client) ID** to the [build](REFERENCE.md#build-and-release). The app uses the `organizations` authority. The publisher directory ID is unnecessary for the build. The [Microsoft Store identity file](STORE.md) is a different input.
+2. The [standard build](REFERENCE.md#build-and-release) includes the project's public **Application (client) ID** and uses the `organizations` authority. The publisher directory ID is unnecessary for the build. The [Microsoft Store identity file](STORE.md) is a different input. If you maintain your own distribution, supply your own reviewed registration as follows.
 
 ```powershell
 $client = Read-Host 'Approved multitenant Application (client) ID'
@@ -75,7 +90,7 @@ $client = Read-Host 'Approved multitenant Application (client) ID'
 ./scripts/Test-Store.ps1
 ```
 
-For the final Store upload, use `./scripts/Build.ps1 -StoreIdentity ./store-identity.local.json -PublisherClientId $client`. Compare the public client ID in the verification report with the approved registration. A local desktop test build uses `./scripts/Build.ps1 -PublisherClientId $client`. Without this flag, the original guided and managed build paths remain available.
+For the final Store upload, use `./scripts/Build.ps1 -StoreIdentity ./store-identity.local.json -PublisherClientId $client`. Compare the public client ID in the verification report with the approved registration. A local desktop test build uses `./scripts/Build.ps1 -PublisherClientId $client`. For the original organization-owned wizard use `./scripts/Build.ps1 -OrganizationSetup`. Managed packages keep their own locked registration.
 
 3. Before distribution, run the [live checks](VALIDATION.md) in two authorized directories. Verify pre-consent denial, consent, Windows and browser sign-in, user assignment, optional permissions, case ownership, scheduled updates and revocation. Never use a synthetic client ID for a live pilot. Record evidence with sensitive values removed.
 4. Keep the original registration and build available for existing cases. Saved investigations and schedules are bound to the original directory, application and account. Changing the registration does not transfer that identity. New collections can use the shared app. Historical coverage is unchanged.

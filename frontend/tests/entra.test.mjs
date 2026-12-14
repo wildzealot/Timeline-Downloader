@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   accessRequest,
+  approvalReason,
   handoff,
   neededScopes,
   parseHandoff,
@@ -17,11 +18,28 @@ test('the shared app requests consent without requiring either ID or another reg
   const basic = publisherRequest(false)
   assert.match(basic, /shared Timeline Downloader enterprise application/)
   assert.match(basic, /ThreatHunting\.Read\.All/)
+  assert.match(basic, /New collection → Set up my organization/)
+  assert.doesNotMatch(basic, /adminconsent\?|localhost/i)
   assert.doesNotMatch(
     basic,
     /SecurityIncident|SecurityAlert|tenant ID|Application \(client\) ID|register a new|redirect URI|[0-9a-f]{8}-[0-9a-f]{4}/i,
   )
   assert.match(publisherRequest(true), /SecurityAlert\.Read\.All, SecurityIncident\.Read\.All/)
+})
+test('only consent and missing-app diagnostics route to the organization guide', () => {
+  for (const code of ['AADSTS65001', 'AADSTS90094', 'AADSTS65004', 'AADSTS700016']) {
+    assert.ok(approvalReason(code))
+  }
+  for (const code of [
+    'AADSTS53003',
+    'AADSTS50105',
+    'AADSTS50076',
+    'HTTP 403',
+    'Sign-in incomplete',
+    'AADSTS65001: extra',
+  ]) {
+    assert.equal(approvalReason(code), '')
+  }
 })
 const pair = 'Directory (tenant) ID = ' + tenant + '\nApplication (client) ID = ' + client
 

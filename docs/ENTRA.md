@@ -8,7 +8,9 @@ Your organization can use one approved desktop registration for its analysts. Ea
 
 ## Choose your path
 
-If Readiness shows **Built in**, follow [shared work-account sign-in](PUBLISHER.md) instead. Customer administrators review consent for the publisher's app. The registration steps below apply to organizations using their own client.
+If Readiness shows **Built in**, choose **New collection → Continue with Windows**. Missing approval opens **Ask IT for access** for supported Microsoft errors. An authorized administrator can use **Set up my organization** to [review and add the shared app](PUBLISHER.md#customer-administrators).
+
+The steps below apply to organizations using their own registration. To build that edition, run `./scripts/Build.ps1 -OrganizationSetup` from the repository root. See [build requirements](REFERENCE.md#build-and-release).
 
 | What you have | Where to go |
 | --- | --- |

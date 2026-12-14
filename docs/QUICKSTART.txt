@@ -18,7 +18,11 @@ Collect from Microsoft
 
 New collection connects Timeline Downloader to Defender XDR through Microsoft Graph. Open Readiness to check the Entra registration type.
 
-Built in means the publisher supplied the shared application. Use your approved work account. Microsoft identifies the directory without asking for IDs. If approval is missing, open Need administrator approval? and copy the request for IT. Each organization controls consent, user assignments and Defender access.
+Built in means you can choose New collection → Continue with Windows without entering IDs. If Microsoft asks for approval, use its request option if available. Otherwise select Ask IT for access → Copy request for IT and send the note to your help desk. After approval, sign in again and choose Check sources.
+
+Entra administrators can use New collection → Set up my organization on their own approved PC. Check the public application ID against the publisher guide. Review in Microsoft opens the organization-wide consent prompt for your home organization. Verify the organization and requested permissions before deciding. First approval adds Timeline Downloader under Enterprise applications. Check assignment requirements and Defender access separately. No new customer registration is needed for this option.
+
+Publisher guide https://github.com/wildzealot/Timeline-Downloader/blob/main/docs/PUBLISHER.md
 
 If you see setup choices, choose I have the two IDs to enter your organization's approved registration. Paste both labeled lines from IT into either field or enter each ID separately. Ask IT for access prepares a request you can review and copy. Register Timeline Downloader guides authorized administrators. If the IDs are already filled in, use Setup options and IT help to return to the guide. Organization-managed IDs are locked.
 

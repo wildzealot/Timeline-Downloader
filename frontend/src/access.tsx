@@ -155,13 +155,13 @@ export function WorkAccess() {
           the last 24 hours. An empty result cannot verify coverage.
         </li>
         <li>
-          <b>Entra visibility.</b> Look for Entra ID → App registrations → All applications. Access to this
-          page is optional if IT supplied the approved IDs.
+          <b>App setup.</b> If Readiness shows Built in, use New collection → Ask IT for access.
+          Administrators can choose Set up my organization. If your installation asks for IDs, use
+          the setup guide for your organization’s registration.
         </li>
         <li>
-          <b>App approval.</b> For the approved registration, compare both IDs under Overview. Check the
-          desktop redirect under Authentication and delegated ThreatHunting.Read.All with admin consent under
-          API permissions. Use only an approved client.
+          <b>App approval.</b> Ask your administrator to verify the application ID, delegated
+          ThreatHunting.Read.All consent and any user assignment under Enterprise applications.
         </li>
         <li>
           <b>History.</b> In Defender settings, look for Microsoft Sentinel → Workspaces. In Azure, open the

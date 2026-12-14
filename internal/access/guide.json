@@ -103,6 +103,10 @@
       "title": "Consent is missing",
       "detail": "Microsoft reported missing consent for the requested application or service. Verify the specific grant with the app owner."
     },
+    "AADSTS65004": {
+      "title": "Consent declined",
+      "detail": "Microsoft reported a declined consent request. Confirm your organization approves this access before retrying."
+    },
     "AADSTS90094": {
       "title": "Administrator approval required",
       "detail": "Microsoft requires consent from an authorized administrator for this request."

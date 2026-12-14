@@ -26,6 +26,8 @@ A positive count confirms visible activity for this device and table. Zero means
 
 ## 2. Check whether you can view app registrations
 
+If **Readiness → Entra registration** shows **Built in**, skip the registration lookup. The publisher owns the registration. Your IT team can verify **Enterprise applications** in your directory. The next two checks cover organization-owned registrations.
+
 1. Open [Microsoft Entra](https://entra.microsoft.com/) in the same work browser and verify the directory.
 2. Open **Entra ID → App registrations**. Use the search bar to find the page if needed.
 3. Look for **All applications**. The **Owned applications** tab can be empty even when approved registrations exist. Do not select **New registration**.

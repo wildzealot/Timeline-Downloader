@@ -247,7 +247,8 @@ interface Desktop {
   Sample(): Promise<Report>
   Connect(tenant: string, client: string, details: boolean, method: string): Promise<string>
   Registration(): Promise<string[]>
-  OpenSetupPage(page: 'entra' | 'guide'): Promise<void>
+  OpenSetupPage(page: 'entra' | 'guide' | 'publisher'): Promise<void>
+  ReviewOrganization(details: boolean): Promise<'returned' | 'declined' | 'incomplete' | 'timeout' | 'cancelled'>
   Notebook(): Promise<Book>
   Note(id: number, note: string): Promise<void>
   Assess(title: string, findings: string): Promise<void>
