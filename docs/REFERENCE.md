@@ -89,7 +89,7 @@ A **Custom range** or **Choose number of days** request can span up to 180 days.
 
 ### Recovering from a Microsoft Graph rate limit
 
-In 0.8.0, new collections use review counts to give smaller Graph tables an early turn. Requests rotate through the selected tables and alternate old and recent windows. After a rate limit, requests slow down and then speed up gradually after successful responses. Collection follows [Microsoft Graph's retry interval](https://learn.microsoft.com/en-us/graph/throttling#best-practices-to-handle-throttling). Without a usable retry time, the initial delay is 30 seconds and later delays double up to 64 minutes.
+Starting with 0.8.0, new collections use review counts to give smaller Graph tables an early turn. Requests rotate through the selected tables and alternate old and recent windows. After a rate limit, requests slow down and then speed up gradually after successful responses. Collection follows [Microsoft Graph's retry interval](https://learn.microsoft.com/en-us/graph/throttling#best-practices-to-handle-throttling). Without a usable retry time, the initial delay is 30 seconds and later delays double up to 64 minutes.
 
 A long wait on an approved collection is saved to the [recovery queue](RECOVERY.md). Older builds and interactive count comparisons have a per-operation limit of seven retries per hunting request and 65 minutes of rate-limit waits. Check **Coverage → Observed history by table**. Failed or unqueried intervals have unknown counts. A successful empty interval returned zero matches. An unmatched account in an incomplete case can still have activity.
 
@@ -117,7 +117,7 @@ Older cases without an account reference still require the original directory. T
 
 ## Recovery and future history
 
-Live runs save encrypted snapshots in `%LOCALAPPDATA%\Timeline Downloader\Collections`. In 0.8.0, an approved request is saved before its first collection query. Each verified interval has an encrypted checkpoint. If the app closes unexpectedly, reconnect with the original account to recover from the last saved interval. Choose **Investigations → Recovery queue** to pause or resume. A separate snapshot protects the active investigation. Save any edits before opening the updated case. For older snapshots without a recovery entry, **Retry gaps** reuses the saved request and skips verified subranges.
+Live runs save encrypted snapshots in `%LOCALAPPDATA%\Timeline Downloader\Collections`. Starting with 0.8.0, an approved request is saved before its first collection query. Each verified interval has an encrypted checkpoint. If the app closes unexpectedly, reconnect with the original account to recover from the last saved interval. Choose **Investigations → Recovery queue** to pause or resume. A separate snapshot protects the active investigation. Save any edits before opening the updated case. For older snapshots without a recovery entry, **Retry gaps** reuses the saved request and skips verified subranges.
 
 **Collect new activity** extends a completed live case from its last exclusive end to the current time. It preserves prior records, notes and searches. Run it before the source expires.
 
@@ -125,7 +125,7 @@ For a completed, recent case, use **Investigations → Collect new activity dail
 
 **Daily schedules** can continue after the application closes. Follow the [setup steps](HISTORY.md#let-windows-update-a-separate-copy). The visible Windows task is named `Timeline Downloader` followed by a generated identifier. It runs the same executable as the signed-in user. It passes only a mode and identifier. Encrypted settings and a separate encrypted case live in the snapshot folder. A schedule is tied to the original Windows profile, Microsoft account, tenant, application, case scope and executable location. Browser sign-in and older cases without that identity binding are ineligible.
 
-A scheduled run checks for new Graph activity from the last successful end time until 30 minutes before the run. The task requests catch-up after missed runs. It can update only while the user is signed in to Windows. Schedules created in 0.8.0 check every 15 minutes for eligible retries. Unfinished work stays separate from the last verified case. Required prompts, access failures or gaps over 28 days can still require review. Reconnect and check the missing dates before scheduling a replacement.
+A scheduled run checks for new Graph activity from the last successful end time until 30 minutes before the run. The task requests catch-up after missed runs. It can update only while the user is signed in to Windows. Schedules created in 0.8.0 or later check every 15 minutes for eligible retries. Unfinished work stays separate from the last verified case. Required prompts, access failures or gaps over 28 days can still require review. Reconnect and check the missing dates before scheduling a replacement.
 
 If Windows saves an update just before an interruption, the next scheduled run can recover the last successful date and added event count from the encrypted copy. It checks the account, targets and next interval before continuing. If the case has changed unexpectedly, check the paused schedule and review the saved case.
 
@@ -167,5 +167,15 @@ Optional signing uses `-SigningThumbprint` and `-TimestampServer` with a trusted
 The [managed build](ADMIN.md#build-a-signed-managed-installer) locks tenant and client IDs, requires signing and packages both executables together. Windows SDK validation checks the package layout and the payload hashes without installing a package.
 
 Use the [Microsoft Store build guide](STORE.md) for a public MSIX. The Store workflow can rehearse the build without an account. Only a maintainer with the reserved identity can prepare the final upload. The **Windows release build** workflow creates unsigned test artifacts and can create an unsigned draft. The [SignPath workflow](SIGNING.md) is inactive. See the [code signing policy](CODE_SIGNING.md).
+
+### Publish a tested Windows update
+
+For each completed, tested update, release the matching source and portable Windows package together. While publisher verification is pending, the official GitHub download remains unsigned. Use a new version for each release and preserve existing tags and files.
+
+1. Update the app version, user guide, download links and quick start. Run the standard public build above and the [applicable validation checks](VALIDATION.md). Test the actual package before publishing it.
+2. Add `docs/releases/vX.Y.Z.md` with the changes, upgrade instructions, signing status and scope of testing. Copy both lines of the tested `release/SHA256SUMS.txt` into a fenced code block. Keep local evidence and customer information out of the repository.
+3. Check the files with `./scripts/Publish-Windows.ps1`. Review the changes and commit the release on `main`.
+4. For an authorized public release, run `./scripts/Publish-Windows.ps1 -Publish`. This pushes the committed source, uploads only the EXE, ZIP and checksum file to a draft, verifies their digests and checks that the branch still points to the intended commit. It then publishes the draft as Latest and checks the public tag and assets.
+5. Download the public files and compare their hashes with the tested files. If publication is interrupted, inspect the existing draft, tag and release before retrying.
 
 [Back to the user guide](../README.md) · [Administrator guide](ADMIN.md) · [Live validation](VALIDATION.md)

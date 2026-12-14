@@ -57,7 +57,7 @@ function Invoke-TimelineReleaseGitHub {
             return (@{
                 databaseId = if ($state.Published -and $case -eq 'differentRelease') { 2 } else { 1 }
                 isDraft = !$state.Published
-                isPrerelease = ($case -ne 'stable')
+                isPrerelease = ($case -ne 'stable' -and $request.Tag -ne 'v1.2.3') -or $case -eq 'wrongChannel'
                 targetCommitish = if ($case -eq 'target') { 'changed' } else { $request.Revision }
                 assets=$assets; tagName=$request.Tag; url='https://example.invalid/release'
             } | ConvertTo-Json -Depth 4)
@@ -119,6 +119,26 @@ try {
             }
             Write-Host "Offline release scenario passed — $case"
         }
+    }
+    # The normal Windows release uses the same remote checks with the opposite
+    # prerelease flag. Exercise both sides of the draft-to-public transition.
+    $request.Tag = 'v1.2.3'
+    $hashes = @{}
+    foreach ($file in $files) { $hashes[$file] = (Get-FileHash -LiteralPath $file).Hash.ToLowerInvariant() }
+    foreach ($case in 'draft','publish','wrongChannel','upload','publicBytes','differentRelease') {
+        $state = @{ Created=$true; Published=($case -in 'publish','publicBytes','differentRelease') }
+        $id = [long]$state.Published
+        $failure = ''
+        try {
+            $null = Get-CheckedTimelineRelease $request.Repository $request.Tag $request.Revision $hashes $id -Stable
+        } catch { $failure = $_.Exception.Message }
+        $expected = switch ($case) {
+            { $_ -in 'draft','publish' } { '' }
+            { $_ -in 'upload','publicBytes' } { 'Remote checksum mismatch*' }
+            default { 'Unexpected GitHub release state*' }
+        }
+        if ($failure -notlike $expected) { throw "Unexpected Windows release outcome for $case. $failure" }
+        Write-Host "Offline Windows release scenario passed — $case"
     }
 } finally {
     Pop-Location

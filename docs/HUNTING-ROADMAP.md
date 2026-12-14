@@ -102,4 +102,4 @@ The app retains the last successful query, returned schema and up to 100 rows, s
 
 ## Verification status
 
-These ten capabilities are implemented in 0.7.0. Local checks use synthetic records and simulated service responses. [Authorized tenant validation](VALIDATION.md) covers live sign-in, permissions, actual retention, service responses, recovery and Windows deployment. The public executable is unsigned.
+The app includes all ten capabilities. Local checks use synthetic records and simulated service responses. [Authorized tenant validation](VALIDATION.md) covers live sign-in, permissions, actual retention, service responses, recovery and Windows deployment. The public executable is unsigned.

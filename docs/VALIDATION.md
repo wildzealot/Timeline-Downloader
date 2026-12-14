@@ -2,7 +2,7 @@
 
 # Live tenant validation
 
-**Local build 0.7.1** passed the [offline checks](#what-was-tested-offline) with synthetic data. Live consent, Microsoft sign-in, actual table access, retrying a customer collection, scheduled Microsoft queries and a trusted installation on a managed laptop remain unverified. No result here establishes a tenant’s retention period.
+**Windows 0.8.1** passed the [offline checks](#what-was-tested-offline) with synthetic data. Live consent, Microsoft sign-in, actual table access, retrying a customer collection, scheduled Microsoft queries and a trusted installation on a managed laptop remain unverified. No result here establishes a tenant’s retention period.
 
 Windows Task Scheduler successfully ran a temporary task with synthetic events in a separate process. Live silent sign-in and scheduled collection from Microsoft still require an authorized pilot. See [offline checks](#what-was-tested-offline) for the exact scope.
 
@@ -12,7 +12,7 @@ Use this checklist on an authorized Windows workstation. You can complete it wit
 
 Use the [five work account checks](CHECK-ACCESS.md) to separate what you can verify yourself from what needs an owner’s approval.
 
-- [ ] For a managed deployment, verify the approved package signer, version and hash against IT's internal record. Check the ID fields are replaced by an organization-managed notice. For the public download, verify that your organization approves the [unsigned release](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.7.0) and its sign-in component. Compare the executable with the [published checksum](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.7.0/SHA256SUMS.txt). Leave normal browser and sign-in policies in place.
+- [ ] For a managed deployment, verify the approved package signer, version and hash against IT's internal record. Check the ID fields are replaced by an organization-managed notice. For the public download, verify that your organization approves the [unsigned release](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.8.1) and its sign-in component. Compare the executable with the [published checksum](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.8.1/SHA256SUMS.txt). Leave normal browser and sign-in policies in place.
 - [ ] For a [shared registration](PUBLISHER.md), confirm **Readiness → Built in** and no ID fields. In an authorized pilot directory verify the pre-approval experience, the scoped IT request and the consent screen in **Set up my organization**. Only an authorized administrator should approve. Verify the expected enterprise app, permissions and user assignment in Entra. Then sign in separately as an analyst. Verify denial and revocation in a dedicated test environment without disturbing production grants. Repeat in a second authorized organization.
 - [ ] For an organization-owned build, confirm that the [desktop registration and delegated consent](ADMIN.md#configure-windows-sign-in) already exist. If prompted, enter the two IDs locally. If these are missing, use the [internal request](ADMIN.md#request-for-it).
 - [ ] Choose one authorized test device or account. Find one event in a table you can independently read in Defender, preferably within the past 24 hours. Record its UTC time, action and target in your approved internal notes.
@@ -41,6 +41,7 @@ For 0.8.0 and later, follow the [recovery guide](RECOVERY.md). Use existing thro
 
 - The Go tests simulate 15-minute, two-hour and 24-hour limits, throttling during source review and on the final interval, missing retry headers, authentication expiry, temporary transport failure, changed daily counts, busy-table subdivision and separate incident recovery.
 - The Windows tests exercise encrypted checkpoint reload after a simulated interruption, tamper rejection, scope locking, queue controls and scheduled recovery. One test reads synthetic Azure Storage records and Event Hubs batches from a temporary folder and verifies that mixed organizations and malformed records cannot replace a good snapshot.
+- A simulated 180-day collection completed all 351 intervals across 13 tables. The test advanced a simulated clock through three service delays, verified that no request ran early and checked that no completed interval ran twice. Real history depends on permissions and retention.
 - The 0.8.1 tests exit a child process after writing an encrypted interval and before updating the queue index. The parent checks the saved event, gap, retry time, lock cleanup and absence of duplicate rows. Other tests cover incomplete responses, service-directed delays through source review, unrelated work behind a busy case and independent cancellation of local outputs.
 - Still pending in an approved environment are actual Microsoft sign-in, tenant retention, live Graph and optional archive results, post-reboot recovery, managed-laptop policy and delivery from an organization's existing Azure destination. Synthetic results cannot establish any of these.
 
@@ -114,7 +115,7 @@ A passing run applies only to the tested tenant, data sources, tables and dates.
 
 ## What was tested offline
 
-The 0.7.1 tests cover process-only recovery into guided hunts, stable process links, local rule evidence, source attribution, indicator near misses, CSV safety, saved review decisions, comparable network baselines, repeat notifications and simulated Graph responses for the query editor. The [hunting guide](HUNTING-ROADMAP.md) lists the rule thresholds and limits.
+The tests introduced in 0.7.1 cover process-only recovery into guided hunts, stable process links, local rule evidence, source attribution, indicator near misses, CSV safety, saved review decisions, comparable network baselines, repeat notifications and simulated Graph responses for the query editor. The [hunting guide](HUNTING-ROADMAP.md) lists the rule thresholds and limits.
 
 The unsigned portable executable started with WebView2 and its contents matched the ZIP. The desktop workflow ran in an instrumented build using the same compiled interface and Go application with file paths supplied by the test. It used the local Windows account for case encryption. Separate browser tests simulated the sign-in and recovery screens. The standard file pickers and the complete workflow in the unmodified EXE still need an interactive check.
 
@@ -134,7 +135,7 @@ The following checks used synthetic data on a Windows x64 development machine. T
 | Reconnecting in earlier builds | Synthetic Windows and browser identities exercised the original method, directory and account checks. A mismatched account could still read saved events. The app blocked updates, schedule creation and comparison. |
 | Windows schedule | A real clock trigger launched the test binary as the signed-in user. The separate process added one synthetic event to an encrypted copy, preserved the original and kept the notes. Stopping the schedule removed the task and left the copy readable. Separate tests repaired stale status after an interrupted save and rejected changed targets. |
 | Managed package | Windows SDK packed and unpacked two version fixtures using the same current binaries. Hashes, version ordering, publisher changes and clean extraction were checked. With simulated installation and signature metadata, the check detected a wrong MSIX digest and independent changes to each installed executable. No package was signed or installed. |
-| Two million events | An 89.30-second run included the first page and histogram in 0.94 seconds, encrypted save in 4.19 seconds, reopen in 34.06 seconds and rebuilding the hunt index, checking final pages and opening a chain in 10.89 seconds. A second run with statement coverage enabled also passed. The encrypted case was about 114 MiB. Timings vary with hardware and event size. |
+| Two million events | The 0.8.1 run took 157.29 seconds. The first page and histogram took 1.92 seconds, encrypted save 7.76 seconds and reopen 58.43 seconds. Rebuilding the hunt index, checking final pages and opening a chain took 19.10 seconds. The encrypted case was about 114 MiB. Timings vary with hardware, system load and event size. |
 
 ### Repeat the offline checks
 

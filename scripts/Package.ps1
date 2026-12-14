@@ -1,12 +1,12 @@
 # Package only the files enumerated here. Keep staging artifacts out of the release.
 function New-TimelineArchive {
-    param([string]$Folder)
+    param([string]$Folder, [switch]$VerifyOnly)
     Push-Location -LiteralPath $Folder
     try {
         $exe = 'Timeline-Downloader.exe'
         $zip = 'Timeline-Downloader-windows-x64.zip'
         $files = @($exe,'QUICKSTART.txt','LICENSE','notices.txt')
-        Compress-Archive -LiteralPath $files -DestinationPath $zip -Force
+        if (!$VerifyOnly) { Compress-Archive -LiteralPath $files -DestinationPath $zip -Force }
         $archive = [IO.Compression.ZipFile]::OpenRead((Get-Item -LiteralPath $zip).FullName)
         try {
             if ($archive.Entries.Count -ne $files.Count) { throw 'Unexpected release ZIP contents.' }
@@ -21,6 +21,7 @@ function New-TimelineArchive {
                 } finally { $stream.Dispose() }
             }
         } finally { $archive.Dispose() }
+        if ($VerifyOnly) { return }
         $items = foreach ($file in @($exe,$zip)) {
             $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash.ToLowerInvariant()
             "$hash  $file"

@@ -16,14 +16,14 @@ function Assert-TimelineReleaseSource([string]$Repository, [string]$Revision, [s
     if ($existing -ccontains "refs/tags/$Tag") { throw 'Refusing to reuse a release tag.' }
 }
 
-function Get-CheckedTimelineRelease([string]$Repository, [string]$Tag, [string]$Revision, [hashtable]$Hashes, [long]$PublishedId = 0) {
+function Get-CheckedTimelineRelease([string]$Repository, [string]$Tag, [string]$Revision, [hashtable]$Hashes, [long]$PublishedId = 0, [switch]$Stable) {
     $fields = 'databaseId,tagName,isDraft,isPrerelease,targetCommitish,assets,url'
     $release = Invoke-TimelineReleaseGitHub release view $Tag --repo $Repository --json $fields | ConvertFrom-Json
     $expectDraft = $PublishedId -eq 0
     if ($release.tagName -cne $Tag -or $release.databaseId -notmatch '^[1-9][0-9]*$' -or
         (!$expectDraft -and $release.databaseId -ne $PublishedId) -or
         $release.isDraft -isnot [bool] -or $release.isDraft -ne $expectDraft -or
-        $release.isPrerelease -isnot [bool] -or !$release.isPrerelease -or
+        $release.isPrerelease -isnot [bool] -or $release.isPrerelease -ne (!$Stable) -or
         $release.targetCommitish -cne $Revision -or $release.assets.Count -ne $Hashes.Count) {
         throw 'Unexpected GitHub release state. Review the release before continuing.'
     }

@@ -4,20 +4,20 @@ Build a timeline of Microsoft Defender XDR activity on Windows. Follow a device 
 
 ## Downloads and code signing policy
 
-**Local build 0.8.1** retries interrupted transfers and keeps separate cases moving when one is busy. You can save or export the current investigation during background recovery. [Read the recovery guide](docs/RECOVERY.md) for the queue, separate snapshots and optional Defender stream folder. The public download below remains on 0.7.0 until release testing is complete.
+**New in 0.8.1** · Interrupted downloads resume from encrypted checkpoints. Open **Investigations → Recovery queue** to see when each table can retry. You can save and export the open case while recovery updates a separate snapshot. [How recovery works](docs/RECOVERY.md)
 
 [All releases](https://github.com/wildzealot/Timeline-Downloader/releases) · [Code signing policy](docs/CODE_SIGNING.md) · [Privacy policy](docs/PRIVACY.md)
 
 A [Microsoft Store MSIX build](docs/STORE.md) is in preparation. There is no certified Store release yet. The GitHub release below remains unsigned.
 
-**[Download 0.7.0 for Windows x64 · ZIP with quick start](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.7.0/Timeline-Downloader-windows-x64.zip)** · [Standalone EXE](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.7.0/Timeline-Downloader.exe) · [SHA-256 checksums](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.7.0/SHA256SUMS.txt) · [Release notes](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.7.0)
+**[Download 0.8.1 for Windows x64 · ZIP with quick start](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.8.1/Timeline-Downloader-windows-x64.zip)** · [Standalone EXE](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.8.1/Timeline-Downloader.exe) · [SHA-256 checksums](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.8.1/SHA256SUMS.txt) · [Release notes](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.8.1)
 
 > [!IMPORTANT]
-> **0.7.0 is unsigned.** Use it only if your organization permits it. If Windows blocks the app, give IT the [release notes and checksums](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.7.0). If signing is required, see the [managed installation guide](docs/ADMIN.md#build-a-signed-managed-installer). Live customer approval, sign-in, scheduled runs and 180-day coverage still need [tenant validation](docs/VALIDATION.md).
+> **0.8.1 is unsigned.** Use it only if your organization permits it. If Windows blocks the app, give IT the [release notes and checksums](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.8.1). If signing is required, see the [managed installation guide](docs/ADMIN.md#build-a-signed-managed-installer). Live customer approval, sign-in, scheduled runs and 180-day coverage still need [tenant validation](docs/VALIDATION.md).
 
 **Only Process events?** Reopen your case and check **Coverage**. If Microsoft Graph limited the collection, choose **Connect and retry gaps** or **Retry gaps**. [Recover an incomplete timeline](#seeing-only-process-events)
 
-**New in 0.7.0** · Open [Threat Hunting](docs/HUNTING-ROADMAP.md) to review prioritized findings, trace an event, check a local indicator list, compare network baselines or run a scoped KQL query.
+Open [Threat Hunting](docs/HUNTING-ROADMAP.md) to review prioritized findings, trace an event, check a local indicator list, compare network baselines or run a scoped KQL query.
 
 **Testing the Entra setup?** Extract the ZIP, launch `Timeline-Downloader.exe` and choose **New collection → Continue with Windows**. If you need approval, choose **Ask IT for access**. [See the walkthrough](docs/PUBLISHER.md#analysts).
 
@@ -58,7 +58,7 @@ Select **Threat Hunting → New task action changed** in the sample. Open record
 
 ### Seeing only Process events?
 
-Open the original file or reopen the saved case in 0.7.0. The app recalculates all seven categories from the stored records. Select **Coverage** next to **Export** and check **Events by category**.
+Open the original file or reopen the saved case in the current version. The app recalculates all seven categories from the stored records. Select **Coverage** next to **Export** and check **Events by category**.
 
 | What you see | What to do |
 | --- | --- |
@@ -104,7 +104,7 @@ Your organization must allow the desktop app and its sign-in component, approve 
 | The app asks for two IDs | You're using the older public release or an organization-owned build. Follow [organization-owned setup](docs/ENTRA.md). Use an existing approved registration if available. |
 | An organization-managed notice | Your IT team configured the app. Use your work account. |
 
-**Version check** · Open **Help & about** and look for **Windows 0.7.0**. Windows file properties show 0.7.0.0. In the public build, **Readiness → Entra registration** shows **Built in**. Microsoft has yet to verify the Entra publisher. Keep the original build and registration available for live updates to existing cases.
+**Version check** · Open **Help & about** and look for **Windows 0.8.1**. Windows file properties show 0.8.1.0. In the public build, **Readiness → Entra registration** shows **Built in**. Microsoft has yet to verify the Entra publisher. Keep the original build and registration available for live updates to existing cases.
 
 Use one authorized test device with a known recent event. Save your current case first. The app connects to the Microsoft public cloud without private browsing, cookie copying or file transfers.
 
