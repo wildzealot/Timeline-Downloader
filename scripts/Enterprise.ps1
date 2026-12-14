@@ -1,12 +1,13 @@
-# Dot-sourced by Build.ps1. Portable builds do not require the Windows SDK.
-function Get-EnterpriseTools {
+# The Store and enterprise MSIX builds share the SDK and package layout.
+function Get-WindowsPackagingTools {
+    param([switch]$PackOnly)
     $bin = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Windows Kits\10\bin'
     $sdk = Get-ChildItem -LiteralPath $bin -Directory | Where-Object {
         $_.Name -match '^10\.0\.[0-9]+\.0$' -and [version]$_.Name -ge [version]'10.0.19041.0' -and
         (Test-Path -LiteralPath (Join-Path $_.FullName 'x64\MakeAppx.exe')) -and
-        (Test-Path -LiteralPath (Join-Path $_.FullName 'x64\SignTool.exe'))
+        ($PackOnly -or (Test-Path -LiteralPath (Join-Path $_.FullName 'x64\SignTool.exe')))
     } | Sort-Object -Property { [version]$_.Name } -Descending | Select-Object -First 1
-    if (!$sdk) { throw 'Install Windows SDK 10.0.19041 or later with x64 MakeAppx and SignTool.' }
+    if (!$sdk) { throw 'Install Windows SDK 10.0.19041 or later with x64 MakeAppx. Enterprise builds also need SignTool.' }
     return Join-Path $sdk.FullName 'x64'
 }
 
@@ -20,8 +21,9 @@ function Set-EnterpriseSignature {
     if ($LASTEXITCODE -ne 0) { throw 'Verification failed. No enterprise package will be released.' }
 }
 
-function New-EnterpriseLayout {
-    param([string]$Stage, [string]$Executable, [string]$Broker, [string]$Publisher, [string]$DisplayName, [string]$Version)
+function New-WindowsPackageLayout {
+    param([string]$Stage, [string]$Executable, [string]$Broker, [string]$Publisher, [string]$DisplayName, [string]$Version,
+          [string]$PackageName='TimelineDownloader.Desktop', [string]$ProductName='Timeline Downloader')
     $root = Split-Path -Parent $PSScriptRoot
     $null = New-Item -ItemType Directory -Path $Stage -ErrorAction Stop
     $assets = New-Item -ItemType Directory -Path (Join-Path $Stage 'Assets')
@@ -42,6 +44,8 @@ function New-EnterpriseLayout {
     } finally { $icon.Dispose() }
     $publisherName = [Security.SecurityElement]::Escape($Publisher)
     $label = [Security.SecurityElement]::Escape($DisplayName)
+    $identity = [Security.SecurityElement]::Escape($PackageName)
+    $title = [Security.SecurityElement]::Escape($ProductName)
     $xml = @"
 <?xml version="1.0" encoding="utf-8"?>
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
@@ -49,9 +53,9 @@ function New-EnterpriseLayout {
          xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
          xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
          IgnorableNamespaces="uap uap10 rescap">
-  <Identity Name="TimelineDownloader.Desktop" Version="$Version" Publisher="$publisherName" ProcessorArchitecture="x64" />
+  <Identity Name="$identity" Version="$Version" Publisher="$publisherName" ProcessorArchitecture="x64" />
   <Properties>
-    <DisplayName>Timeline Downloader</DisplayName>
+    <DisplayName>$title</DisplayName>
     <PublisherDisplayName>$label</PublisherDisplayName>
     <Logo>Assets\Logo50.png</Logo>
   </Properties>
@@ -63,7 +67,7 @@ function New-EnterpriseLayout {
   <Applications>
     <Application Id="TimelineDownloader" Executable="Timeline-Downloader.exe"
                  uap10:RuntimeBehavior="packagedClassicApp" uap10:TrustLevel="mediumIL">
-      <uap:VisualElements DisplayName="Timeline Downloader" Description="Investigate Microsoft Defender activity"
+      <uap:VisualElements DisplayName="$title" Description="Investigate Microsoft Defender activity"
          Square150x150Logo="Assets\Logo150.png" Square44x44Logo="Assets\Logo44.png" BackgroundColor="#131E36" />
     </Application>
   </Applications>
@@ -113,7 +117,7 @@ function New-EnterpriseInstaller {
     $package = Join-Path $folder.FullName $file
     try {
         $label = $Certificate.GetNameInfo([Security.Cryptography.X509Certificates.X509NameType]::SimpleName,$false)
-        New-EnterpriseLayout $stage $Executable $Broker $Certificate.Subject $label $version
+        New-WindowsPackageLayout $stage $Executable $Broker $Certificate.Subject $label $version
         & (Join-Path $Tools 'MakeAppx.exe') pack /d $stage /p $package /h SHA256
         if ($LASTEXITCODE -ne 0) { throw 'Windows SDK package validation failed.' }
         Set-EnterpriseSignature $Tools $package $Certificate.Thumbprint $Server

@@ -221,6 +221,8 @@ export type Analysis = {
 export type Environment = {
   Storage: boolean
   Managed: boolean
+  StoreBuild: boolean
+  StoreOrigin: boolean
   Connected: boolean
   Details: boolean
   Helper: boolean

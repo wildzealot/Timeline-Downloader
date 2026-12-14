@@ -2,31 +2,26 @@
 
 # Code signing policy
 
-The existing **0.6.0 Preview 1** download is **unsigned**. This project is seeking approval for free signing through SignPath Foundation. No current download should be treated as signed on the basis of this policy.
+**The GitHub release 0.6.0 Preview 1 is unsigned.** A Microsoft Store submission is in preparation. No Store release has been certified. Existing GitHub downloads retain their original signatures and checksums.
 
-## Publisher and maintainers
+## Pick the right distribution channel
 
-For future releases identified as SignPath-signed, the provider attribution will be “Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).”
-
-| Responsibility | Person or system |
+| Channel | How to verify it |
 | --- | --- |
-| Author and committer | [wildzealot](https://github.com/wildzealot) |
-| Reviewer of external contributions | [wildzealot](https://github.com/wildzealot) |
-| Human signing approver | [wildzealot](https://github.com/wildzealot) |
-| Request submission | The project's GitHub Actions workflow through a dedicated SignPath CI user after enrollment |
+| Microsoft Store | After publication, install from the listing approved by your organization. Under **Readiness → Package origin**, look for **Microsoft Store**. If Windows cannot confirm the origin, check with IT before using work data. |
+| Managed installation | Your organization signs both executables and the MSIX. Follow its [deployment and verification instructions](ADMIN.md#build-a-signed-managed-installer). |
+| GitHub preview | Use the checks below and follow your organization's policy on unsigned programs. |
 
-Anyone entrusted with these roles must use multi-factor authentication for GitHub and SignPath. External contributions require maintainer review. Signing requires human approval in SignPath. The automation account may only request signing. Approval by the Foundation is subject to its [conditions](https://signpath.org/terms).
+Microsoft [signs a Store MSIX after certification](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options). A local rehearsal report, the upload file and the public GitHub executable do not establish Store origin. Store approval does not grant permission to run software on managed machines or access Microsoft Defender data.
 
-## How a signed preview is built
+## How releases are prepared
 
-The [Windows signing workflow](../.github/workflows/windows-signpath.yml) builds the sign-in helper and desktop executable from this repository on GitHub-hosted Windows runners. They use the same product name and version. The helper must be signed and verified before embedding it. A second request covers the desktop executable. Both approvals must refer to the same source commit.
+[wildzealot](https://github.com/wildzealot) reviews contributions and prepares submissions. The [Store workflow](../.github/workflows/windows-store.yml) runs offline package checks using a temporary identity after downloading build dependencies. It can upload a test report only. The maintainer checks the [reserved identity, package and listing](STORE.md) and approves the submission in Partner Center. This project has no active SignPath enrollment. The [SignPath workflow](SIGNING.md) remains for reference.
 
-The release checks verify Windows trust, timestamps, publisher identity, program digests and the embedded helper. Only a successful signed run can create a signed draft or publish a signed prerelease. The separate preview workflow is for unsigned testing. Private enterprise packages follow their own [organization-specific signing process](ADMIN.md#build-a-signed-managed-installer).
+## Verify a GitHub download
 
-## Verify a download
+1. Open [Releases](https://github.com/wildzealot/Timeline-Downloader/releases) and check the version, source revision and stated signing status.
+2. In PowerShell, run `Get-FileHash .\Timeline-Downloader.exe -Algorithm SHA256` and compare the result with the same filename in that release's `SHA256SUMS.txt`. The checksum checks file integrity. Verify publisher identity separately.
+3. For a release described as signed, open **Properties → Digital Signatures → Details** in Windows. If the signature is missing, invalid or from an unexpected publisher, stop and consult IT.
 
-1. Open [GitHub Releases](https://github.com/wildzealot/Timeline-Downloader/releases). Check the release label and source revision. Signed previews identify the publisher in their notes.
-2. Compare your file's SHA-256 with the matching entry in `SHA256SUMS.txt`. In PowerShell, use `Get-FileHash .\Timeline-Downloader.exe -Algorithm SHA256`. A matching checksum checks file integrity. Verify publisher identity separately.
-3. In Windows, right-click the executable and select **Properties → Digital Signatures → Details**. For a SignPath release, expect a valid signature from **SignPath Foundation**. If the signature is absent, invalid or unexpected, stop and check the release notes and your organization's approval policy.
-
-[Privacy policy](PRIVACY.md) · [Signing and release instructions](SIGNING.md) · [Source and credits](../README.md#credits)
+[Privacy policy](PRIVACY.md) · [Source and credits](../README.md#credits)

@@ -13,8 +13,8 @@ import (
 )
 
 type Environment struct {
-	Storage, Helper, Managed, Connected, Details bool
-	Signature                                    string
+	Storage, Helper, Managed, Connected, Details, StoreBuild, StoreOrigin bool
+	Signature                                                             string
 }
 
 // This probe uses a fixed test string and an isolated temporary directory.
@@ -52,7 +52,8 @@ func storageReady(dir string) (ok bool) {
 func (a *App) Readiness() Environment {
 	dir, err := library()
 	e := Environment{Storage: err == nil && storageReady(dir), Helper: winlogin.Packaged(),
-		Signature: localSignature(), Managed: winlogin.Managed()}
+		Signature: localSignature(), Managed: winlogin.Managed(), StoreBuild: winlogin.StoreBuild()}
+	e.StoreOrigin = e.StoreBuild && windowsStoreOrigin()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	e.Connected = a.client != nil

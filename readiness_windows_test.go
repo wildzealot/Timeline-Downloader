@@ -5,7 +5,30 @@ import (
 	"path/filepath"
 	"testing"
 	"timeline-downloader/internal/defender"
+	"timeline-downloader/internal/winlogin"
 )
+
+// The Store build also runs this with the actual desktop linker settings.
+func TestStoreBuildPolicy(t *testing.T) {
+	if !winlogin.StoreBuild() {
+		t.Skip("requires the Store build flags")
+	}
+	dir := t.TempDir()
+	t.Setenv("LOCALAPPDATA", dir)
+	a := &App{}
+	tenant, client := winlogin.Registration()
+	if winlogin.Managed() || tenant != "" || client != "" || len(a.Registration()) != 2 {
+		t.Fatal("the Store build must have no private registration or tenant lock")
+	}
+	// This test process has no MSIX identity or adjacent packaged helper.
+	e := a.Readiness()
+	if !e.StoreBuild || e.StoreOrigin || e.Managed || e.Helper || e.Signature != "unsigned" {
+		t.Fatal("a loose test executable cannot claim package origin or use a cached helper", e)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "Timeline Downloader", "SignIn")); !os.IsNotExist(err) {
+		t.Fatal("Store build wrote a portable sign-in helper")
+	}
+}
 
 func TestReadinessOnlyUsesTemporaryData(t *testing.T) {
 	dir := t.TempDir()

@@ -81,7 +81,7 @@ function Assert-FoundationBinary {
     $publisher = $signature.SignerCertificate.GetNameInfo([Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
     if ($publisher -cne 'SignPath Foundation') { throw "Unexpected publisher for $Component." }
     . "$PSScriptRoot/Enterprise.ps1"
-    $signTool = Join-Path (Get-EnterpriseTools) 'SignTool.exe'
+    $signTool = Join-Path (Get-WindowsPackagingTools) 'SignTool.exe'
     & $signTool verify /pa /all /tw $Returned | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "Windows signature or timestamp verification failed for $Component." }
     Assert-TimelinePayload $Original $Returned

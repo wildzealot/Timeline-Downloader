@@ -21,12 +21,22 @@ import (
 	"timeline-downloader/internal/access"
 	"timeline-downloader/internal/defender"
 	"timeline-downloader/internal/timeline"
+	"timeline-downloader/internal/winlogin"
 )
 
 //go:embed all:frontend/dist
 var assets embed.FS
 
 func main() {
+	// Offline packaging test for the compiled app and its adjacent helper.
+	// Only Windows can establish the origin of an installed package.
+	if len(os.Args) == 2 && os.Args[1] == "--check-store-layout" {
+		tenant, client := winlogin.Registration()
+		if !winlogin.StoreBuild() || winlogin.Managed() || tenant != "" || client != "" || !winlogin.Packaged() {
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "--daily" {
 		if len(os.Args) != 3 || runScheduled(os.Args[2]) != nil {
 			os.Exit(1)

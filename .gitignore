@@ -13,6 +13,7 @@
 /frontend/wailsjs/
 /frontend/package.json.md5
 /release/
+/store-identity.local.json
 *.jsonl
 *.gz
 *.csv

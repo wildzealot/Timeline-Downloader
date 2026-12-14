@@ -52,7 +52,7 @@ func Packaged() bool {
 	if err != nil || stat.Size() == 0 {
 		return false
 	}
-	if Managed() {
+	if Managed() || StoreBuild() {
 		_, err = companion()
 		return err == nil
 	}
@@ -65,7 +65,7 @@ func companion() (string, error) {
 		return "", errors.New("this build does not include the Windows sign-in component. Use the complete Windows release")
 	}
 	digest := sha256.Sum256(file)
-	if Managed() {
+	if Managed() || StoreBuild() {
 		return installed(digest)
 	}
 	dir, err := os.UserCacheDir()

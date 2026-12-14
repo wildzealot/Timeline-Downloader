@@ -16,7 +16,7 @@ try {
         $rejected = $true
     }
     if (!$rejected) { throw 'Enterprise build allowed missing signing inputs.' }
-    $tools = Get-EnterpriseTools
+    $tools = Get-WindowsPackagingTools
     $temp = [IO.Directory]::CreateTempSubdirectory('timeline-validation-')
     try {
         $version = (Get-Content -Raw -LiteralPath wails.json | ConvertFrom-Json).info.productVersion + '.0'
@@ -27,7 +27,7 @@ try {
             $package = Join-Path $temp.FullName "$v.msix"
             $layout = Join-Path $temp.FullName "layout-$v"
             $unpacked = Join-Path $temp.FullName "unpacked-$v"
-            New-EnterpriseLayout $layout 'release/Timeline-Downloader.exe' 'internal/winlogin/payload/Timeline.SignIn.exe' 'CN=Test & Validation' 'Test & Validation' $v
+            New-WindowsPackageLayout $layout 'release/Timeline-Downloader.exe' 'internal/winlogin/payload/Timeline.SignIn.exe' 'CN=Test & Validation' 'Test & Validation' $v
             & $pack pack /d $layout /p $package /h SHA256
             & $pack unpack /p $package /d $unpacked
             Assert-EnterprisePayload $layout $unpacked

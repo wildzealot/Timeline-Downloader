@@ -1,0 +1,40 @@
+name: Microsoft Store rehearsal
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: windows-sso/global.json
+      - name: Build and validate a disposable x64 MSIX
+        shell: pwsh
+        run: ./scripts/Build.ps1 -StoreRehearsal
+      - name: Check Partner Center input, output and package contents offline
+        shell: pwsh
+        run: ./scripts/Test-Store.ps1
+      # Only a synthetic report may leave the runner. The final package
+      # uses the maintainer's actual reserved identity on a local build.
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: Timeline-Downloader-Store-rehearsal
+          path: release/store-rehearsal/verification.json
+          if-no-files-found: error
+          retention-days: 7

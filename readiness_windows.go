@@ -8,6 +8,25 @@ import (
 	"unsafe"
 )
 
+// Ask Windows about this running package. An unpackaged executable and a
+// development package must never appear as Microsoft Store installations.
+func windowsStoreOrigin() bool {
+	fullName := windows.NewLazySystemDLL("kernel32.dll").NewProc("GetCurrentPackageFullName")
+	origin := windows.NewLazySystemDLL("kernelbase.dll").NewProc("GetStagedPackageOrigin")
+	if fullName.Find() != nil || origin.Find() != nil {
+		return false
+	}
+	var name [256]uint16
+	size := uint32(len(name))
+	if rc, _, _ := fullName.Call(uintptr(unsafe.Pointer(&size)), uintptr(unsafe.Pointer(&name[0]))); rc != 0 {
+		return false
+	}
+	const packageOriginStore = 3 // PackageOrigin_Store in appmodel.h
+	var source uint32
+	rc, _, _ := origin.Call(uintptr(unsafe.Pointer(&name[0])), uintptr(unsafe.Pointer(&source)))
+	return rc == 0 && source == packageOriginStore
+}
+
 // Report only cached Windows trust. Do not initiate revocation checks or
 // imply the installed application's publisher is approved by local IT.
 func localSignature() string {

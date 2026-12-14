@@ -152,6 +152,6 @@ Optional signing uses `-SigningThumbprint` and `-TimestampServer` with a trusted
 
 The [managed build](ADMIN.md#build-a-signed-managed-installer) locks tenant and client IDs, requires signing and packages both executables together. Windows SDK validation checks the package layout and the payload hashes without installing a package.
 
-The **Windows preview** workflow uploads unsigned test artifacts and can create an explicitly unsigned draft. The separate [SignPath Windows release](SIGNING.md) workflow defaults to a build rehearsal without signing. After Foundation enrollment, maintainers can request signed drafts or automatic prereleases subject to human signing approvals and verification. See the [Code signing policy](CODE_SIGNING.md).
+Use the [Microsoft Store build guide](STORE.md) for a public MSIX. The Store workflow can rehearse the build without an account. Only a maintainer with the reserved identity can prepare the final upload. The **Windows preview** workflow creates unsigned test artifacts and can create an unsigned draft. The [SignPath workflow](SIGNING.md) is inactive. See the [code signing policy](CODE_SIGNING.md).
 
 [Back to the user guide](../README.md) · [Administrator guide](ADMIN.md) · [Live validation](VALIDATION.md)

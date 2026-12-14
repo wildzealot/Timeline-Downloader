@@ -117,21 +117,33 @@ export function Readiness({ connected, assessment, history, open, help }: Props)
                 ? 'The helper is present. Sign in to test the broker and your organization’s policies.'
                 : 'Request the complete package. Browser sign-in is also available if your organization permits it.'}
             </Result>
-            <Result
-              title="Application signature"
-              status={
-                env.Signature === 'verified'
-                  ? 'Verified locally'
-                  : env.Signature === 'unsigned'
-                    ? 'Unsigned'
-                    : 'Unverified'
-              }
-              state={env.Signature === 'verified' ? 'ok' : 'attention'}
-            >
-              {env.Signature === 'verified'
-                ? 'Windows verified the executable using cached trust. Your organization still controls deployment.'
-                : 'If your organization requires signed software, request a trusted build from IT before use.'}
-            </Result>
+            {env.StoreBuild ? (
+              <Result
+                title="Package origin"
+                status={env.StoreOrigin ? 'Microsoft Store' : 'Unconfirmed'}
+                state={env.StoreOrigin ? 'ok' : 'attention'}
+              >
+                {env.StoreOrigin
+                  ? 'Windows identifies this installation as a Microsoft Store package. Your organization controls which apps you can use.'
+                  : 'Windows could not confirm a Microsoft Store installation. Verify the installation source with IT before using work data.'}
+              </Result>
+            ) : (
+              <Result
+                title="Application signature"
+                status={
+                  env.Signature === 'verified'
+                    ? 'Verified locally'
+                    : env.Signature === 'unsigned'
+                      ? 'Unsigned'
+                      : 'Unverified'
+                }
+                state={env.Signature === 'verified' ? 'ok' : 'attention'}
+              >
+                {env.Signature === 'verified'
+                  ? 'Windows verified the executable using cached trust. Your organization still controls deployment.'
+                  : 'If your organization requires signed software, request a trusted build from IT before use.'}
+              </Result>
+            )}
             <h3>
               <KeyRound />
               Microsoft access

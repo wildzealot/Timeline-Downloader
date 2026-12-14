@@ -1,12 +1,12 @@
 [Timeline Downloader](../README.md) / Maintainers
 
-# Sign a Windows preview with SignPath
+# SignPath workflow reference (inactive)
 
-The signing workflow is ready for rehearsal. A real signing run needs a Foundation-approved project, an approved certificate and a dedicated submitter account. The public 0.6.0 Preview 1 files remain unsigned. Existing downloads are never replaced by this workflow.
+The project is using the [Microsoft Store submission process](STORE.md). SignPath enrollment is unavailable. These instructions document the existing workflow for future maintainers. A real signing run needs a Foundation-approved project, an approved certificate and a dedicated submitter account. The public 0.6.0 Preview 1 files remain unsigned. Existing downloads are never replaced by this workflow.
 
 ## 1. Apply once
 
-Read the [SignPath Foundation conditions](https://signpath.org/terms) and complete the [free open-source application](https://signpath.org/apply). Use your own name, a monitored email and the correct discovery channel. Confirm the maintainer type and role assignments in the [Code signing policy](CODE_SIGNING.md). Keep work information and tenant data out of the application.
+Read the [SignPath Foundation conditions](https://signpath.org/terms) and complete the [free open-source application](https://signpath.org/apply). Use your own name, a monitored email and the correct discovery channel. Confirm the maintainer type and role assignments with the Foundation. Keep work information and tenant data out of the application.
 
 - Use [this repository](https://github.com/wildzealot/Timeline-Downloader) for the project homepage. The [downloads and policy](https://github.com/wildzealot/Timeline-Downloader#downloads-and-code-signing-policy) and [privacy policy](PRIVACY.md) are public.
 - Identify the desktop adaptation and its [upstream source](../README.md#credits). Explain the read-only investigation workflow and its limitations. Ask the Foundation to review the adapted code and eligibility.

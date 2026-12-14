@@ -28,6 +28,12 @@ var payload embed.FS
 // Set only by the signed, single-directory MSIX build.
 var enterprise, publicClient, publicTenant string
 
+// A Store build ships its helper inside the MSIX but does not lock sign-in
+// to any one tenant. This flag alone is never evidence of Store certification.
+var storeBuild string
+
+func StoreBuild() bool { return storeBuild == "true" }
+
 func Registration() (string, string) { return publicTenant, publicClient }
 
 func Managed() bool { return enterprise == "true" }

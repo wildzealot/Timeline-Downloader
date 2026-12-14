@@ -6,7 +6,7 @@ Build a timeline of Microsoft Defender XDR activity on Windows. Follow a device 
 
 [All releases](https://github.com/wildzealot/Timeline-Downloader/releases) · [Code signing policy](docs/CODE_SIGNING.md) · [Privacy policy](docs/PRIVACY.md)
 
-The project is seeking SignPath Foundation approval for future releases. See [how signing and verification work](docs/SIGNING.md).
+A [Microsoft Store MSIX build](docs/STORE.md) is in preparation. There is no certified Store release yet. The GitHub preview below remains unsigned.
 
 **[Download for Windows x64](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.6.0-preview.1/Timeline-Downloader.exe)** · [ZIP with quick start](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.6.0-preview.1/Timeline-Downloader-windows-x64.zip) · [SHA-256 checksums](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.6.0-preview.1/SHA256SUMS.txt) · [Release notes](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.6.0-preview.1)
 
@@ -41,7 +41,7 @@ Select **Import files** and choose related JSONL, NDJSON, CSV or TSV files toget
 
 ## Check readiness
 
-After software approval, open **Readiness**. It checks the Windows sign-in component, tests encrypted storage with a temporary record and checks the executable signature using local trust information. **Recheck PC** repeats these local checks without connecting to Microsoft.
+After software approval, open **Readiness**. It checks the Windows sign-in component, tests encrypted storage with a temporary record and checks the executable signature using local trust information. A Store build checks its package origin with Windows. **Recheck PC** repeats these local checks without connecting to Microsoft.
 
 - **IDs supplied** means the identifiers have the expected format. An approved managed installation supplies and locks them for you.
 - **Check 180-day history** starts a guided review with the automatic source selected. Choose a target and select **Check sources** to contact Microsoft. This step checks counts and matching dates. You can close the review without downloading event records.

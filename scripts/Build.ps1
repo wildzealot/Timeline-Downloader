@@ -3,6 +3,8 @@ param(
     [ValidateSet('Full','Helper','Desktop')][string]$Stage = 'Full',
     [switch]$SignPath,
     [switch]$Enterprise,
+    [string]$StoreIdentity,
+    [switch]$StoreRehearsal,
     [string]$PublicClientId,
     [string]$DirectoryId,
     [string]$SigningThumbprint,
@@ -10,6 +12,16 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
+$storeBuild = $PSBoundParameters.ContainsKey('StoreIdentity') -or $StoreRehearsal
+if ($storeBuild) {
+    if ($Stage -ne 'Full' -or $SignPath -or $Enterprise -or $PublicClientId -or $DirectoryId -or $SigningThumbprint -or $TimestampServer) {
+        throw 'Store builds cannot include private signing options, other release channels or a preconfigured tenant.'
+    }
+    if ($PSBoundParameters.ContainsKey('StoreIdentity')) {
+        if ($StoreRehearsal -or !$StoreIdentity) { throw 'Choose either StoreIdentity with a JSON path or StoreRehearsal.' }
+        $StoreIdentity = (Resolve-Path -LiteralPath $StoreIdentity -ErrorAction Stop).Path
+    }
+}
 if (-not $IsWindows -or $PSVersionTable.PSVersion -lt [version]'7.4') {
     throw 'Use PowerShell 7.4 or newer on Windows.'
 }
@@ -48,7 +60,15 @@ try {
     if ($Enterprise) {
         if (!$certificate.Verify()) { throw 'The selected signing certificate must be valid and trusted.' }
         . "$PSScriptRoot/Enterprise.ps1"
-        $tools = Get-EnterpriseTools
+        $tools = Get-WindowsPackagingTools
+    }
+    if ($storeBuild) {
+        . "$PSScriptRoot/Enterprise.ps1"
+        . "$PSScriptRoot/Store.ps1"
+        $identity = Read-StoreIdentity -Path $StoreIdentity -Rehearsal:$StoreRehearsal
+        $version = Get-StorePackageVersion
+        $tools = Get-WindowsPackagingTools -PackOnly
+        $extra = @('-ldflags', '-X timeline-downloader/internal/winlogin.storeBuild=true')
     }
     $broker = 'internal/winlogin/payload/Timeline.SignIn.exe'
     Push-Location windows-sso
@@ -86,11 +106,18 @@ try {
     & "$PSScriptRoot/Notices.ps1"
     npm.cmd --prefix frontend run build
     go test -count=1 ./...
+    if ($storeBuild) {
+        go test -count=1 -ldflags $extra[1] -run '^TestStoreBuildPolicy$' -v .
+    }
     go vet ./...
     go run github.com/wailsapp/wails/v2/cmd/wails@v2.17.2 build -s -skipbindings -m -platform windows/amd64 -webview2 browser -trimpath -nocolour @extra
     $exe = 'Timeline-Downloader.exe'
     Assert-TimelineMetadata "build/bin/$exe" desktop
     [TimelineRelease]::VerifyEmbedded((Get-Item -LiteralPath "build/bin/$exe").FullName, (Get-Item -LiteralPath $broker).FullName)
+    if ($storeBuild) {
+        New-StorePackage -Tools $tools -Executable "build/bin/$exe" -Broker $broker -Identity $identity -Version $version -Rehearsal:$StoreRehearsal
+        return
+    }
     if ($Enterprise) {
         Set-EnterpriseSignature $tools "build/bin/$exe" $SigningThumbprint $TimestampServer
         New-EnterpriseInstaller $tools "build/bin/$exe" $broker $certificate $TimestampServer
