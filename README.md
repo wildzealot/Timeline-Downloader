@@ -6,6 +6,8 @@ Build a timeline of Microsoft Defender XDR activity on Windows. Follow a device 
 
 **New in 0.8.2** · Open **Readiness → Offline checks** to test this PC before signing in. The app automatically imports eight sample events, checks investigation tools, saves and reopens an encrypted case, verifies a filtered export and removes the temporary files. [Try the same investigation yourself](docs/OFFLINE.md).
 
+**Testing on a work laptop?** [Follow the 0.8.2 checklist](docs/pilot/README.md) to check the download, confirm all seven event categories and save a short report locally. You can also record a launch block. Use only approved software and sample data.
+
 [All releases](https://github.com/wildzealot/Timeline-Downloader/releases) · [Code signing policy](docs/CODE_SIGNING.md) · [Privacy policy](docs/PRIVACY.md)
 
 A [Microsoft Store MSIX build](docs/STORE.md) is in preparation. There is no certified Store release yet. The GitHub release below remains unsigned.

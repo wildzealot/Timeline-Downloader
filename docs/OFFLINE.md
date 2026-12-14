@@ -4,6 +4,8 @@
 
 Use an approved Windows x64 PC with WebView2. The GitHub application and sign-in helper are unsigned. Follow your organization's software policy if Windows prevents launch.
 
+For a work laptop, [use the 0.8.2 checklist and report](pilot/README.md). It includes the sample below. Paste the five outcomes or record where you stopped. Share only the resulting text through an approved internal channel.
+
 ## Start with the automatic checks
 
 1. Open **Readiness**. Expand **Offline checks**. The app uses its own copy of eight synthetic events. Your current investigation stays open.

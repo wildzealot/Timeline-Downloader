@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>Work laptop check · Timeline Downloader 0.8.2</title>
+<style>
+  :root { color-scheme:light; font:16px/1.5 "Segoe UI",sans-serif; color:#13213a; background:#f2f6fb }
+  * { box-sizing:border-box }
+  body,h1,h2,p { margin:0 }
+  [hidden] { display:none !important }
+  header { background:#131f38; color:white }
+  .frame { max-width:1150px; margin:auto; padding:0 28px }
+  header .frame { display:flex; align-items:center; gap:12px; height:58px; font-size:21px; font-weight:650; letter-spacing:-.45px }
+  header small { margin-left:auto; color:#d4dfef; font-size:15px; font-weight:500; letter-spacing:0 }
+  h1 { font-size:clamp(26px,3.2vw,35px); line-height:1.2; letter-spacing:-1px; margin:26px 0 7px }
+  h2,summary { font-size:19px; font-weight:650; letter-spacing:-.35px; line-height:1.35 }
+  p { color:#415472 }
+  strong { color:#13213a }
+  .grid { display:grid; grid-template-columns:1.36fr 1fr; gap:22px; align-items:start; margin:22px 0 32px }
+  .card { min-width:0; border:1px solid #c1cfe2; background:#fff; border-radius:10px }
+  section,details,aside { padding:21px 24px }
+  section+section,section+details { border-top:1px solid #d7e0ed }
+  h2 { display:flex; gap:11px; align-items:center }
+  .num { display:grid; place-items:center; width:29px; height:29px; flex:none; background:#dbf6f3; color:#006763; font-size:16px; border-radius:50% }
+  section p,details p { margin:9px 0 12px }
+  .small,small,button,select,input,textarea { font:inherit; font-size:14px }
+  .small,small { color:#50627e }
+  .hint { margin:8px 0 0 }
+  input,select,textarea { max-width:100%; background:#fff; color:inherit }
+  textarea,select { width:100%; padding:9px 10px; border:1px solid #94aac6; border-radius:6px }
+  textarea { resize:vertical; display:block }
+  textarea::placeholder { color:#536481 }
+  textarea[readonly] { background:#f2f8f8 }
+  select { text-overflow:ellipsis; cursor:pointer }
+  label { display:block; margin:12px 0 6px; font-size:15px; font-weight:600; color:#263b57 }
+  summary { cursor:pointer; color:#006e6b; font-size:17px }
+  button { cursor:pointer; border-radius:6px; font-weight:600; padding:9px 14px; border:1px solid #a4b9d1; color:#152845; background:white }
+  button.primary { color:#fff; background:#007671; border-color:#007671 }
+  button:hover { background:#edf6fa }
+  button.primary:hover { background:#005c59 }
+  button:disabled { cursor:default; opacity:.5 }
+  :focus-visible { outline:3px solid #2466ab; outline-offset:3px }
+  .actions { display:flex; gap:9px; flex-wrap:wrap; align-items:center; margin:15px 0 5px }
+  .link { padding:4px 0; border:0; background:none; text-decoration:underline; text-underline-offset:3px; color:#006e6b }
+  .ok { color:#006c65 }
+  .warn { color:#944406 }
+  .status { font-weight:650; margin:13px 0 10px; padding:10px 12px; background:#edf3fa; border-radius:6px }
+  .status.ok { background:#dff6f1 }
+  .status.warn { background:#fff0dc }
+  aside { position:sticky; top:14px }
+  pre { font:14px/1.55 "Segoe UI",sans-serif; color:#273d5a; white-space:pre-wrap; overflow-wrap:anywhere; margin:12px 0; padding:0 0 14px; border-bottom:1px solid #d7e0ed; user-select:all }
+  .row { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:8px 0 }
+  .row label { margin:0; font-size:14px }
+  .row select { width:138px; flex:none; padding:6px }
+  .row p { margin:0 }
+  .task { margin-top:17px; border-top:1px solid #dae3ee; padding-top:12px }
+  .task p { margin:0 0 6px; font-size:15px }
+  .task label { margin:0 0 7px }
+  noscript { display:block; padding:16px 0 }
+  @media(max-width:880px) {
+    .grid { grid-template-columns:1fr; gap:15px }
+    .frame { padding:0 16px }
+    aside { position:static }
+    section,details,aside { padding:18px }
+    header .frame { font-size:18px; gap:8px }
+  }
+  @media(max-width:450px) {
+    .row { flex-wrap:wrap }
+    .row select { width:100% }
+    h2 { font-size:18px }
+    header small { font-size:13px }
+  }
+  @media(max-height:850px) { aside { position:static } }
+  @media print {
+    header,main>h1,main>p,.steps,aside>*:not(pre) { display:none }
+    body,.grid,.card { display:block; margin:0; border:0; padding:0; background:white }
+    pre { font-size:12pt; color:black; border:0 }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="frame">
+    <svg aria-hidden="true" width="29" height="29" viewBox="0 0 30 30" fill="none" stroke="#04dfd4" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 3v23h24M11 7h13m-13 6h8m-5 6h10"/>
+    </svg>
+    Timeline Downloader <small>0.8.2</small>
+  </div>
+</header>
+<main class="frame">
+  <h1>Work laptop check</h1>
+  <p>Use this unsigned build only if your organization allows it. <strong>Stay signed out and use sample data only.</strong></p>
+  <noscript>Interactive reporting is unavailable. If the app is approved, open Readiness → Offline checks and share only the copied summary internally. If blocked, stop and contact IT.</noscript>
+  <div class="grid">
+    <div class="card steps">
+      <section>
+        <h2><span class="num">1</span> Open the approved copy</h2>
+        <p>Use the 0.8.2 Windows x64 app. If you have the app ZIP, choose <strong>Extract All</strong>. You can check the file before opening <strong>Timeline-Downloader.exe</strong>.</p>
+        <button id="pick" type="button" aria-describedby="fileNote">Check app ZIP or EXE</button> <small>Optional</small>
+        <input hidden type="file" id="file" accept=".zip,.exe" aria-label="App ZIP or EXE">
+        <p id="fileNote" role="status" class="small hint">Compares the file locally with the published SHA-256. A match does not grant IT approval.</p>
+        <label for="stop">If you can’t proceed, stop here and choose the reason</label>
+        <select id="stop" autocomplete="off">
+          <option value="">No problem reported</option>
+          <option>Waiting for IT approval</option>
+          <option>Download blocked or failed</option>
+          <option>Could not extract the ZIP</option>
+          <option>Windows cannot access the specified device, path, or file</option>
+          <option>Security or organization warning at launch</option>
+          <option>App closed or did not open</option>
+          <option>Wrong app version</option>
+          <option>Readiness or offline checks unavailable</option>
+          <option>Results could not be copied or recorded</option>
+        </select>
+        <p id="hold" class="warn hint" hidden>Stop and share the report internally. Leave Windows protections in place. Ask IT to review the issue.</p>
+      </section>
+      <section id="checks">
+        <h2><span class="num">2</span> Run the five offline checks</h2>
+        <p>Open <strong>Readiness → Offline checks</strong>. The app tests eight synthetic events automatically. Choose <strong>Copy offline results</strong>.</p>
+        <label for="paste">Paste the 0.8.2 summary here</label>
+        <textarea id="paste" autocomplete="off" spellcheck="false" rows="2" placeholder="Click here and press Ctrl + V" aria-describedby="feedback"></textarea>
+        <p id="feedback" class="hint small" role="status">Only the five outcomes are kept. Never paste work data.</p>
+        <button id="toggle" type="button" class="link" aria-controls="manual" aria-expanded="false">Enter the five results by hand</button>
+        <div id="manual" hidden></div>
+      </section>
+      <details id="hands">
+        <summary>Try the sample investigation</summary>
+        <p>Save any open work first. Use only the <strong>timeline.jsonl</strong> from the checklist ZIP. Record how each task went.</p>
+        <div class="task">
+          <label for="coverage">Import files → timeline.jsonl → Coverage</label>
+          <p>Look for 2 Process events and 1 each in Network, File, Sign-in, Registry, Other and Alert. Choose the result below.</p>
+        </div>
+        <p class="small">The remaining four tasks are optional.</p>
+        <div class="task">
+          <label for="process">Network → initiating process</label>
+          <p>Follow 192.0.2.9 on port 443 to report.exe, process ID 462.</p>
+        </div>
+        <div class="task">
+          <label for="task">Threat Hunting → Guided hunts → Scheduled task changes → Open hunt</label>
+          <p>Find Daily report and its action <strong>summary.exe --daily</strong>. Read the recorded action only.</p>
+        </div>
+        <div class="task">
+          <label for="reopen">Timeline → Coverage → Other</label>
+          <p>Bookmark the task and add a fictional note. Save a new case, then use Investigations → Open case under the same Windows profile. Check the bookmark and note.</p>
+        </div>
+        <div class="task">
+          <label for="filter">Select Network → Export</label>
+          <p>Look for 1 filtered event and 7 excluded. You can cancel without writing a file.</p>
+        </div>
+      </details>
+    </div>
+    <aside class="card" aria-label="Report">
+      <h2><span class="num">3</span> Save the test report</h2>
+      <p id="status" class="status" role="status">Waiting for results</p>
+      <pre id="report" tabindex="0" aria-label="Report text"></pre>
+      <p class="small" id="next"></p>
+      <div class="actions">
+        <button id="save" type="button" class="primary" disabled>Save report (.txt)</button>
+        <button id="copy" type="button" disabled>Copy report</button>
+      </div>
+      <p id="action" class="small" role="status"></p>
+      <p class="small hint">Share only this report through an approved internal channel. This page sends nothing. Closing it clears your entries.</p>
+    </aside>
+  </div>
+</main>
+<script>
+'use strict'
+const el = id => document.getElementById(id)
+const names = ['Import and coverage', 'Evidence and hunting', 'Encrypted case storage', 'Filtered export', 'Temporary files']
+const outcomes = ['Passed', 'Failed', 'Skipped']
+const tasks = {coverage:'Coverage', process:'Network and process', task:'Scheduled task action', reopen:'Bookmark and note', filter:'Export selection'}
+const coverage = ['Not tried', 'All seven categories and counts match', 'Only Process appears', 'Other counts or categories differ', 'Could not import or find Coverage']
+const states = ['Not tried', 'Completed independently', 'Needed help', 'Could not complete']
+const hashes = {
+  zip: '5dbfbf7d3ac54158241be6fa546abf18c53cb5c0cf7c9759f17a4b7fe0683748',
+  exe: 'e122faedc32645cf2e49c90f0d8fccaa43db43ed334f17ff920eba0f0b72e09b'
+}
+let fileState = 'Not checked'
+let filePending = false
+let fileProblem = false
+let request = 0
+let imported = null
+let manual = false
+let rejected = false
+
+function addList(container, id, choices) {
+  const select = document.createElement('select')
+  select.id = id
+  select.autocomplete = 'off'
+  choices.forEach(choice => select.add(new Option(choice, choice)))
+  select.onchange = render
+  container.append(select)
+}
+names.forEach((name, i) => {
+  const row = document.createElement('div')
+  row.className = 'row'
+  const label = document.createElement('label')
+  label.htmlFor = 'result' + i
+  label.textContent = name
+  row.append(label)
+  addList(row, label.htmlFor, ['Unrecorded', ...outcomes])
+  el('manual').append(row)
+})
+for (const id of Object.keys(tasks)) {
+  addList(document.querySelector('label[for="' + id + '"]').parentElement, id, id === 'coverage' ? coverage : states)
+}
+
+// Keep only known outcomes. Never echo a pasted line, file name or exception.
+function parseSummary(raw) {
+  if (raw.length > 1024) return null
+  const lines = raw.trim().split(/\r?\n/)
+  if (lines.length !== 7 ||
+      lines[6] !== 'Synthetic records only. Microsoft access and device approval require separate checks.') return null
+  const values = names.map((name, i) => outcomes.find(state => lines[i + 1] === name + ' - ' + state))
+  const passed = values.filter(value => value === 'Passed').length
+  if (values.includes(undefined) ||
+      lines[0] !== 'Timeline Downloader 0.8.2 | Offline checks | ' + passed + ' of 5 passed') return null
+  return values
+}
+
+function resetTasks() {
+  el('hands').open = false
+  for (const id of Object.keys(tasks)) el(id).selectedIndex = 0
+}
+function clearChecks() {
+  imported = null
+  rejected = false
+  el('paste').value = ''
+  names.forEach((_, i) => { el('result' + i).selectedIndex = 0 })
+  resetTasks()
+}
+function accept(raw) {
+  clearChecks()
+  imported = parseSummary(raw)
+  rejected = !imported
+  render()
+}
+el('paste').onpaste = event => {
+  event.preventDefault()
+  accept(event.clipboardData?.getData('text/plain') || '')
+}
+el('paste').oninput = () => accept(el('paste').value)
+el('paste').ondrop = event => event.preventDefault()
+el('toggle').onclick = () => {
+  clearChecks()
+  manual = !manual
+  render()
+  el(manual ? 'result0' : 'paste').focus()
+}
+el('stop').onchange = () => {
+  clearChecks()
+  manual = false
+  render()
+}
+el('pick').onclick = () => el('file').click()
+el('file').onchange = async event => {
+  const file = event.target.files[0]
+  if (!file) return
+  const job = ++request
+  el('file').value = ''
+  clearChecks()
+  fileProblem = false
+  filePending = true
+  fileState = 'Checking…'
+  render()
+  const ext = file.name.split('.').pop().toLowerCase()
+  let result = 'Select the app ZIP or EXE'
+  let problem = true
+  if (ext === 'zip' || ext === 'exe') {
+    try {
+      let digest = ''
+      if (file.size === (ext === 'zip' ? 42451160 : 59650560)) {
+        const bytes = await crypto.subtle.digest('SHA-256', await file.arrayBuffer())
+        digest = Array.from(new Uint8Array(bytes), n => n.toString(16).padStart(2, '0')).join('')
+      }
+      problem = digest !== hashes[ext]
+      result = ext.toUpperCase() + (problem ? ' did not match 0.8.2' : ' matches published 0.8.2')
+    } catch {
+      result = 'Unable to verify the selected file'
+    }
+  }
+  if (job !== request) return
+  filePending = false
+  fileProblem = problem
+  fileState = result
+  render()
+}
+
+function render() {
+  const reason = el('stop').value
+  const stopped = Boolean(reason || fileProblem)
+  const blocked = stopped || filePending
+  const values = manual ? names.map((_, i) => el('result' + i).value) : imported
+  const entered = values?.filter(value => outcomes.includes(value)).length || 0
+  const passed = values?.filter(value => value === 'Passed').length || 0
+  const complete = entered === names.length
+  const good = !blocked && passed === names.length
+  const problem = values?.some(value => value === 'Failed' || value === 'Skipped')
+  if (!good) resetTasks()
+  const attempts = Object.keys(tasks).filter(id => el(id).selectedIndex > 0)
+  const mismatch = el('coverage').selectedIndex >= 2
+  const issue = attempts.some(id => el(id).value === 'Could not complete')
+  const help = attempts.some(id => el(id).value === 'Needed help')
+
+  el('checks').hidden = blocked
+  el('hands').hidden = !good
+  el('hold').hidden = !stopped
+  el('fileNote').className = 'small hint' + (fileProblem ? ' warn' : fileState.includes('matches') ? ' ok' : '')
+  el('fileNote').textContent = fileState === 'Not checked'
+    ? 'Compares the file locally with the published SHA-256. A match does not grant IT approval.'
+    : fileState + (fileProblem ? '. Do not open this file.' : filePending ? '' : '. IT approval still applies.')
+  el('manual').hidden = !manual
+  el('toggle').setAttribute('aria-expanded', String(manual))
+  el('toggle').textContent = manual ? 'Switch to pasting results' : 'Enter the five results by hand'
+  el('paste').hidden = manual
+  document.querySelector('[for="paste"]').hidden = manual
+  el('feedback').className = 'small hint' + (rejected ? ' warn' : '')
+  el('feedback').textContent = rejected ? 'Unrecognized summary. Paste only the full 0.8.2 offline results, or enter each row below.'
+    : manual ? 'Match each row shown in Readiness. Leave missing rows unrecorded.'
+    : imported ? 'Five outcomes recorded. A new paste replaces this report.'
+    : 'Only the five outcomes are kept. Never paste work data.'
+  el('paste').placeholder = imported ? 'Results added to the report' : 'Click here and press Ctrl + V'
+
+  const summary = filePending ? 'Checking file…' : stopped ? 'Stopped before results'
+    : rejected ? 'Summary not recognized' : !entered ? 'Waiting for results'
+    : !complete ? 'Partial results · ' + entered + ' of 5 recorded'
+    : passed + ' of 5 passed' + (mismatch ? ' · Check coverage' : issue ? ' · Task blocked' : help ? ' · Help needed' : '')
+  const why = filePending ? 'Wait for the file check before opening the app.'
+    : stopped ? 'Send this report to IT. The message alone cannot identify the cause.'
+    : rejected ? 'The previous results were cleared. No pasted text was retained.'
+    : problem ? 'Report the failed or skipped rows. Readiness provides guidance for each one.'
+    : !complete ? 'Paste the results or record the stopping point in step 1.'
+    : mismatch ? 'The sample view needs review even though the automated checks passed. Share this report.'
+    : issue || help ? 'Include the task results when sharing your report.'
+    : attempts.length ? 'Your report includes the hands-on results.'
+    : 'Open Try the sample investigation to check all seven categories before sharing.'
+  el('status').className = 'status' + (stopped || rejected || problem || mismatch || issue || help ? ' warn' : good ? ' ok' : '')
+  el('status').textContent = summary
+  el('next').textContent = why
+  const lines = ['Timeline Downloader · Target 0.8.2 · Offline only', summary,
+    'File check — ' + fileState]
+  if (reason) lines.push('Stopped — ' + reason)
+  if (!blocked) {
+    if (entered) lines.push('Source — ' + (manual ? 'Manual entry' : 'Pasted 0.8.2 summary'))
+    lines.push('', ...names.map((name, i) => name + ' — ' + (values?.[i] || 'Unrecorded')))
+  } else lines.push('Offline checks — No results recorded')
+  lines.push('', 'Sample investigation — ' + attempts.length + ' of 5 tried')
+  if (attempts.length) {
+    for (const id of Object.keys(tasks)) lines.push(tasks[id] + ' — ' + el(id).value)
+  }
+  lines.push('', 'Outside scope — Microsoft sign-in, live collection, retention and device approval.')
+  el('report').textContent = lines.join('\n')
+  el('save').disabled = el('copy').disabled = filePending || (!stopped && !entered)
+  el('action').textContent = ''
+}
+
+el('save').onclick = () => {
+  const blob = new Blob(['\ufeff', el('report').textContent.replace(/\n/g, '\r\n') + '\r\n'], {type:'text/plain;charset=utf-8'})
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(blob)
+  link.download = 'Timeline-Downloader-0.8.2-offline-report.txt'
+  document.body.append(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000)
+  el('action').textContent = 'Check your downloads. If saving is unavailable, use Copy report.'
+}
+el('copy').onclick = async () => {
+  const report = el('report')
+  const text = report.textContent
+  try {
+    await navigator.clipboard.writeText(text)
+    if (report.textContent === text) el('action').textContent = 'Report copied.'
+  } catch {
+    if (report.textContent !== text) return
+    report.focus()
+    const range = document.createRange()
+    range.selectNodeContents(report)
+    window.getSelection().removeAllRanges()
+    window.getSelection().addRange(range)
+    el('action').textContent = 'Report selected. Press Ctrl + C if permitted.'
+  }
+}
+render()
+</script>
+</body>
+</html>
