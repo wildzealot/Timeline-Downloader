@@ -1,7 +1,7 @@
 import { AccessHelp, guideFor, issueSummary, WorkAccess } from './access'
 import { fromCoverage, HistoryByTable } from './history'
 import { CompareCoverage } from './comparison'
-import { graphThrottled, onlyCategory, scopeAdvice } from './coverage'
+import { categoryPending, graphThrottled, onlyCategory, scopeAdvice } from './coverage'
 import notices from './notices.txt?raw'
 import { version } from '../package.json'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -169,6 +169,7 @@ export function FilterForm({ filter, apply }: { filter: Filter; apply: (arg: Par
 
 export function Coverage({
   report: r,
+  status,
   showCategory,
   prepare,
   retry,
@@ -181,6 +182,7 @@ export function Coverage({
   compare,
 }: {
   report: Report
+  status?: ReactNode
   showCategory: (kind: string) => void
   prepare: () => void
   retry: () => void
@@ -203,6 +205,7 @@ export function Coverage({
       </h3>
       <p>{range(r.Start, r.End)}</p>
       {r.Scope && <p>{r.Scope}</p>}
+      {status}
       <section aria-label="Events by category">
         <h3>Events by category</h3>
         <p>Entire timeline, including undated events. Select a count to view it with filters cleared.</p>
@@ -213,21 +216,10 @@ export function Coverage({
                 {k && <i />}
                 {k || 'All'}
               </span>
-              <b>{num(k ? (r.CategoryCounts?.[k] ?? 0) : r.Rows)}</b>
+              <b>{k && categoryPending(r, k) ? 'Pending' : num(k ? (r.CategoryCounts?.[k] ?? 0) : r.Rows)}</b>
             </button>
           ))}
         </div>
-        {r.RecoveryID && (
-          <div className="coverage-retry" role="status">
-            <button className="primary" onClick={investigate}>
-              View recovery queue <ArrowRight />
-            </button>
-            <p>
-              Verified events are ready to investigate. The app will retry eligible work in a separate
-              snapshot while connected. Open the updated snapshot in Investigations when it is ready.
-            </p>
-          </div>
-        )}
         {throttled && !r.RecoveryID && (
           <p className="notice" role="status">
             <b>Microsoft Graph limited the collection.</b> {only && 'Only ' + only + ' events were saved. '}
@@ -235,7 +227,7 @@ export function Coverage({
             waits automatically if Graph limits requests again.
           </p>
         )}
-        {only && !throttled && (
+        {only && !throttled && !r.RecoveryID && (
           <p className="notice">
             <b>Only {only} events were found.</b> {scopeAdvice(r)}
           </p>
@@ -421,6 +413,12 @@ export function ExportForm({
 
 export function Busy({ progress: p, collection }: { progress: Progress | null; collection: boolean }) {
   const [stopping, setStopping] = useState(false)
+  const [elapsed, setElapsed] = useState(0)
+  useEffect(() => {
+    const start = Date.now()
+    const tick = window.setInterval(() => setElapsed(Math.floor((Date.now() - start) / 1000)), 1000)
+    return () => window.clearInterval(tick)
+  }, [])
   return (
     <div className="busy" role="status">
       <p>
@@ -429,11 +427,22 @@ export function Busy({ progress: p, collection }: { progress: Progress | null; c
       </p>
       {p && (
         <>
-          <progress max={p.Total} value={p.Done} />
+          {p.Total ? <progress max={p.Total} value={p.Done} /> : <progress />}
           <p>
-            {num(p.Done)} of {num(p.Total)} processed · {eventsLabel(p.Rows)}
+            {p.Total > 0 && (
+              <>
+                {num(p.Done)} of {num(p.Total)} processed ·{' '}
+              </>
+            )}
+            {eventsLabel(p.Rows)}
           </p>
         </>
+      )}
+      {collection && (
+        <small aria-live="off">
+          {Math.floor(elapsed / 60)}m {elapsed % 60}s elapsed · Large intervals split into smaller requests.
+          Verified intervals are saved automatically.
+        </small>
       )}
       <footer>
         <button

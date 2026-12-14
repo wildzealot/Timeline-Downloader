@@ -92,13 +92,16 @@ func (h *huntingSession) Query(ctx context.Context, q string, from, to time.Time
 			}
 			h.notify(h.name, h.done, h.total, h.rows)
 		}
-		// Allow a short initial burst, then one request every two seconds.
-		// Long-running requests naturally replenish the allowance.
+		// Space queued calls even after a slow response or a long review.
+		// An idle desktop must not accumulate a burst of request credits.
 		if err := waitUntil(ctx, pace.next); err != nil {
 			return nil, err
 		}
 		if floor := time.Now().Add(-8 * time.Second); pace.next.Before(floor) {
 			pace.next = floor
+		}
+		if durable(ctx) && pace.next.Before(time.Now()) {
+			pace.next = time.Now()
 		}
 		pace.next = pace.next.Add(time.Duration(2+pace.slowdown) * time.Second)
 		rows, err := h.client.querySchema(ctx, q, from, to, h.schema)

@@ -1,8 +1,12 @@
 [Timeline Downloader](../README.md) / Collection recovery
 
-# Recover a collection in 0.8.2
+# Automatic recovery in 0.8.3
 
-Open **Investigations → Recovery queue**. Expand **Progress by table** to see which tables have saved events and which still have gaps. **Count unknown** means a query did not finish. An empty result means the service returned zero matching rows for the interval it could read.
+**Keep the app open and connected.** Once you approve a collection, the app automatically saves verified intervals, waits out service limits and resumes missing work. You can keep using the timeline. A new collection would repeat source checks and could consume more of your organization's quota.
+
+The status bar shows the current task, how many events have been saved, and the initial match count when available. That count is an estimate from the source check. Late arrivals, retention and changing access can affect the final total. When a service asks the app to wait, a countdown shows the earliest eligible retry. A new limit may move that time. The local queue checks for eligible work every 12 seconds.
+
+**Pending** means a category with no saved events has at least one retryable interval. A nonzero count can also be partial. **Coverage** identifies the incomplete intervals. In **Investigations → Recovery queue**, expand **Progress by table** for more detail. **Count unknown** means a query did not finish. A successful empty result means the service returned zero matching rows for that interval.
 
 | Situation | What to do |
 | --- | --- |
@@ -10,11 +14,13 @@ Open **Investigations → Recovery queue**. Expand **Progress by table** to see 
 | **Waiting** | Keep the app open and connected. Hunting, archive queries and alert details have separate retry times, shown in local time. You can investigate the events already saved. |
 | **Reconnect** | Connect the same account, directory and sign-in method. Re-enable alert details if the case requires them. Reopening the app alone does not sign you in. |
 | **Paused** | Choose **Resume** when ready. Previously committed windows are skipped and Microsoft’s retry time still applies. |
-| **Ready** | Save any new notes in the current case first. Choose **Open updated case**. Check **Coverage** before drawing conclusions. |
+| **Ready** | The matching open timeline refreshes automatically. If you switched cases, save your edits and choose **Open updated case** in Investigations. |
 | **Review** | Open the snapshot. Inspect failed intervals, table access, retention and alert warnings. Resolve the issue, dismiss the queue entry and use **Retry gaps** if appropriate. |
 | An older case has no queue entry | Open **Coverage** and use **Connect and retry gaps** or **Retry gaps**. The new build saves the recovery request. |
 
-The working copy and the recovery snapshot are separate. Annotations saved before a retry travel with that case. Later edits in an open copy stay there. Save them before switching snapshots. An extra file chosen at collection time is a point-in-time copy. Automatic recovery writes to the local library.
+The collector updates a separate encrypted checkpoint. After a recovery pass the active timeline adopts the new records automatically, including while **Coverage** is open. A dialog for editing or exporting can defer the refresh. The app checks the owner, scope, prior event IDs, sources and record hashes before carrying your notes, bookmarks, findings and saved searches forward. A failed check leaves your open case intact and displays a warning. **Save case** to keep edits before closing or switching. A previously exported file or a second copy chosen at collection time stays unchanged.
+
+**Upgrading from 0.8.2?** Use the same Windows profile. After a restart, reconnect using the original account and sign-in method. An existing approved queue entry can continue. Open its local snapshot to see progress in the timeline. Earlier snapshots may lack an initial match count.
 
 **Pause** stops automatic work. **Dismiss and keep case** removes the queue entry. The local case remains under **Local snapshots**. Stop a schedule or folder monitor before deleting its snapshot.
 
@@ -27,7 +33,7 @@ If one case is busy in another instance, the collector checks for other eligible
 ## What the collector checks
 
 - The app saves the approved scope before its first collection request. Each verified interval is encrypted on this PC. After interruption, it checks the case owner, scope, saved records and interval sequence before continuing.
-- Requests rotate among tables. The planner alternates the oldest and newest windows. When a large response needs subdivision, other tables get a turn first.
+- Requests rotate among tables. The planner alternates the oldest and newest windows. For large Graph tables it uses matching source counts to size smaller intervals before downloading. Each interval still gets a fresh daily count. Retries reuse the smaller boundaries recorded in incomplete intervals and skip verified work.
 - Microsoft can throttle a tenant for an extended period. The app follows [Microsoft Graph retry guidance](https://learn.microsoft.com/en-us/graph/throttling), uses increasing delays when a retry time is absent and slows the request rate after throttling. A retry time is the earliest eligible attempt. It cannot guarantee uninterrupted delivery.
 - The app avoids concurrent collection of the same target and table selection. Overlapping active requests with that selection are held for the same account. Completed windows within the case are subtracted before requesting data. Different target lists or different table selections can still overlap.
 - The collector compares returned rows with source counts by UTC day inside each interval before saving it. Mismatches get up to three automatic recovery rounds. The separate **Compare counts** action can check for later changes. Matching totals cannot prove identity of individual events or completeness of upstream sensor data.

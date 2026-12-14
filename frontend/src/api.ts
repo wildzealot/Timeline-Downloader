@@ -80,6 +80,7 @@ export type Report = {
   Undated: number
   Issues: number
   Sources: {
+    Retryable?: boolean
     Name: string
     From: string
     To: string
@@ -261,6 +262,7 @@ interface Desktop {
   WatchStream(): Promise<void>
   StopStream(): Promise<void>
   Recoveries(): Promise<import('./recovery').Recovery[]>
+  SyncRecovery(id: string): Promise<Report | null>
   RecoveryAction(id: string, action: string): Promise<void>
   Readiness(): Promise<Environment>
   CompareCounts(): Promise<Report>

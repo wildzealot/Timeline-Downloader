@@ -336,6 +336,9 @@ func (a *App) OpenCase(id string) (timeline.Report, error) {
 	}
 	if err == nil && id != "" {
 		if j, e := readRecovery(filepath.Dir(path), strings.TrimSuffix(id, ".tdcase")); e == nil && j.active() {
+			a.mu.Lock()
+			a.followID, a.followed = j.ID, j.Updated
+			a.mu.Unlock()
 			report.RecoveryID = j.ID
 		}
 	}
@@ -468,6 +471,9 @@ func (a *App) download(ctx context.Context, c *defender.Client, scope defender.S
 		a.mu.Unlock()
 	}
 	if runErr == nil && job.active() && job.Owner != "" {
+		a.mu.Lock()
+		a.followID, a.followed = id, job.Updated
+		a.mu.Unlock()
 		result.RecoveryID = id
 	}
 	return result, runErr

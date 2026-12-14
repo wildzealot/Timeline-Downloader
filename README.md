@@ -4,20 +4,20 @@ Build a timeline of Microsoft Defender XDR activity on Windows. Follow a device 
 
 ## Downloads and code signing policy
 
-**New in 0.8.2** · Open **Readiness → Offline checks** to test this PC before signing in. The app automatically imports eight sample events, checks investigation tools, saves and reopens an encrypted case, verifies a filtered export and removes the temporary files. [Try the same investigation yourself](docs/OFFLINE.md).
+**New in 0.8.3** · When Microsoft Graph limits requests, keep the app open and connected. An approved collection waits, resumes missing intervals and updates the open timeline automatically. You can keep investigating. The status bar shows saved events, initial matches, current work and the next eligible retry in local time. [How recovery works](docs/RECOVERY.md)
 
-**Testing on a work laptop?** [Follow the 0.8.2 checklist](docs/pilot/README.md) to check the download, confirm all seven event categories and save a short report locally. You can also record a launch block. Use only approved software and sample data.
+**Testing on a work laptop?** [Follow the 0.8.3 checklist](docs/pilot/README.md) to check the download, confirm all seven event categories and save a short report locally. You can also record a launch block. Use only approved software and sample data.
 
 [All releases](https://github.com/wildzealot/Timeline-Downloader/releases) · [Code signing policy](docs/CODE_SIGNING.md) · [Privacy policy](docs/PRIVACY.md)
 
 A [Microsoft Store MSIX build](docs/STORE.md) is in preparation. There is no certified Store release yet. The GitHub release below remains unsigned.
 
-**[Download 0.8.2 for Windows x64 · ZIP with quick start](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.8.2/Timeline-Downloader-windows-x64.zip)** · [Standalone EXE](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.8.2/Timeline-Downloader.exe) · [SHA-256 checksums](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.8.2/SHA256SUMS.txt) · [Release notes](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.8.2)
+**[Download 0.8.3 for Windows x64 · ZIP with quick start](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.8.3/Timeline-Downloader-windows-x64.zip)** · [Standalone EXE](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.8.3/Timeline-Downloader.exe) · [SHA-256 checksums](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.8.3/SHA256SUMS.txt) · [Release notes](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.8.3)
 
 > [!IMPORTANT]
-> **0.8.2 is unsigned.** Use it only if your organization permits it. If Windows blocks the app, give IT the [release notes and checksums](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.8.2). If signing is required, see the [managed installation guide](docs/ADMIN.md#build-a-signed-managed-installer). Live customer approval, sign-in, scheduled runs and 180-day coverage still need [tenant validation](docs/VALIDATION.md).
+> **0.8.3 is unsigned.** Use it only if your organization permits it. If Windows blocks the app, give IT the [release notes and checksums](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.8.3). If signing is required, see the [managed installation guide](docs/ADMIN.md#build-a-signed-managed-installer). Live customer approval, sign-in, scheduled runs and 180-day coverage still need [tenant validation](docs/VALIDATION.md).
 
-**Only Process events?** Reopen your case and check **Coverage**. If Microsoft Graph limited the collection, choose **Connect and retry gaps** or **Retry gaps**. [Recover an incomplete timeline](#seeing-only-process-events)
+**Only Process events?** Open **Coverage**. A category marked **Pending** still has a queued interval to check. Keep the app connected while it retries. If a previous build left a queued case, reconnect with the same account and open the matching local snapshot. [Recover an incomplete timeline](#seeing-only-process-events)
 
 Open [Threat Hunting](docs/HUNTING-ROADMAP.md) to review prioritized findings, trace an event, check a local indicator list, compare network baselines or run a scoped KQL query.
 
@@ -68,7 +68,7 @@ Open the original file or reopen the saved case in the current version. The app 
 
 | What you see | What to do |
 | --- | --- |
-| Microsoft Graph limited the collection | Choose **Connect and retry gaps** or **Retry gaps** in Coverage. Use the same account and sign-in method. The app keeps verified records, requests missing intervals and displays the next automatic retry time if Graph asks it to wait. |
+| Microsoft Graph limited the collection | Keep the app open and connected. Watch the countdown and the events saved. Queued collections resume automatically. For an older case without a queue entry, choose **Connect and retry gaps** or **Retry gaps** once. |
 | Coverage shows Network or File events but the timeline shows zero | Select that count in **Coverage**. This clears searches, record selections and date filters and opens that category. |
 | Only Process has records in an import | Check for skipped rows and excluded files. If the export was filtered, choose **Export → Entire timeline** in the original case or import related files together. |
 | You want to check Defender for missing activity | Save your case and choose **Coverage → Prepare full device collection**. Review the device names and UTC range, then choose **Check sources**. All seven device tables and alert evidence start selected. Starting collection opens a separate timeline. |
@@ -114,7 +114,7 @@ Your organization must allow the desktop app and its sign-in component, approve 
 | The app asks for two IDs | You're using the older public release or an organization-owned build. Follow [organization-owned setup](docs/ENTRA.md). Use an existing approved registration if available. |
 | An organization-managed notice | Your IT team configured the app. Use your work account. |
 
-**Version check** · Open **Help & about** and look for **Windows 0.8.2**. Windows file properties show 0.8.2.0. In the public build, **Readiness → Entra registration** shows **Built in**. Microsoft has yet to verify the Entra publisher. Keep the original build and registration available for live updates to existing cases.
+**Version check** · Open **Help & about** and look for **Windows 0.8.3**. Windows file properties show 0.8.3.0. In the public build, **Readiness → Entra registration** shows **Built in**. Microsoft has yet to verify the Entra publisher. Keep the original build and registration available for live updates to existing cases.
 
 Use one authorized test device with a known recent event. Save your current case first. The app connects to the Microsoft public cloud without private browsing, cookie copying or file transfers.
 
@@ -185,7 +185,7 @@ Check costs before querying a workspace. Even **Check sources** can incur Azure 
 | Follow an entity | Open **Entities** to explore devices, accounts, files, network activity and processes. Use **Compare** to inspect counts before and after a UTC time. |
 | Understand an alert | **Include alert evidence** uses hunting access. [Optional Graph permissions](docs/ADMIN.md#optional-access) add alert details and linked incidents. |
 | Inspect a scheduled task | Search for `scheduled task` and select a row. **Overview** shows the recorded name, executable, arguments, script references and working directory. [Try it with the sample](docs/REFERENCE.md#scheduled-task-details). |
-| Recover interrupted work | Open the latest snapshot in **Investigations**, reconnect with the original work account, app registration and sign-in method, then select **Resume collection** or **Retry gaps**. [Troubleshoot case access](docs/REFERENCE.md#reconnecting-to-a-case). |
+| Recover interrupted work | Reconnect with the original work account, app registration and sign-in method. Open the queued snapshot in **Investigations** to follow progress. Use **Resume** only for a paused job. [Troubleshoot case access](docs/REFERENCE.md#reconnecting-to-a-case). |
 | Keep a live case current | Choose **Collect new activity** for a single update or opt into a daily schedule in **Investigations**. [How updates work](docs/REFERENCE.md#recovery-and-future-history). |
 | Share findings | **Export** can save filtered events. **Reports** covers the entire case, even with filters applied. |
 

@@ -71,7 +71,11 @@ export function CompareCoverage({
         </>
       )}
       {report.Issues || report.Paused ? (
-        <p>Resolve gaps in Investigations before comparing counts.</p>
+        <p>
+          {report.RecoveryID
+            ? 'Count comparison will be available after all intervals are verified.'
+            : 'Resolve gaps in Investigations before comparing counts.'}
+        </p>
       ) : !connected || book.LiveIssue ? (
         <CaseConnection book={book} connected={connected} />
       ) : (

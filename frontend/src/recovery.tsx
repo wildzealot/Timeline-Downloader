@@ -103,23 +103,36 @@ export type Recovery = {
   Rows: number
   Windows: number
   Gaps: number
+  SourceMatches?: number
+  Processed?: number
+  Planned?: number
+  Step?: string
+  Limited?: boolean
+  UpdateAvailable?: boolean
 }
 
 export function useRecoveries(report: Report | undefined, account: string, notify: (s: string) => void) {
   const [items, setItems] = useState<Recovery[]>([])
+  const [unavailable, setUnavailable] = useState(false)
+  const [missing, setMissing] = useState('')
   const previous = useRef<Record<string, string>>({})
   const [revision, setRevision] = useState(0)
   const reload = useCallback(() => setRevision((v) => v + 1), [])
   useEffect(() => {
     let active = true
-    let told = false
+    let tick: number
     async function refresh() {
       if (!api.Recoveries) return
       try {
         const next = (await api.Recoveries()) || []
         if (!active) return
+        setUnavailable(false)
+        setMissing(
+          report?.RecoveryID && !next.some((j) => j.ID === report.RecoveryID) ? report.RecoveryID : '',
+        )
         for (const j of next) {
           if (previous.current[j.ID] === j.State) continue
+          if (j.ID === report?.RecoveryID) continue
           if (j.State === 'Ready')
             notify('Collection recovered. Open the updated snapshot in Investigations.')
           if (j.State === 'Reconnect') notify('A saved collection needs your sign-in. Open Investigations.')
@@ -127,19 +140,19 @@ export function useRecoveries(report: Report | undefined, account: string, notif
         }
         previous.current = Object.fromEntries(next.map((j) => [j.ID, j.State]))
         setItems(next)
-      } catch (e) {
-        if (active && !told) notify('Cannot check the recovery queue. ' + message(e))
-        told = true
+      } catch {
+        if (active) setUnavailable(true)
+      } finally {
+        if (active) tick = window.setTimeout(refresh, report?.RecoveryID || account ? 3000 : 8000)
       }
     }
     void refresh()
-    const tick = window.setInterval(refresh, 8000)
     return () => {
       active = false
-      window.clearInterval(tick)
+      window.clearTimeout(tick)
     }
   }, [report, account, notify, revision])
-  return [items, reload] as const
+  return [items, reload, unavailable, missing] as const
 }
 
 export function RecoveryPanel({
@@ -173,8 +186,8 @@ export function RecoveryPanel({
         Recovery queue
       </h2>
       <p>
-        Keep the app open and connected to resume eligible work. Save any notes before opening the updated
-        snapshot. Notes made in the open copy stay with that copy.
+        Keep the app open and connected. The active timeline refreshes automatically after each recovery pass.
+        Save your notes before switching cases.
       </p>
       {problem && (
         <p className="bad" role="alert">
@@ -194,6 +207,14 @@ export function RecoveryPanel({
               {j.Gaps > 0 && ' · ' + num(j.Gaps) + ' gaps'}
             </p>
             <p>{j.Message}</p>
+            {j.Step && (
+              <p>
+                {j.Step} {j.Planned ? ' · ' + j.Processed + ' of ' + j.Planned + ' processed' : ''}
+              </p>
+            )}
+            {!!j.SourceMatches && (
+              <small>Initial source checks found {num(j.SourceMatches)} matches. Counts can change.</small>
+            )}
             {!!j.Tables?.length && (
               <details>
                 <summary>Progress by table</summary>

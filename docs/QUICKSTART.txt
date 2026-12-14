@@ -1,4 +1,4 @@
-Timeline Downloader 0.8.2 | Windows x64
+Timeline Downloader 0.8.3 | Windows x64
 
 Check the release notes and Readiness for installation details. For a Store installation, look for Microsoft Store under Package origin. Use a build permitted by your organization. Timeline Downloader requires Microsoft Edge WebView2. The service integrations were tested with simulated responses. Live Microsoft verification is pending.
 
@@ -14,11 +14,11 @@ In the sample, open Indicators and paste portal.example.test. Choose Add and mat
 
 When Microsoft Graph limits collection
 
-Check Investigations → Recovery queue. If Microsoft limits the initial source check, choose Queue collection to authorize the request. While the app is open and connected, it waits until the service permits another attempt. Hunting, archive queries and alert details have separate retry times. Count unknown means an interval still needs data.
+After you approve a collection, keep the app open and connected. No manual restart is needed for a service delay. The status bar shows saved events, the active table or reason for waiting and the next eligible retry in local time. Initial matches are the counts observed during source checks. They can change. Pending means a category still has intervals to collect. If the source check itself is limited, choose Queue collection to approve the download.
 
-You can investigate, save or export the open case while recovery updates a separate encrypted snapshot. Canceling a save or export leaves recovery running. Save your notes before choosing Open updated case. Edits to your open copy stay with that copy. Pause stops automatic recovery. Resume enables it again. Dismiss and keep case removes the queue entry and keeps the snapshot.
+Continue investigating while recovery writes encrypted checkpoints. The open timeline refreshes automatically after each recovery pass, including when Coverage is open. The app keeps your current notes, bookmarks, saved views and findings. Save case to retain edits before closing or changing cases. Previously exported files stay unchanged. Investigations → Recovery queue shows per-table progress. Pause and Resume control automatic retries.
 
-After a restart, reconnect with the original account and sign-in method. If an older case has no queue entry, choose Connect and retry gaps or Retry gaps in Coverage. Check permissions and retention for unresolved gaps. No retry can restore expired events.
+After a restart, reconnect with the original account and sign-in method. Existing queued collections continue automatically. Open the matching local snapshot to follow it on screen. If an older case has no queue entry, choose Connect and retry gaps or Retry gaps in Coverage. Check permissions and retention for unresolved gaps. No retry can restore expired events.
 
 Optional Defender stream folder
 

@@ -12,6 +12,7 @@ import (
 // The collection request contains identifiers and scope only. Authentication
 // state is owned by the desktop session and cannot be serialized here.
 type Work struct {
+	SourceMatches  int    `json:",omitempty"`
 	Generation     string `json:",omitempty"`
 	Recovery       Recovery
 	OwnerBinding   string `json:",omitempty"`

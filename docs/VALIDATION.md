@@ -2,7 +2,7 @@
 
 # Live tenant validation
 
-**Windows 0.8.2** passed the [offline checks](#what-was-tested-offline) with synthetic data. Live consent, Microsoft sign-in, actual table access, retrying a customer collection, scheduled Microsoft queries and a trusted installation on a managed laptop remain unverified. No result here establishes a tenant’s retention period.
+**Windows 0.8.3** adds automatic timeline updates after a service delay. The [offline checks](#what-was-tested-offline) use synthetic data. Complete recovery in a live tenant, actual table access, scheduled Microsoft queries and managed installation still require authorized validation. No result here establishes a tenant’s retention period.
 
 Windows Task Scheduler successfully ran a temporary task with synthetic events in a separate process. Live silent sign-in and scheduled collection from Microsoft still require an authorized pilot. See [offline checks](#what-was-tested-offline) for the exact scope.
 
@@ -12,7 +12,7 @@ Use this checklist on an authorized Windows workstation. You can complete it wit
 
 Use the [five work account checks](CHECK-ACCESS.md) to separate what you can verify yourself from what needs an owner’s approval.
 
-- [ ] For a managed deployment, verify the approved package signer, version and hash against IT's internal record. Check the ID fields are replaced by an organization-managed notice. For the public download, verify that your organization approves the [unsigned release](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.8.2) and its sign-in component. Compare the executable with the [published checksum](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.8.2/SHA256SUMS.txt). Leave normal browser and sign-in policies in place.
+- [ ] For a managed deployment, verify the approved package signer, version and hash against IT's internal record. Check the ID fields are replaced by an organization-managed notice. For the public download, verify that your organization approves the [unsigned release](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.8.3) and its sign-in component. Compare the executable with the [published checksum](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.8.3/SHA256SUMS.txt). Leave normal browser and sign-in policies in place.
 - [ ] For a [shared registration](PUBLISHER.md), confirm **Readiness → Built in** and no ID fields. In an authorized pilot directory verify the pre-approval experience, the scoped IT request and the consent screen in **Set up my organization**. Only an authorized administrator should approve. Verify the expected enterprise app, permissions and user assignment in Entra. Then sign in separately as an analyst. Verify denial and revocation in a dedicated test environment without disturbing production grants. Repeat in a second authorized organization.
 - [ ] For an organization-owned build, confirm that the [desktop registration and delegated consent](ADMIN.md#configure-windows-sign-in) already exist. If prompted, enter the two IDs locally. If these are missing, use the [internal request](ADMIN.md#request-for-it).
 - [ ] Choose one authorized test device or account. Find one event in a table you can independently read in Defender, preferably within the past 24 hours. Record its UTC time, action and target in your approved internal notes.
@@ -33,11 +33,14 @@ If approval is requested or access is denied, record which step stopped. Review 
 For 0.8.0 and later, follow the [recovery guide](RECOVERY.md). Use existing throttled cases or an approved test transport. Do not exhaust production quotas to induce a rate limit.
 
 1. Keep the original case. Reopen a previously throttled case on the same Windows profile. Check the initial saved count, unresolved intervals, a bookmark or note and one original record hash.
-2. If the case is already queued, check **Investigations → Recovery queue**. Otherwise choose **Connect and retry gaps** or **Retry gaps** in **Coverage**. Use the original Microsoft account, directory, registration and sign-in method. Check the local retry time, pause, resume, close and reopen the app. Reconnect to the original account and open the updated snapshot after recovery.
+2. Keep the queued case open. If an older case has no queue entry, choose **Connect and retry gaps** or **Retry gaps** in **Coverage**. Confirm the saved count, local retry time and countdown. While connected, check that the status changes to collection when eligible and that the open timeline refreshes after the recovery pass without a manual reload. Separately test pause, resume and restart using the original Microsoft account, directory, registration and sign-in method.
 3. Confirm the original record hash and note still match. Verify the process count stays unchanged if that table was complete. Inspect every required table for failed, unqueried and empty intervals. Missing access and expired history must remain visible.
 4. When no gaps remain, run **Compare with source** if authorized. Compare known events in at least two tables. A zero count is acceptable where the source itself has no matching records.
 
-### Local recovery checks through 0.8.2
+### Local recovery checks through 0.8.3
+
+- A seven-day simulation recovered 187,000 synthetic records across 13 tables after four service limits. The test checked for early requests, duplicate transfers, oversized parent requests and missing intervals. It used a simulated clock and a fresh client on each retry. To repeat it in PowerShell, set `$env:TD_LARGE_RECOVERY='1'` and run `go test ./internal/defender -run TestMixedWindowRecovery -count=1 -v`.
+- A Windows test used encrypted local checkpoints to update an open timeline twice. It verified that bookmarks, notes, findings and saved searches survived, an active export deferred a refresh, and a changed evidence record blocked replacement. A browser test with simulated desktop responses checked the countdown, pending categories and automatic refresh in Coverage and Timeline.
 
 - The Go tests simulate 15-minute, two-hour and 24-hour limits, throttling during source review and on the final interval, missing retry headers, authentication expiry, temporary transport failure, changed daily counts, busy-table subdivision and separate incident recovery.
 - The Windows tests exercise encrypted checkpoint reload after a simulated interruption, tamper rejection, scope locking, queue controls and scheduled recovery. One test reads synthetic Azure Storage records and Event Hubs batches from a temporary folder and verifies that mixed organizations and malformed records cannot replace a good snapshot.

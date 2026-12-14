@@ -160,7 +160,7 @@ func (c *Client) download(ctx context.Context, s Scope, store *timeline.Store, p
 	// A restarted caller may only have the original request. Preserve the
 	// exact provider boundary used to plan the first pass.
 	var saved Scope
-	if s.Boundary == 0 && json.Unmarshal(store.Work.Request, &saved) == nil && saved.Boundary != 0 {
+	if json.Unmarshal(store.Work.Request, &saved) == nil && s.Boundary == 0 && saved.Boundary != 0 {
 		boundary := saved.Boundary
 		saved.Boundary = 0
 		if fingerprint(saved) == fingerprint(s) {
@@ -197,6 +197,11 @@ func (c *Client) download(ctx context.Context, s Scope, store *timeline.Store, p
 	store.Info.Tenant, store.Info.Workspace = c.Tenant, s.Workspace
 	s.Boundary = p.Boundary
 	store.Work.Request, _ = json.Marshal(s)
+	if review != nil {
+		store.Work.SourceMatches = review.matches
+	} else if saved.From != s.From || saved.To != s.To {
+		store.Work.SourceMatches = 0
+	}
 	graph := &huntingSession{client: c, notify: progress}
 	if err = runAvailable(ctx, s, graph, archive, store, graph.progress, checkpoint, review); err != nil {
 		return err
@@ -219,6 +224,13 @@ func (c *Client) download(ctx context.Context, s Scope, store *timeline.Store, p
 		}
 	}
 	store.Info.Paused = r.HuntingAt != 0 || r.ArchiveAt != 0 || r.Reconnect
+	if durable(ctx) {
+		step := "Saving encrypted snapshot and preparing the timeline"
+		if r.HuntingAt > time.Now().UnixMilli() {
+			step = "Saving progress · automatic retry from " + time.UnixMilli(r.HuntingAt).UTC().Format("Jan 2 15:04:05 UTC")
+		}
+		progress(step, 0, 0, store.Info.Rows)
+	}
 	return checkpoint(true)
 }
 func run(ctx context.Context, s Scope, c, archive Reader, store *timeline.Store, progress timeline.Progress, checkpoint func(bool) error) error {
@@ -238,6 +250,10 @@ func runAvailable(ctx context.Context, s Scope, c, archive Reader, store *timeli
 	}
 	store.Info.Scope = strings.Join(targets, " / ")
 	var ok, retained []timeline.Source
+	// Keep completed work and the boundaries learned before a throttle.
+	// Rejoining the outstanding children into their parent wastes the next
+	// quota period counting and splitting the same oversized range again.
+	cuts := make(map[string][]int64)
 	r := &store.Work.Recovery
 	now := time.Now().UnixMilli()
 	if r.HuntingAt <= now {
@@ -248,6 +264,13 @@ func runAvailable(ctx context.Context, s Scope, c, archive Reader, store *timeli
 		r.ArchiveAt = 0
 	}
 	for _, source := range store.Info.Sources {
+		if durable(ctx) && source.Provider == hunting && source.Issue != "" && source.Retryable {
+			for _, bound := range []string{source.From, source.To} {
+				if t, err := time.Parse(time.RFC3339Nano, bound); err == nil {
+					cuts[source.Name] = append(cuts[source.Name], t.UnixMilli())
+				}
+			}
+		}
 		if source.Issue == "" {
 			ok = append(ok, source)
 		} else if automatic(ctx) && !source.Retryable {
@@ -257,6 +280,10 @@ func runAvailable(ctx context.Context, s Scope, c, archive Reader, store *timeli
 			// or count the skipped request as a new attempt.
 			retained = append(retained, source)
 		}
+	}
+	for table, times := range cuts {
+		slices.Sort(times)
+		cuts[table] = slices.Compact(times)
 	}
 	if len(ok) == 0 {
 		store.Info.Unmatched = append(append([]string{}, s.Devices...), s.Accounts...)
@@ -338,9 +365,31 @@ func runAvailable(ctx context.Context, s Scope, c, archive Reader, store *timeli
 			tables = slices.Clone(tables)
 			slices.SortStableFunc(tables, func(a, b string) int { return cmp.Compare(review.rows[a], review.rows[b]) })
 		}
-		for _, table := range tables {
+		batches := make([][]task, len(tables))
+		for index, table := range tables {
 			for _, u := range pending(seg.w, table, seg.provider, exclude) {
-				todo = append(todo, task{table: table, provider: seg.provider, window: u})
+				windows := []worker.TimeChunk{u}
+				if durable(ctx) && seg.provider == hunting {
+					windows = splitAtCuts(u, cuts[table])
+					if review != nil && len(windows) == 1 {
+						windows = sizedWindows(u, review.sizes[[3]string{table, iso(u.From), iso(u.To)}])
+					}
+				}
+				for _, window := range windows {
+					batches[index] = append(batches[index], task{table: table, provider: seg.provider, window: window})
+				}
+			}
+		}
+		// Give each table a turn before the next slice of a large table.
+		for i := 0; ; i++ {
+			before := len(todo)
+			for _, batch := range batches {
+				if i < len(batch) {
+					todo = append(todo, batch[i])
+				}
+			}
+			if len(todo) == before {
+				break
 			}
 		}
 	}
@@ -471,7 +520,7 @@ func (c *collector) fetch(ctx context.Context, from, to time.Time) error {
 	if durable(ctx) {
 		days, err = readDays(ctx, c.Reader, base, span{c.provider, from, to})
 		for _, n := range days {
-			expected += int64(min(maxBatch+1, n))
+			expected += int64(min(maxBatch*32, n))
 		}
 	} else {
 		var found [][]byte
@@ -516,6 +565,12 @@ func (c *collector) fetch(ctx context.Context, from, to time.Time) error {
 			return c.fetch(ctx, mid, to)
 		}
 	} else if errors.Is(err, errLimit) && c.consecutiveFailures < 6 && to.Sub(from) >= 2*time.Millisecond {
+		if c.enqueue != nil && c.provider == hunting && expected > maxBatch {
+			for _, child := range sizedWindows(worker.TimeChunk{From: from, To: to}, int(expected)) {
+				c.enqueue(child.From, child.To)
+			}
+			return nil
+		}
 		mid = from.Add(to.Sub(from) / 2).Truncate(time.Millisecond)
 	}
 	if !mid.IsZero() {

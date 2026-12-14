@@ -57,7 +57,7 @@ The script runs the app tests, builds the desktop app and Windows sign-in helper
 
 Use the new **.msix** in `release/store/<version>/` for [Partner Center upload](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/upload-app-packages). Keep the verification report and SHA-256 file for your records. Keep the unsigned upload out of end-user downloads. Microsoft [signs the package after certification](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options).
 
-The first Store package uses **1.0.0.0**. The app's internal version is **0.8.2**. For updates increase one of the first three fields in [store-version.txt](../build/windows/store-version.txt). Keep the first positive and the fourth at zero per [Store version rules](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/package-version-numbering?pivots=store-installer-msix). Preserve the reserved identity.
+The first Store package uses **1.0.0.0**. The app's internal version is **0.8.3**. For updates increase one of the first three fields in [store-version.txt](../build/windows/store-version.txt). Keep the first positive and the fourth at zero per [Store version rules](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/package-version-numbering?pivots=store-installer-msix). Preserve the reserved identity.
 
 ## 5. Review before submission
 

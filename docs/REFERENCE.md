@@ -117,7 +117,7 @@ Older cases without an account reference still require the original directory. T
 
 ## Recovery and future history
 
-Live runs save encrypted snapshots in `%LOCALAPPDATA%\Timeline Downloader\Collections`. Starting with 0.8.0, an approved request is saved before its first collection query. Each verified interval has an encrypted checkpoint. If the app closes unexpectedly, reconnect with the original account to recover from the last saved interval. Choose **Investigations → Recovery queue** to pause or resume. A separate snapshot protects the active investigation. Save any edits before opening the updated case. For older snapshots without a recovery entry, **Retry gaps** reuses the saved request and skips verified subranges.
+Live runs save encrypted snapshots in `%LOCALAPPDATA%\Timeline Downloader\Collections`. Starting with 0.8.0, an approved request is saved before its first collection query. Each verified interval has an encrypted checkpoint. If the app closes unexpectedly, reconnect with the original account to recover from the last saved interval. Choose **Investigations → Recovery queue** to pause or resume. In 0.8.3 the open timeline updates after a recovery pass when the owner, scope and earlier records match. Edits stay in the active view. Save them before switching cases. For older snapshots without a recovery entry, **Retry gaps** reuses the saved request and skips verified subranges.
 
 **Collect new activity** extends a completed live case from its last exclusive end to the current time. It preserves prior records, notes and searches. Run it before the source expires.
 

@@ -24,6 +24,9 @@ type RecoveryStatus struct {
 	ID, Name, State, Message                      string
 	Due, Updated, HuntingAt, ArchiveAt, DetailsAt int64
 	Rows, Windows, Gaps                           int
+	SourceMatches, Processed, Planned             int
+	Step                                          string
+	Limited, UpdateAvailable                      bool
 }
 type TableProgress struct {
 	Name                string
@@ -114,6 +117,8 @@ func (j *recoveryJob) update(db *timeline.Store, scope defender.Scope, finished 
 		j.Name = string(name[:117]) + "…"
 	}
 	j.Tables = nil
+	j.SourceMatches = db.Work.SourceMatches
+	j.Limited = false
 	indices := map[string]int{}
 	for _, v := range db.Info.Sources {
 		i, ok := indices[v.Name]
@@ -124,12 +129,15 @@ func (j *recoveryJob) update(db *timeline.Store, scope defender.Scope, finished 
 		}
 		if v.Issue != "" {
 			j.Tables[i].Gaps++
+			if v.Retryable && strings.Contains(v.Issue, "Microsoft Graph is throttling") {
+				j.Limited = true
+			}
 		} else {
 			j.Tables[i].Windows++
 			j.Tables[i].Rows += v.Rows
 		}
 	}
-	j.Policy, j.Due, j.Updated = r, r.Due(), time.Now().UnixMilli()
+	j.Policy, j.Due, j.Updated = r, r.Due(), max(j.Updated+1, time.Now().UnixMilli())
 	j.HuntingAt, j.ArchiveAt, j.DetailsAt = r.HuntingAt, r.ArchiveAt, r.DetailsAt
 	j.Rows, j.Windows, j.Gaps = db.Info.Rows, len(db.Info.Sources)-db.Info.Issues, db.Info.Issues
 	switch {
@@ -138,7 +146,10 @@ func (j *recoveryJob) update(db *timeline.Store, scope defender.Scope, finished 
 	case r.Reconnect:
 		j.State, j.Message = "Reconnect", "Sign in again with the original work account to resume."
 	case j.Due > 0:
-		j.State, j.Message = "Waiting", "Recovery continues while the app is open with the original account connected."
+		j.State, j.Message = "Waiting", "Keep the app open and connected. Missing intervals will retry automatically."
+		if j.Limited {
+			j.Message = "Microsoft Graph limited requests. The app will resume automatically when eligible."
+		}
 	case j.Gaps > 0 || db.Info.Paused:
 		j.State, j.Message = "Review", "Review unresolved intervals in Coverage. Check access before retrying."
 	default:
@@ -181,9 +192,11 @@ func (a *App) Recoveries() ([]RecoveryStatus, error) {
 			case j.Details && !a.client.Details:
 				j.State, j.Message = "Reconnect", "Reconnect with alert and incident details enabled."
 			case a.recovering == j.ID:
-				j.State, j.Message = "Collecting", "Updating a separate snapshot. Your open investigation stays unchanged."
+				j.State, j.Message = "Collecting", "Verifying and saving missing intervals in the background."
+				j.Step, j.Processed, j.Planned = a.recoveryStep, a.recoveryDone, a.recoveryTotal
 			}
 		}
+		j.UpdateAvailable = j.ID == a.followID && j.Updated > a.followed && settled(j)
 		result = append(result, j.RecoveryStatus)
 	}
 	return result, nil
@@ -254,6 +267,11 @@ func (a *App) RecoveryAction(id, action string) error {
 			return err
 		}
 		_ = os.Remove(path + ".hold")
+		a.mu.Lock()
+		if a.followID == id {
+			a.followID, a.followed = "", 0
+		}
+		a.mu.Unlock()
 		return nil
 	}
 	return errSchedule
@@ -398,10 +416,15 @@ func (a *App) recoverOne() {
 			a.mu.Unlock()
 			return true
 		}
-		a.recovering = job.ID
+		a.recovering, a.recoveryStep = job.ID, "Opening encrypted checkpoint"
+		a.recoveryDone, a.recoveryTotal = 0, 0
 		a.mu.Unlock()
 		defer func() { a.mu.Lock(); a.recovering = ""; a.mu.Unlock() }()
-		resumeQueued(ctx, dir, job, c)
+		resumeQueued(ctx, dir, job, c, func(step string, done, total, rows int) {
+			a.mu.Lock()
+			a.recoveryStep, a.recoveryDone, a.recoveryTotal = step, done, total
+			a.mu.Unlock()
+		})
 		return true
 	})
 }
@@ -435,7 +458,7 @@ func visitAvailable(ctx context.Context, dir string, jobs []recoveryJob, eligibl
 	}
 }
 
-func resumeQueued(ctx context.Context, dir string, j recoveryJob, c *defender.Client) {
+func resumeQueued(ctx context.Context, dir string, j recoveryJob, c *defender.Client, progress timeline.Progress) {
 	base := filepath.Join(dir, j.ID)
 	fail := func() {
 		j.State, j.Message = "Review", "Recovery stopped. Open the snapshot and check access, coverage and local storage."
@@ -459,7 +482,7 @@ func resumeQueued(ctx context.Context, dir string, j recoveryJob, c *defender.Cl
 		_ = j.save(dir)
 		return
 	}
-	if err = j.collect(ctx, dir, c, scope, db, func(string, int, int, int) {}, false, true); err != nil && ctx.Err() == nil && !held(dir, j.ID) {
+	if err = j.collect(ctx, dir, c, scope, db, progress, false, true); err != nil && ctx.Err() == nil && !held(dir, j.ID) {
 		fail()
 	}
 }

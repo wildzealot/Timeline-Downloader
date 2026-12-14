@@ -65,30 +65,39 @@ func main() {
 }
 
 type App struct {
-	ctx          context.Context
-	mu           sync.Mutex
-	cancel       context.CancelFunc
-	outputCancel context.CancelFunc
-	client       *defender.Client
-	store        *timeline.Store
-	changed      bool
-	rolling      string
-	recovering   string
-	collecting   string
-	connectedAt  int64
-	stream       *streamWatch
+	ctx                         context.Context
+	mu                          sync.Mutex
+	cancel                      context.CancelFunc
+	outputCancel                context.CancelFunc
+	client                      *defender.Client
+	store                       *timeline.Store
+	changed                     bool
+	rolling                     string
+	recovering                  string
+	recoveryStep                string
+	recoveryDone, recoveryTotal int
+	followID                    string
+	followed                    int64
+	collecting                  string
+	connectedAt                 int64
+	stream                      *streamWatch
 	// Foreground dialogs are serialized by startOperation. Never persist these paths.
 	importDir, caseDir string
 }
 
 func (a *App) beforeClose(ctx context.Context) bool {
 	a.mu.Lock()
-	warn := a.changed || a.cancel != nil || a.outputCancel != nil
+	waiting := a.followID != ""
+	warn := waiting || a.changed || a.cancel != nil || a.outputCancel != nil
 	a.mu.Unlock()
 	if !warn {
 		return false
 	}
-	choice, err := runtime.MessageDialog(ctx, runtime.MessageDialogOptions{Type: runtime.QuestionDialog, Title: "Close Timeline Downloader?", Message: "Closing stops active work. Save your investigation to keep unsaved notes, searches and bookmarks. Close now?", DefaultButton: "No"})
+	message := "Closing stops active work. Save your investigation to keep unsaved notes, searches and bookmarks. Close now?"
+	if waiting {
+		message = "Closing pauses automatic recovery. Reopen the app and reconnect the original work account to continue. Save any new notes and bookmarks first. Close now?"
+	}
+	choice, err := runtime.MessageDialog(ctx, runtime.MessageDialogOptions{Type: runtime.QuestionDialog, Title: "Close Timeline Downloader?", Message: message, DefaultButton: "No"})
 	return err != nil || choice != "Yes"
 }
 
@@ -255,6 +264,9 @@ func (a *App) replace(ctx context.Context, mode string, fill func(*timeline.Stor
 		a.store.Close()
 	}
 	a.store = next
+	// Only an application-owned local recovery can bind a live timeline.
+	next.Info.RecoveryID = ""
+	a.followID, a.followed = "", 0
 	a.rolling = ""
 	a.changed = mode == "Microsoft Graph" && len(next.Work.Request) == 0
 	return next.Info, nil

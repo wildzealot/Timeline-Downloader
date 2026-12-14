@@ -17,7 +17,7 @@ import (
 
 // Keep the original manifest Version for consumers that use it as a format
 // identifier. ApplicationVersion identifies the portable build that exported it.
-const ApplicationVersion = "0.8.2"
+const ApplicationVersion = "0.8.3"
 
 type reportData struct {
 	Info                                   Report

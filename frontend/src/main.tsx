@@ -33,7 +33,7 @@ import {
   type Report,
 } from './api'
 import { Chart } from './chart'
-import { onlyCategory } from './coverage'
+import { graphThrottled, onlyCategory } from './coverage'
 import { Events, Inspector } from './events'
 import { Collection } from './collection'
 import { Readiness } from './readiness'
@@ -44,7 +44,8 @@ import './work.css'
 import './readiness.css'
 import { Investigations, Alerts, Entities, Reports, Editor } from './views'
 import { Hunting, useHuntNotices } from './hunts'
-import { useRecoveries } from './recovery'
+import { useRecoveries, type Recovery } from './recovery'
+import { Transfer } from './transfer'
 
 const titles = {
   settings: 'Display & privacy',
@@ -118,7 +119,20 @@ function App() {
   useHuntNotices(notify)
   const [nextUpdate, schedule] = useState(0)
   const [connected, connection] = useState('')
-  const [recoveries, refreshQueue] = useRecoveries(report, connected, notify)
+  const [recoveries, refreshQueue, queueUnavailable, missing] = useRecoveries(report, connected, notify)
+  const [receipt, setReceipt] = useState<Recovery>()
+  const [updating, setUpdating] = useState(false)
+  const [syncIssue, setSyncIssue] = useState('')
+  const applying = useRef(false)
+  const rejectedUpdate = useRef('')
+  const dailyPending = useRef(false)
+  const currentJob = recoveries.find((j) => j.ID === report?.RecoveryID)
+  const backgroundJob = recoveries.find((j) => ['Collecting', 'Waiting', 'Reconnect'].includes(j.State))
+  const transfer = report?.RecoveryID ? currentJob : (backgroundJob ?? receipt)
+  const statusIssue = queueUnavailable
+    ? 'Cannot read local recovery status. Checking again automatically.'
+    : syncIssue
+  const showTransfer = !!(report?.RecoveryID || transfer || statusIssue)
   const [progress, setProgress] = useState<Progress | null>(null)
   const [task, setTask] = useState('')
   const [replacement, setReplacement] = useState('import')
@@ -172,11 +186,16 @@ function App() {
       last.current++
       setPage(undefined)
       jump(undefined)
+      setReceipt(undefined)
+      rejectedUpdate.current = ''
+      setSyncIssue('')
+      dailyPending.current = daily && !!r.RecoveryID
       setReport(r)
       schedule(
         daily && !r.Issues && !r.Paused && Date.now() - r.End <= 28 * 86400000 ? Date.now() + 86400000 : 0,
       )
-      if (daily && (r.Issues || r.Paused)) notify('Daily updates are off. Review incomplete intervals first.')
+      if (daily && !r.RecoveryID && (r.Issues || r.Paused))
+        notify('Daily updates are off. Review incomplete intervals first.')
       navigate('Timeline')
       change(false)
       selectAlert('')
@@ -237,6 +256,7 @@ function App() {
       fail(ex)
     }
     schedule(0)
+    dailyPending.current = false
     connection('')
     assess(undefined)
     setDetails(false)
@@ -277,6 +297,58 @@ function App() {
     const t = setTimeout(() => notify(''), 5500)
     return () => clearTimeout(t)
   }, [toast])
+  useEffect(() => {
+    if (missing && report?.RecoveryID === missing) {
+      setReport({ ...report, RecoveryID: undefined })
+      setSyncIssue('')
+      dailyPending.current = false
+      notify('Automatic recovery is no longer queued. Saved events are still available.')
+    }
+  }, [missing, report])
+  // Keep the active view, filters and selection. An open note, export or other
+  // dialog must finish before the backend can atomically swap the evidence.
+  useEffect(() => {
+    if (
+      !currentJob?.UpdateAvailable ||
+      loading.current ||
+      applying.current ||
+      queueUnavailable ||
+      (dialog && dialog !== 'coverage')
+    )
+      return
+    const id = currentJob.ID
+    const revision = id + '/' + currentJob.Updated
+    if (revision === rejectedUpdate.current) return
+    applying.current = true
+    setSyncIssue('')
+    setUpdating(true)
+    api
+      .SyncRecovery(id)
+      .then((next) => {
+        if (!next) return
+        last.current++
+        setSyncIssue('')
+        setReport((previous) => (previous?.RecoveryID === id ? next : previous))
+        if (!next.RecoveryID) {
+          setReceipt({ ...currentJob, UpdateAvailable: false })
+          if (dailyPending.current && connected && !next.Issues && !next.Paused)
+            schedule(Date.now() + 86400000)
+          dailyPending.current = false
+        }
+        api.Alerts().then(setAlerts).catch(fail)
+        api.Notebook().then(setBook).catch(fail)
+        reload((n) => n + 1)
+        refreshQueue()
+      })
+      .catch((ex) => {
+        rejectedUpdate.current = revision
+        setSyncIssue(message(ex))
+      })
+      .finally(() => {
+        applying.current = false
+        setUpdating(false)
+      })
+  }, [currentJob, dialog, queueUnavailable, connected, refreshQueue, fail])
   // Only the selected live case is eligible for an automatic update.
   // Defer while editing or using another desktop operation.
   useEffect(() => {
@@ -294,13 +366,15 @@ function App() {
           () => api.Refresh(),
           (r) => {
             if (!r.Mode) return
+            setReceipt(undefined)
+            dailyPending.current = !!r.RecoveryID
             setReport(r)
             last.current++
             api.Notebook().then(setBook).catch(fail)
             api.Alerts().then(setAlerts).catch(fail)
             if (r.Issues || r.Paused) {
               open('coverage')
-              notify('Automatic updates stopped. Check coverage before continuing.')
+              if (!r.RecoveryID) notify('Automatic updates stopped. Check coverage before continuing.')
             } else {
               schedule(Date.now() + 86400000)
               notify(
@@ -347,6 +421,21 @@ function App() {
   )
   const reconnecting = dialog === 'connect' || dialog === 'recover'
   const collecting = dialog === 'collection' || dialog === 'recheck' || reconnecting
+  const inspectQueue = () => {
+    close()
+    navigate('Investigations')
+  }
+  const status = showTransfer ? (
+    <Transfer
+      job={transfer}
+      background={!!transfer && !report?.RecoveryID && transfer !== receipt}
+      limited={!!(report?.RecoveryID && graphThrottled(report))}
+      reconnect={transfer?.State === 'Reconnect' ? () => open('connect') : undefined}
+      problem={statusIssue}
+      updating={updating}
+      investigate={view === 'Investigations' && !dialog ? undefined : inspectQueue}
+    />
+  ) : null
   return (
     <>
       <header>
@@ -455,6 +544,7 @@ function App() {
               </>
             )}
           </div>
+          {status}
           {view === 'Readiness' && (
             <Readiness
               connected={connected}
@@ -534,7 +624,7 @@ function App() {
           )}
           {view === 'Timeline' && (
             <>
-              <Chart page={page} filter={filter} update={update} />
+              <Chart page={page} report={report} filter={filter} update={update} />
               <div className={'workspace ' + (selected ? 'split' : '')}>
                 <Events
                   page={page}
@@ -676,11 +766,8 @@ function App() {
           )}
           {dialog === 'coverage' && report && (
             <Coverage
-              report={
-                report.RecoveryID && !recoveries.some((j) => j.ID === report.RecoveryID)
-                  ? { ...report, RecoveryID: undefined }
-                  : report
-              }
+              report={report}
+              status={status}
               details={details}
               retry={() => (connected ? retryGaps() : open('recover'))}
               investigate={() => {

@@ -2,12 +2,31 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   graphThrottled,
+  categoryPending,
   importedRange,
   matchingSource,
   missingCategory,
   onlyCategory,
   scopeAdvice,
 } from '../src/coverage.ts'
+
+test('unfinished sources do not look like a verified zero', () => {
+  const r = {
+    RecoveryID: 'local',
+    CategoryCounts: { Process: 4 },
+    Sources: ['DeviceProcessEvents', 'DeviceNetworkEvents', 'DeviceFileEvents'].map((Name) => ({
+      Name,
+      Issue: 'Retry after service hold',
+      Retryable: true,
+    })),
+  }
+  assert.equal(categoryPending(r, 'Network'), true)
+  assert.equal(categoryPending(r, 'File'), true)
+  assert.equal(categoryPending(r, 'Process'), false)
+  assert.equal(categoryPending(r, 'Alert'), false)
+  assert.equal(categoryPending({ ...r, RecoveryID: undefined }, 'Network'), false)
+  assert.equal(categoryPending({ ...r, Sources: [] }, 'Network'), false)
+})
 
 test('queued tables and stream folders have distinct gap guidance', () => {
   const report = {

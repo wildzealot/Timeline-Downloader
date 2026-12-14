@@ -1,13 +1,15 @@
 import { useState } from 'react'
 import { categories, clockISO, zone, date, eventsLabel, num, time, type Filter, type Page } from './api'
 import { RotateCcw } from 'lucide-react'
+import { categoryPending } from './coverage'
+import type { Report } from './api'
 
-type Props = { page: Page; filter: Filter; update: (patch: Partial<Filter>) => void }
+type Props = { page: Page; report: Report; filter: Filter; update: (patch: Partial<Filter>) => void }
 const clock = (n: number, step: number) =>
   step >= 60000 ? time(n) : clockISO(n).slice(11, step >= 1000 ? 19 : 23)
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 })
 
-export function Chart({ page, filter, update }: Props) {
+export function Chart({ page, report, filter, update }: Props) {
   const [hover, setHover] = useState<number | null>(null)
   const { Step: step, Start: start, End: end, Bins: bins } = page
   const total = categories.reduce((sum, k) => sum + (page.CategoryCounts[k] ?? 0), 0)
@@ -42,7 +44,8 @@ export function Chart({ page, filter, update }: Props) {
         <div className="legend" role="group" aria-label="Categories matching the other filters">
           {(['', ...categories] as const).map((k) => {
             const n = k ? (page.CategoryCounts[k] ?? 0) : total
-            const label = (k || 'All categories') + ' · ' + eventsLabel(n)
+            const pending = k && categoryPending(report, k)
+            const label = (k || 'All categories') + ' · ' + (pending ? 'Collection pending' : eventsLabel(n))
             return (
               <button
                 key={k}
@@ -56,7 +59,7 @@ export function Chart({ page, filter, update }: Props) {
                   {k && <i />}
                   {k || 'All'}
                 </span>
-                <span>{n >= 10000 ? compact.format(n) : num(n)}</span>
+                <span>{pending ? 'Pending' : n >= 10000 ? compact.format(n) : num(n)}</span>
               </button>
             )
           })}

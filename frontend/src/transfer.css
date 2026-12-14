@@ -1,0 +1,61 @@
+.transfer {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex: none;
+  padding: 0.65rem 0.9rem;
+  border: 1px solid var(--edge);
+  border-left: 4px solid var(--accent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--mint) 42%, transparent);
+  color: var(--ink);
+  font-size: 0.89rem;
+  line-height: 1.45;
+}
+.transfer > svg {
+  color: var(--accent);
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+}
+.transfer > div {
+  min-width: 0;
+  flex: 1;
+}
+.transfer-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.85rem;
+  overflow-wrap: anywhere;
+}
+.transfer-info + .transfer-info {
+  color: var(--muted);
+}
+.transfer.attention {
+  border-left-color: #c37816;
+  background: color-mix(in srgb, #df9419 10%, transparent);
+}
+.transfer.attention > svg {
+  color: #bd7410;
+}
+dialog .transfer {
+  flex-wrap: wrap;
+  margin: 0.7rem 0;
+}
+dialog .transfer > div {
+  flex-basis: 80%;
+}
+dialog .transfer button {
+  margin-left: 2rem;
+}
+main > .transfer {
+  margin-bottom: 0.1rem;
+}
+@media (max-height: 715px) {
+  main:has(> .transfer) {
+    gap: 6px;
+  }
+  main > .transfer {
+    padding-block: 0.3rem;
+  }
+}

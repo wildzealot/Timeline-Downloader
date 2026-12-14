@@ -51,12 +51,20 @@ export function graphThrottled(report: Report) {
   )
 }
 
+export function categoryPending(report: Report, kind: Kind) {
+  return (
+    !!report.RecoveryID &&
+    !report.CategoryCounts?.[kind] &&
+    report.Sources.some((s) => sources[kind].includes(s.Name) && !!s.Issue && s.Retryable)
+  )
+}
+
 export function missingCategory(report: Report, kind: Kind) {
   const names = sources[kind]
   if (report.Mode === 'Defender stream')
     return 'Check which tables your organization streams and which files have reached the selected folder.'
   if (report.RecoveryID && report.Sources.some((s) => names.includes(s.Name) && s.Issue)) {
-    return 'Some intervals are still missing. Check the recovery queue in Investigations for the latest status.'
+    return 'Some intervals are pending. The timeline updates after each recovery pass. See the recovery queue for details.'
   }
   if (report.Mode === 'Imported files') {
     const issue = report.Skipped || report.Issues ? ' Check skipped rows and excluded files in Coverage.' : ''

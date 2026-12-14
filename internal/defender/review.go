@@ -18,6 +18,10 @@ type reviewedPlan struct {
 	policy                timeline.Recovery
 	gaps                  []timeline.Source
 	rows                  map[string]int
+	// Only an exact, successful table interval can size the initial requests.
+	// It never replaces a fresh daily count or verifies an event.
+	sizes   map[[3]string]int
+	matches int
 }
 
 func fingerprint(s Scope) [32]byte {
@@ -26,13 +30,15 @@ func fingerprint(s Scope) [32]byte {
 }
 
 func rememberPlan(s Scope, p Plan) *reviewedPlan {
-	r := &reviewedPlan{fingerprint: fingerprint(s), rows: make(map[string]int), canQueue: p.CanQueue}
+	r := &reviewedPlan{fingerprint: fingerprint(s), rows: make(map[string]int), sizes: make(map[[3]string]int), canQueue: p.CanQueue}
 	for _, v := range p.Checks {
 		if v.Issue == "" {
+			r.matches += v.Rows
 			r.available = true
 			r.useArchive = r.useArchive || v.Provider != hunting
 			if v.Provider == hunting {
 				r.rows[v.Table] += v.Rows
+				r.sizes[[3]string{v.Table, v.From, v.To}] = v.Rows
 			}
 		} else {
 			r.gaps = append(r.gaps, timeline.Source{Name: v.Table, Provider: v.Provider,
