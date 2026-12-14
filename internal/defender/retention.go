@@ -85,7 +85,7 @@ func splitRejectedDates(ctx context.Context, reader Reader, table, predicate str
 }
 
 func stopReading(err error) bool {
-	return errors.Is(err, errAccess) || errors.Is(err, errThrottled) || errors.Is(err, errTableAccess)
+	return errors.Is(err, errAccess) || transient(err) || errors.Is(err, errTableAccess)
 }
 
 type summaryRange[T any] struct {

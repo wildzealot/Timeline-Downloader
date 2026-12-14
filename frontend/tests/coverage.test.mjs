@@ -9,6 +9,16 @@ import {
   scopeAdvice,
 } from '../src/coverage.ts'
 
+test('queued tables and stream folders have distinct gap guidance', () => {
+  const report = {
+    Mode: 'Microsoft Graph',
+    RecoveryID: 'job',
+    Sources: [{ Name: 'DeviceFileEvents', Provider: 'Graph hunting', Issue: 'HTTP 429' }],
+  }
+  assert.match(missingCategory(report, 'File'), /recovery queue/)
+  assert.match(missingCategory({ Mode: 'Defender stream' }, 'Network'), /folder/)
+})
+
 test('existing Graph cases explain provider throttling instead of implying absent activity', () => {
   const report = {
     Mode: 'Microsoft Graph',

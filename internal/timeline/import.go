@@ -63,6 +63,10 @@ func (s *Store) Import(ctx context.Context, files []string, progress Progress) e
 }
 
 func (s *Store) read(ctx context.Context, reader io.Reader, src *Source, notify func()) error {
+	return s.readInput(ctx, reader, src, notify, nil)
+}
+
+func (s *Store) readInput(ctx context.Context, reader io.Reader, src *Source, notify func(), streamTenant *string) error {
 	name := strings.ToLower(src.Name)
 	if strings.HasSuffix(name, ".gz") {
 		z, err := gzip.NewReader(reader)
@@ -95,6 +99,32 @@ func (s *Store) read(ctx context.Context, reader io.Reader, src *Source, notify 
 				src.Undated++
 			}
 			return nil
+		}
+		consume := func(raw []byte) error {
+			if streamTenant != nil || (bytes.Contains(raw, []byte(`"records"`)) && bytes.Contains(raw, []byte("AdvancedHunting-"))) {
+				var message struct{ Records []json.RawMessage }
+				if json.Unmarshal(raw, &message) == nil && message.Records != nil {
+					for _, record := range message.Records {
+						if err := validateStream(record, streamTenant); err != nil {
+							if streamTenant != nil {
+								return err
+							}
+							src.Skipped++
+							continue
+						}
+						if err := ingest(record); err != nil {
+							return err
+						}
+					}
+					return nil
+				}
+				if streamTenant != nil {
+					if err := validateStream(raw, streamTenant); err != nil {
+						return err
+					}
+				}
+			}
+			return ingest(raw)
 		}
 		switch filepath.Ext(name) {
 		case ".csv", ".tsv":
@@ -144,13 +174,32 @@ func (s *Store) read(ctx context.Context, reader io.Reader, src *Source, notify 
 					return err
 				}
 			}
+		case ".json":
+			limited := &io.LimitedReader{R: in, N: 32 << 20}
+			decoder := json.NewDecoder(limited)
+			for {
+				var raw json.RawMessage
+				if err := decoder.Decode(&raw); err != nil {
+					if err == io.EOF && limited.N > 0 {
+						return nil
+					}
+					return errors.New("incomplete or oversized JSON message")
+				}
+				if len(raw) > 32<<20 {
+					return errors.New("oversized JSON message")
+				}
+				if err := consume(raw); err != nil {
+					return err
+				}
+				limited.N = 32 << 20
+			}
 		case ".jsonl", ".ndjson":
 			scan := bufio.NewScanner(in)
 			scan.Buffer(make([]byte, 64*1024), 32<<20)
 			for scan.Scan() {
 				line := bytes.TrimSpace(scan.Bytes())
 				if len(line) > 0 {
-					if err := ingest(line); err != nil {
+					if err := consume(line); err != nil {
 						return err
 					}
 				}

@@ -44,6 +44,7 @@ import './work.css'
 import './readiness.css'
 import { Investigations, Alerts, Entities, Reports, Editor } from './views'
 import { Hunting, useHuntNotices } from './hunts'
+import { useRecoveries } from './recovery'
 
 const titles = {
   settings: 'Display & privacy',
@@ -117,6 +118,7 @@ function App() {
   useHuntNotices(notify)
   const [nextUpdate, schedule] = useState(0)
   const [connected, connection] = useState('')
+  const [recoveries, refreshQueue] = useRecoveries(report, connected, notify)
   const [progress, setProgress] = useState<Progress | null>(null)
   const [task, setTask] = useState('')
   const [replacement, setReplacement] = useState('import')
@@ -397,6 +399,7 @@ function App() {
               {name}
               {i === 3 && alerts.length > 0 && <span>{alerts.length}</span>}
               {name === 'Threat Hunting' && huntCount > 0 && <span>{huntCount}</span>}
+              {name === 'Investigations' && recoveries.length > 0 && <span>{recoveries.length}</span>}
             </button>
           )
         })}
@@ -468,6 +471,8 @@ function App() {
 
           {view === 'Investigations' && (
             <Investigations
+              recoveries={recoveries}
+              refreshQueue={refreshQueue}
               key={refresh}
               nextUpdate={nextUpdate}
               manageDaily={(start, call) =>
@@ -671,7 +676,11 @@ function App() {
           )}
           {dialog === 'coverage' && report && (
             <Coverage
-              report={report}
+              report={
+                report.RecoveryID && !recoveries.some((j) => j.ID === report.RecoveryID)
+                  ? { ...report, RecoveryID: undefined }
+                  : report
+              }
               details={details}
               retry={() => (connected ? retryGaps() : open('recover'))}
               investigate={() => {

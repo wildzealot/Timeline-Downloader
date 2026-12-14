@@ -24,6 +24,7 @@ type Scope struct {
 	Tables                    []string
 }
 type Plan struct {
+	CanQueue bool
 	Tables   []string
 	Windows  int
 	Checks   []Check
@@ -156,6 +157,16 @@ func (c *Client) Download(ctx context.Context, s Scope, store *timeline.Store, p
 	return c.download(ctx, s, store, progress, checkpoint, nil)
 }
 func (c *Client) download(ctx context.Context, s Scope, store *timeline.Store, progress timeline.Progress, checkpoint func(bool) error, review *reviewedPlan) error {
+	// A restarted caller may only have the original request. Preserve the
+	// exact provider boundary used to plan the first pass.
+	var saved Scope
+	if s.Boundary == 0 && json.Unmarshal(store.Work.Request, &saved) == nil && saved.Boundary != 0 {
+		boundary := saved.Boundary
+		saved.Boundary = 0
+		if fingerprint(saved) == fingerprint(s) {
+			s.Boundary = boundary
+		}
+	}
 	p, err := s.validateRun(store)
 	if err != nil {
 		return err
@@ -166,8 +177,14 @@ func (c *Client) download(ctx context.Context, s Scope, store *timeline.Store, p
 			return err
 		}
 	}
+	r := &store.Work.Recovery
+	if durable(ctx) {
+		c.RestorePace(*r)
+		ctx = context.WithValue(ctx, queueKey{}, queueOptions{automatic(ctx), r.Failures})
+		r.Reconnect = false
+	}
 	var archive Reader
-	if review == nil || review.useArchive {
+	if (review == nil || review.useArchive) && (!automatic(ctx) || needsArchive(s, p, store)) {
 		archive, err = c.prepare(ctx, s, p)
 		if err != nil {
 			return err
@@ -184,12 +201,23 @@ func (c *Client) download(ctx context.Context, s Scope, store *timeline.Store, p
 	if err = runAvailable(ctx, s, graph, archive, store, graph.progress, checkpoint, review); err != nil {
 		return err
 	}
-	if s.Alerts && s.Details {
+	if durable(ctx) {
+		r.Slowdown = c.pace.slowdown
+		if r.HuntingAt != 0 || r.ArchiveAt != 0 {
+			r.Failures = min(7, r.Failures+1)
+		} else {
+			r.Failures = 0
+		}
+	}
+	if s.Alerts && s.Details && r.DetailsAt <= time.Now().UnixMilli() && !r.Reconnect {
+		if !c.Details {
+			return errors.New("reconnect with Graph alert details enabled")
+		}
 		if err = c.enrich(ctx, store, progress); err != nil {
 			return err
 		}
 	}
-	store.Info.Paused = false
+	store.Info.Paused = r.HuntingAt != 0 || r.ArchiveAt != 0 || r.Reconnect
 	return checkpoint(true)
 }
 func run(ctx context.Context, s Scope, c, archive Reader, store *timeline.Store, progress timeline.Progress, checkpoint func(bool) error) error {
@@ -208,10 +236,20 @@ func runAvailable(ctx context.Context, s Scope, c, archive Reader, store *timeli
 		targets = append(targets, "Accounts · "+strings.Join(s.Accounts, ", "))
 	}
 	store.Info.Scope = strings.Join(targets, " / ")
-	var ok []timeline.Source
+	var ok, retained []timeline.Source
+	r := &store.Work.Recovery
+	now := time.Now().UnixMilli()
+	if r.HuntingAt <= now {
+		r.HuntingAt = 0
+	}
+	if r.ArchiveAt <= now {
+		r.ArchiveAt = 0
+	}
 	for _, source := range store.Info.Sources {
 		if source.Issue == "" {
 			ok = append(ok, source)
+		} else if automatic(ctx) && !source.Retryable {
+			retained = append(retained, source)
 		}
 	}
 	if len(ok) == 0 {
@@ -228,78 +266,154 @@ func runAvailable(ctx context.Context, s Scope, c, archive Reader, store *timeli
 	if store.Info.Start < time.Now().Add(-30*24*time.Hour-time.Minute).UnixMilli() {
 		store.Info.Warnings = append(store.Info.Warnings, "History beyond 30 days depends on prior retention and table access. Check the first and last observed records for each source.")
 	}
-	exclude := ok
+	exclude := slices.Clone(ok)
 	if review != nil {
-		for _, v := range review.gaps {
-			store.AddSource(v)
-			// Mark this exact interval off limits for the initial pass only.
-			// Preserve its issue in the stored case so Retry gaps can fill it.
-			v.Issue = ""
-			exclude = append(exclude, v)
+		retained = append(retained, review.gaps...)
+	}
+	for _, v := range retained {
+		if v.Retryable && durable(ctx) {
+			retryWindow(r, v.Provider, errThrottled, c)
+		}
+		store.AddSource(v)
+		// Mark this exact interval off limits for the initial pass only.
+		// Preserve its issue in the stored case so Retry gaps can fill it.
+		v.Issue = ""
+		exclude = append(exclude, v)
+	}
+	if durable(ctx) && checkpoint != nil {
+		if err := checkpoint(true); err != nil {
+			return err
 		}
 	}
 	done, completed := 0, 0
-	stoppedByProvider := map[string]error{}
-	for _, part := range s.parts(plan.Boundary) {
-		r := c
-		if part.provider != hunting {
-			r = archive
+
+	type task struct {
+		table, provider      string
+		window               worker.TimeChunk
+		attempts, dateSplits int
+	}
+	var todo []task
+	parts := s.parts(plan.Boundary)
+	type segment struct {
+		provider string
+		w        worker.TimeChunk
+	}
+	var segments []segment
+	for _, part := range parts {
+		for _, w := range worker.SplitTimeRange(part.from, part.to, chunk) {
+			segments = append(segments, segment{part.provider, w})
 		}
-		stopped := stoppedByProvider[part.provider]
-		windows := worker.SplitTimeRange(part.from, part.to, chunk)
-		tables := plan.Tables
-		if review != nil && part.provider == hunting {
-			// Finish smaller sources before a high-volume table can consume
-			// the request budget. Never trust preflight counts as evidence.
-			tables = slices.Clone(tables)
-			slices.SortStableFunc(tables, func(a, b string) int {
-				return cmp.Compare(review.rows[a], review.rows[b])
-			})
-		}
-		for _, table := range tables {
-			var blocked error
-			for _, w := range windows {
-				for _, u := range pending(w, table, part.provider, exclude) {
-					if r == nil {
-						return errors.New("sign in to the selected archive")
-					}
-					if ctx.Err() != nil {
-						return ctx.Err()
-					}
-					emit := func() { progress(part.provider+" · "+table, done, plan.Windows, store.Info.Rows) }
-					emit()
-					skipped := stopped
-					if skipped == nil {
-						skipped = blocked
-					}
-					if skipped != nil {
-						gap(store, table, u.From, u.To, "Not run · "+skipped.Error(), part.provider)
-					} else {
-						batch := collector{Reader: r, store: store, table: table, predicate: s.predicate(table), provider: part.provider, emit: emit}
-						err = batch.fetch(ctx, u.From, u.To)
-						completed += batch.success
-						if errors.Is(err, errAccess) || errors.Is(err, errThrottled) {
-							stopped = err
-						}
-						if errors.Is(err, errTableAccess) {
-							blocked = err
-						}
-						if checkpoint != nil && batch.success > 0 && ctx.Err() == nil {
-							if err = checkpoint(false); err != nil {
-								return err
-							}
-						}
-					}
-				}
-				done++
+	}
+	if durable(ctx) {
+		// Alternate the oldest at-risk window with the most recent one.
+		slices.SortFunc(segments, func(a, b segment) int { return a.w.From.Compare(b.w.From) })
+		ordered := make([]segment, 0, len(segments))
+		for len(segments) > 0 {
+			ordered = append(ordered, segments[0])
+			segments = segments[1:]
+			if len(segments) > 0 {
+				ordered = append(ordered, segments[len(segments)-1])
+				segments = segments[:len(segments)-1]
 			}
 		}
-		stoppedByProvider[part.provider] = stopped
+		segments = ordered
+	}
+	for _, seg := range segments {
+		tables := plan.Tables
+		if review != nil && seg.provider == hunting {
+			tables = slices.Clone(tables)
+			slices.SortStableFunc(tables, func(a, b string) int { return cmp.Compare(review.rows[a], review.rows[b]) })
+		}
+		for _, table := range tables {
+			for _, u := range pending(seg.w, table, seg.provider, exclude) {
+				todo = append(todo, task{table: table, provider: seg.provider, window: u})
+			}
+		}
+	}
+	stopped := map[string]error{}
+	if r.HuntingAt > now {
+		stopped[hunting] = errThrottled
+	}
+	if r.ArchiveAt > now {
+		stopped[logs] = errThrottled
+		stopped[lake] = errThrottled
+	}
+	changed := false
+	total := len(todo)
+	for len(todo) > 0 {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		item := todo[0]
+		todo = todo[1:]
+		table, provider, u := item.table, item.provider, item.window
+		reader := c
+		if provider != hunting {
+			reader = archive
+		}
+		emit := func() { progress(provider+" · "+table, done, total, store.Info.Rows) }
+		skip := stopped[provider]
+		if skip == nil {
+			skip = stopped[provider+table]
+		}
+		if skip != nil {
+			gap(store, table, u.From, u.To, "Not run · "+skip.Error(), provider)
+			store.Info.Sources[len(store.Info.Sources)-1].Retryable = transient(skip) || errors.Is(skip, errAccess)
+		} else {
+			if reader == nil {
+				return errors.New("sign in to the selected archive")
+			}
+			batch := collector{Reader: reader, store: store, table: table, predicate: s.predicate(table), provider: provider, emit: emit, consecutiveFailures: item.attempts, dateSplits: item.dateSplits}
+			if durable(ctx) {
+				// A large count yields its place. Each sibling table gets a turn
+				// before either of the smaller, disjoint children is queried.
+				batch.enqueue = func(a, b time.Time) {
+					todo = append(todo, task{table, provider, worker.TimeChunk{From: a, To: b}, batch.consecutiveFailures, batch.dateSplits})
+					total++
+				}
+			}
+			err = batch.fetch(ctx, u.From, u.To)
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			completed += batch.success
+			if errors.Is(err, errAccess) || transient(err) {
+				stopped[provider] = err
+				if durable(ctx) {
+					retryWindow(r, provider, err, c)
+					store.Info.Sources[len(store.Info.Sources)-1].Retryable = true
+				}
+			}
+			if errors.Is(err, errTableAccess) {
+				stopped[provider+table] = err
+			}
+			if durable(ctx) && (errors.Is(err, errCountChanged) || errors.Is(err, invalidSummary)) && r.Mismatches < 3 {
+				changed = true
+				store.Info.Sources[len(store.Info.Sources)-1].Retryable = true
+				at := time.Now().Add(time.Minute << r.Mismatches).UnixMilli()
+				if provider == hunting {
+					r.HuntingAt = max(r.HuntingAt, at)
+				} else {
+					r.ArchiveAt = max(r.ArchiveAt, at)
+				}
+			}
+			if checkpoint != nil && ctx.Err() == nil && (batch.success > 0 || durable(ctx) && err != nil) {
+				if saveErr := checkpoint(false); saveErr != nil {
+					return saveErr
+				}
+			}
+		}
+		done++
+	}
+	if changed {
+		r.Mismatches++
+	} else if r.Due() == 0 {
+		r.Mismatches = 0
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	if completed == 0 && len(ok) == 0 && len(store.Info.Sources) > 0 {
+	if completed == 0 && len(ok) == 0 && len(store.Info.Sources) > 0 && (!durable(ctx) || r.Due() == 0 && !r.Reconnect) {
 		return fmt.Errorf("no window succeeded. %s · %s", store.Info.Sources[0].Name, store.Info.Sources[0].Issue)
 	}
 	store.Info.Paused = false
@@ -308,6 +422,7 @@ func runAvailable(ctx context.Context, s Scope, c, archive Reader, store *timeli
 
 type collector struct {
 	Reader
+	enqueue          func(time.Time, time.Time)
 	store            *timeline.Store
 	table, predicate string
 	emit             func()
@@ -330,10 +445,20 @@ func (c *collector) fetch(ctx context.Context, from, to time.Time) error {
 	}
 	c.emit()
 	base := query(c.table, c.predicate, c.provider, from, to)
-	found, err := c.Query(ctx, base+" | summarize Expected=count()", from, to)
+	var days map[int64]int
+	var err error
 	var expected int64
-	if err == nil {
-		expected, err = expectedRows(found)
+	if durable(ctx) {
+		days, err = readDays(ctx, c.Reader, base, span{c.provider, from, to})
+		for _, n := range days {
+			expected += int64(min(maxBatch+1, n))
+		}
+	} else {
+		var found [][]byte
+		found, err = c.Query(ctx, base+" | summarize Expected=count()", from, to)
+		if err == nil {
+			expected, err = expectedRows(found)
+		}
 	}
 	var rows [][]byte
 	if err == nil {
@@ -343,7 +468,12 @@ func (c *collector) fetch(ctx context.Context, from, to time.Time) error {
 		case expected > 0:
 			rows, err = c.Query(ctx, base+fmt.Sprintf(" | take %d", maxBatch+1), from, to)
 			if err == nil && int64(len(rows)) != expected {
-				err = fmt.Errorf("%w or count changed (%d expected, %d received)", errLimit, expected, len(rows))
+				err = fmt.Errorf("%w (%d expected, %d received)", errCountChanged, expected, len(rows))
+				if !durable(ctx) {
+					err = fmt.Errorf("%w or %w", errLimit, err)
+				}
+			} else if err == nil && days != nil {
+				err = checkDays(rows, days, c.provider)
 			}
 		}
 	}
@@ -359,12 +489,21 @@ func (c *collector) fetch(ctx context.Context, from, to time.Time) error {
 		mid, expired, err = splitRejectedDates(ctx, c.Reader, c.table, c.predicate, from, to)
 		if expired {
 			gap(c.store, c.table, from, mid, errDateRange.Error(), c.provider)
+			if c.enqueue != nil {
+				c.enqueue(mid, to)
+				return nil
+			}
 			return c.fetch(ctx, mid, to)
 		}
 	} else if errors.Is(err, errLimit) && c.consecutiveFailures < 6 && to.Sub(from) >= 2*time.Millisecond {
 		mid = from.Add(to.Sub(from) / 2).Truncate(time.Millisecond)
 	}
 	if !mid.IsZero() {
+		if c.enqueue != nil {
+			c.enqueue(from, mid)
+			c.enqueue(mid, to)
+			return nil
+		}
 		left := c.fetch(ctx, from, mid)
 		if stopReading(left) || ctx.Err() != nil {
 			gap(c.store, c.table, mid, to, "Not run · previous request interrupted", c.provider)

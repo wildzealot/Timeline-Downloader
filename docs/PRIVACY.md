@@ -2,6 +2,10 @@
 
 # Privacy policy
 
+Version 0.8.0 saves queue metadata, retry deadlines, verified intervals and unfinished scheduled work in the Windows user's encrypted collection library. File names can reveal when work started. Pause and lock files contain no event data. Dismissing a queue entry keeps its case. Delete the snapshot separately in Investigations when your retention policy permits.
+
+Optional folder monitoring reads Defender stream files under a folder chosen in the Windows dialog and saves an encrypted copy. The path selection lasts for the app session. The saved case includes relative file names and the organization identifier. Stopping the monitor leaves both the original files and saved case in place.
+
 Timeline Downloader is a Windows investigation tool maintained by [wildzealot](https://github.com/wildzealot). Use it only for data and systems that you are authorized to investigate.
 
 ## What stays on your PC

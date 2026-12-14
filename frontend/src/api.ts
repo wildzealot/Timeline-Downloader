@@ -48,6 +48,7 @@ export type Inspection = {
   Assembly?: { Text: string; Notice: string; Records: number[] | null }
 }
 export type Report = {
+  RecoveryID?: string
   CategoryCounts: CategoryCounts | null
   Comparison?: {
     Checked: string
@@ -150,6 +151,7 @@ export type Scope = {
   ArchiveAfter: number
 }
 export type Plan = {
+  CanQueue?: boolean
   Tables: string[]
   Windows: number
   Boundary: number
@@ -175,6 +177,9 @@ export type Book = {
   Details: boolean
 }
 export type DailyStatus = {
+  RetryAt: number
+  DetailsAt: number
+  PendingRows: number
   ID: string
   Name: string
   At: string
@@ -247,6 +252,11 @@ export function registration([tenant, client, policy]: string[]) {
 }
 
 interface Desktop {
+  StreamStatus(): Promise<import('./recovery').StreamStatus>
+  WatchStream(): Promise<void>
+  StopStream(): Promise<void>
+  Recoveries(): Promise<import('./recovery').Recovery[]>
+  RecoveryAction(id: string, action: string): Promise<void>
   Readiness(): Promise<Environment>
   CompareCounts(): Promise<Report>
   Sample(): Promise<Report>

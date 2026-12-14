@@ -14,6 +14,7 @@ import (
 type reviewedPlan struct {
 	fingerprint           [32]byte
 	available, useArchive bool
+	canQueue              bool
 	gaps                  []timeline.Source
 	rows                  map[string]int
 }
@@ -24,7 +25,7 @@ func fingerprint(s Scope) [32]byte {
 }
 
 func rememberPlan(s Scope, p Plan) *reviewedPlan {
-	r := &reviewedPlan{fingerprint: fingerprint(s), rows: make(map[string]int)}
+	r := &reviewedPlan{fingerprint: fingerprint(s), rows: make(map[string]int), canQueue: p.CanQueue}
 	for _, v := range p.Checks {
 		if v.Issue == "" {
 			r.available = true
@@ -34,7 +35,7 @@ func rememberPlan(s Scope, p Plan) *reviewedPlan {
 			}
 		} else {
 			r.gaps = append(r.gaps, timeline.Source{Name: v.Table, Provider: v.Provider,
-				From: v.From, To: v.To, Issue: "Not run · " + v.Issue})
+				From: v.From, To: v.To, Retryable: v.retryable, Issue: "Not run · " + v.Issue})
 		}
 	}
 	return r
@@ -48,7 +49,7 @@ func (c *Client) DownloadReviewed(ctx context.Context, s Scope, store *timeline.
 	if r == nil || r.fingerprint != fingerprint(s) || len(store.Work.Request) > 0 {
 		return errors.New("the selection or connection changed. Check sources again")
 	}
-	if !r.available {
+	if !r.available && !(durable(ctx) && r.canQueue) {
 		return errors.New("no source responded successfully. Review access and check sources again")
 	}
 	return c.download(ctx, s, store, progress, checkpoint, r)

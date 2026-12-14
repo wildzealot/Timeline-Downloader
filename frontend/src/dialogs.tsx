@@ -216,7 +216,18 @@ export function Coverage({
             </button>
           ))}
         </div>
-        {throttled && (
+        {r.RecoveryID && (
+          <div className="coverage-retry" role="status">
+            <button className="primary" onClick={investigate}>
+              View recovery queue <ArrowRight />
+            </button>
+            <p>
+              Verified events are ready to investigate. The app will retry eligible work in a separate
+              snapshot while connected. Open the updated snapshot in Investigations when it is ready.
+            </p>
+          </div>
+        )}
+        {throttled && !r.RecoveryID && (
           <p className="notice" role="status">
             <b>Microsoft Graph limited the collection.</b> {only && 'Only ' + only + ' events were saved. '}
             Failed and unqueried intervals have unknown counts. Retry gaps keeps the verified records and
@@ -228,7 +239,7 @@ export function Coverage({
             <b>Only {only} events were found.</b> {scopeAdvice(r)}
           </p>
         )}
-        {recoverable && (
+        {recoverable && !r.RecoveryID && (
           <div className="coverage-retry">
             {reconnect ? (
               <button onClick={investigate}>
@@ -266,7 +277,7 @@ export function Coverage({
           </>
         )}
       </section>
-      {r.Paused && (
+      {r.Paused && !r.RecoveryID && (
         <p className="notice">Paused · Some intervals are still pending. Resume in Investigations.</p>
       )}
       <AccessHelp
@@ -500,8 +511,8 @@ export function Help({
           About Timeline Downloader
         </summary>
         <p>
-          Windows 0.7.1. Based on Timeline Downloader by Matthieu Gras, MIT license. This
-          independent application is not affiliated with Microsoft.
+          Windows 0.8.0. Based on Timeline Downloader by Matthieu Gras, MIT license. This independent
+          application is not affiliated with Microsoft.
         </p>
         <details>
           <summary>

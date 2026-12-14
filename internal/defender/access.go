@@ -37,7 +37,7 @@ func serviceIssue(action string, err error, unavailable string) error {
 	if errors.As(err, &authFailed) || errors.As(err, &interaction) || access.EntraCode(err.Error()) != "" {
 		return access.Identity(action, err, access.Reconnect, errAccess)
 	}
-	return errors.New(unavailable)
+	return &temporaryFailure{unavailable}
 }
 
 func denied(action string, status int) error {

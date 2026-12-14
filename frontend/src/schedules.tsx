@@ -84,7 +84,8 @@ export function Schedules({ report, book, connected, details, open, foreground, 
       </div>
       <p>
         Windows can update an encrypted copy after you close the app. Stay signed in to Windows. Disconnecting
-        here pauses schedules for that Microsoft account.
+        here pauses schedules for that Microsoft account. New schedules check every 15 minutes for unfinished
+        work. The next daily collection still starts at your selected time.
       </p>
       {problem && (
         <p className="bad" role="alert">
@@ -108,6 +109,12 @@ export function Schedules({ report, book, connected, details, open, foreground, 
               {item.State === 'Scheduled' ? ' · ' + num(item.Added) + ' events added' : ''}
             </small>
           )}
+          {item.RetryAt > 0 && (
+            <p>
+              Next eligible retry {stamp(item.RetryAt)} · {num(item.PendingRows)} events saved separately
+            </p>
+          )}
+          {item.DetailsAt > 0 && <p>Alert details can resume from {stamp(item.DetailsAt)}.</p>}
           {item.State === 'Scheduled' && item.Last > 0 && (
             <p>
               {num(item.NewFindings)} new {item.NewFindings === 1 ? 'finding' : 'findings'} in the last

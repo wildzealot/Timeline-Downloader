@@ -17,6 +17,7 @@ import (
 // Check sources, collection and Retry gaps, even if the user cancels a wait.
 type huntingPace struct {
 	next, holdUntil time.Time
+	slowdown        int
 }
 
 type rateLimit struct{ retryAfter string }
@@ -32,7 +33,7 @@ func retryTime(header string, now time.Time, attempt int) time.Time {
 	if until, err := http.ParseTime(header); err == nil && until.After(now) {
 		return until
 	}
-	return now.Add((30 * time.Second) << attempt)
+	return now.Add((30 * time.Second) << min(attempt, 7))
 }
 
 // Keep long rate-limit waits visible and cancellable, and bound a run even
@@ -81,7 +82,7 @@ func (h *huntingSession) Query(ctx context.Context, q string, from, to time.Time
 		}
 		if delay := time.Until(pace.holdUntil); delay > 0 || attempt > maxHuntingRetries {
 			when := pace.holdUntil.UTC().Format("Jan 2 15:04:05 UTC")
-			if attempt > maxHuntingRetries || delay > maxHuntingWait-h.waited {
+			if durable(ctx) || attempt > maxHuntingRetries || delay > maxHuntingWait-h.waited {
 				return nil, fmt.Errorf("%w · Retry no earlier than %s", errThrottled, when)
 			}
 			h.waited += delay
@@ -99,13 +100,21 @@ func (h *huntingSession) Query(ctx context.Context, q string, from, to time.Time
 		if floor := time.Now().Add(-8 * time.Second); pace.next.Before(floor) {
 			pace.next = floor
 		}
-		pace.next = pace.next.Add(2 * time.Second)
+		pace.next = pace.next.Add(time.Duration(2+pace.slowdown) * time.Second)
 		rows, err := h.client.querySchema(ctx, q, from, to, h.schema)
 		var limited *rateLimit
 		if !errors.As(err, &limited) {
+			if err == nil && pace.slowdown > 0 {
+				pace.slowdown--
+			}
 			return rows, err
 		}
-		pace.holdUntil = retryTime(limited.retryAfter, time.Now(), attempt)
+		backoff := attempt
+		if durable(ctx) {
+			backoff = max(attempt, retries(ctx))
+			pace.slowdown = min(28, 4+pace.slowdown*2)
+		}
+		pace.holdUntil = retryTime(limited.retryAfter, time.Now(), backoff)
 		// Resume at a steady pace after throttling, without a new burst.
 		pace.next = pace.holdUntil
 	}

@@ -156,6 +156,16 @@ func Parse(raw []byte, source string) (Record, error) {
 	if !utf8.Valid(raw) || !json.Valid(raw) || d.Decode(&obj) != nil || len(obj) == 0 {
 		return Record{}, errors.New("expected a JSON event object")
 	}
+	// The outer time is when Defender received the record. Use the event
+	// properties for analysis and preserve the entire original envelope.
+	if category, ok := obj["category"].(string); ok && strings.HasPrefix(category, "AdvancedHunting-") {
+		body, ok := obj["properties"].(map[string]any)
+		if !ok || len(body) == 0 {
+			return Record{}, errors.New("missing Defender event properties")
+		}
+		source = strings.TrimPrefix(category, "AdvancedHunting-")
+		obj = body
+	}
 	fields := map[string]string{}
 	var portal bool
 	for k, v := range obj {

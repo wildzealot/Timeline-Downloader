@@ -35,7 +35,7 @@ func probe(ctx context.Context, r Reader, s Scope, table string, part span, stop
 		}
 		return Check{Rows: int(n), First: v.First, Last: v.Last}, nil
 	})
-	if errors.Is(local, errAccess) || errors.Is(local, errThrottled) {
+	if errors.Is(local, errAccess) || transient(local) {
 		*stop = local
 	}
 	checks := make([]Check, 0, len(results))
@@ -45,6 +45,7 @@ func probe(ctx context.Context, r Reader, s Scope, table string, part span, stop
 		check.From, check.To = iso(v.from), iso(v.to)
 		if v.issue != nil {
 			check.Issue = v.issue.Error()
+			check.retryable = part.provider == hunting && transient(v.issue)
 		}
 		checks = append(checks, check)
 	}

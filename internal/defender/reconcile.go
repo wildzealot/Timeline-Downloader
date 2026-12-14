@@ -94,11 +94,15 @@ func (c *Client) Reconcile(ctx context.Context, db *timeline.Store, progress tim
 }
 
 func serviceCounts(ctx context.Context, reader Reader, s Scope, p comparisonPart) (map[int64]int, error) {
+	return readDays(ctx, reader, query(p.table, s.predicate(p.table), p.provider, p.from, p.to), p.span)
+}
+
+func readDays(ctx context.Context, reader Reader, base string, p span) (map[int64]int, error) {
 	field := "Timestamp"
 	if p.provider != hunting {
 		field = "TimeGenerated"
 	}
-	q := query(p.table, s.predicate(p.table), p.provider, p.from, p.to) + " | summarize Total=count() by Bucket=bin(" + field + ", 1d)"
+	q := base + " | summarize Total=count() by Bucket=bin(" + field + ", 1d)"
 	rows, err := reader.Query(ctx, q, p.from, p.to)
 	if err != nil {
 		return nil, err

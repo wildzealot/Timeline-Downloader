@@ -55,6 +55,13 @@
 .daily-card p {
   font-size: 0.94rem;
 }
+.recovery-card strong {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.recovery-card .actions {
+  flex-wrap: wrap;
+}
 .daily-card label {
   display: block;
   font-size: 0.93rem;

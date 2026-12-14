@@ -325,7 +325,7 @@ export function Collection({
         setReview({ scope, plan })
         move(2)
       } else if (review) {
-        if (review.plan.Checks.some((c) => !c.Issue)) start(review.scope, copy, daily)
+        if (review.plan.CanQueue || review.plan.Checks.some((c) => !c.Issue)) start(review.scope, copy, daily)
       }
     } catch (ex) {
       const signal = guideFor(message(ex))
@@ -816,12 +816,21 @@ export function Collection({
             </button>
           )}
           <AccessHelp issues={review.plan.Checks.map((c) => c.Issue)} />
-          {review.plan.Checks.some((c) => c.Issue) && review.plan.Checks.some((c) => !c.Issue) && (
+          {review.plan.CanQueue && (
             <p className="notice">
-              Only successful intervals will run. Failed checks remain in Coverage. After access is restored,
-              choose Retry gaps in Investigations.
+              Graph is temporarily unavailable. Queue this request to collect available intervals now and
+              automatically retry temporary failures while connected. Track progress in Investigations. Access
+              and retention errors still need review.
             </p>
           )}
+          {!review.plan.CanQueue &&
+            review.plan.Checks.some((c) => c.Issue) &&
+            review.plan.Checks.some((c) => !c.Issue) && (
+              <p className="notice">
+                Only successful intervals will run. Failed checks remain in Coverage. After access is
+                restored, choose Retry gaps in Investigations.
+              </p>
+            )}
           <HistoryByTable checks={review.plan.Checks} end={review.scope.To} inspect />
           <details>
             <summary>
@@ -830,7 +839,7 @@ export function Collection({
             </summary>
             <HistoryReview plan={review.plan} />
           </details>
-          {review.plan.Checks.every((c) => c.Issue) && (
+          {!review.plan.CanQueue && review.plan.Checks.every((c) => c.Issue) && (
             <p className="problem">
               No source responded successfully. Go back to change the range, permissions or workspace.
             </p>
@@ -882,7 +891,7 @@ export function Collection({
           disabled={
             signing ||
             (step === 0 && !configured) ||
-            (step === 2 && !!review?.plan.Checks.every((c) => c.Issue))
+            (step === 2 && !review?.plan.CanQueue && !!review?.plan.Checks.every((c) => c.Issue))
           }
         >
           {signing ? (
@@ -898,9 +907,11 @@ export function Collection({
           ) : step === 2 ? (
             <>
               <Download />
-              {review?.plan.Checks.some((v) => v.Issue) && review.plan.Checks.some((v) => !v.Issue)
-                ? 'Collect available intervals'
-                : 'Start collection'}
+              {review?.plan.CanQueue
+                ? 'Queue collection'
+                : review?.plan.Checks.some((v) => v.Issue) && review.plan.Checks.some((v) => !v.Issue)
+                  ? 'Collect available intervals'
+                  : 'Start collection'}
             </>
           ) : (
             <>

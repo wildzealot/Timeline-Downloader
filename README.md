@@ -4,6 +4,8 @@ Build a timeline of Microsoft Defender XDR activity on Windows. Follow a device 
 
 ## Downloads and code signing policy
 
+**Local build 0.8.0** adds automatic recovery for temporary Graph failures. [Read the recovery guide](docs/RECOVERY.md) for the new controls, separate snapshots and optional Defender stream folder. The public download below remains on 0.7.0 until release testing is complete.
+
 [All releases](https://github.com/wildzealot/Timeline-Downloader/releases) · [Code signing policy](docs/CODE_SIGNING.md) · [Privacy policy](docs/PRIVACY.md)
 
 A [Microsoft Store MSIX build](docs/STORE.md) is in preparation. There is no certified Store release yet. The GitHub release below remains unsigned.

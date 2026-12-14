@@ -31,6 +31,7 @@ type span struct {
 	from, to time.Time
 }
 type Check struct {
+	retryable                                     bool
 	Table, Provider, From, To, First, Last, Issue string
 	Rows                                          int
 }
@@ -165,6 +166,11 @@ func (c *Client) prepare(ctx context.Context, s Scope, p Plan) (Reader, error) {
 }
 
 func (w *workspaceReader) Query(ctx context.Context, kql string, a, b time.Time) ([][]byte, error) {
+	if durable(ctx) {
+		opts := retryOptions()
+		opts.StatusCodes = []int{408, 500, 502, 503, 504}
+		ctx = policy.WithRetryOptions(ctx, opts)
+	}
 	endpoint := "https://api.loganalytics.azure.com/v1/workspaces/" + w.id + "/query"
 	body := map[string]any{"query": kql, "timespan": iso(a) + "/" + iso(b)}
 	if w.kind == "lake" {
@@ -191,7 +197,9 @@ func (w *workspaceReader) Query(ctx context.Context, kql string, a, b time.Time)
 	case 401, 403:
 		return nil, denied(historyAction(w.kind), res.StatusCode)
 	case 429:
-		return nil, errThrottled
+		return nil, &rateLimit{retryAfter: res.Header.Get("Retry-After")}
+	case 408, 500, 502, 503:
+		return nil, &temporaryFailure{fmt.Sprintf("workspace returned HTTP %d", res.StatusCode)}
 	case 413, 504:
 		return nil, errLimit
 	default:
@@ -320,6 +328,11 @@ func (c *Client) Preflight(ctx context.Context, s Scope, progress timeline.Progr
 		return p, err
 	}
 	s.Boundary = p.Boundary
+	for _, check := range p.Checks {
+		if durable(ctx) && check.retryable && check.Provider == hunting {
+			p.CanQueue = true
+		}
+	}
 	c.review = rememberPlan(s, p)
 	return p, nil
 }

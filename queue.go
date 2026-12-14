@@ -1,0 +1,435 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"timeline-downloader/internal/defender"
+	"timeline-downloader/internal/timeline"
+	"timeline-downloader/internal/vault"
+)
+
+// Nothing in this index grants access. Before any service request the loaded
+// case, scope and active interactive sign-in must independently agree.
+type RecoveryStatus struct {
+	Tables                                        []TableProgress
+	ID, Name, State, Message                      string
+	Due, Updated, HuntingAt, ArchiveAt, DetailsAt int64
+	Rows, Windows, Gaps                           int
+}
+type TableProgress struct {
+	Name                string
+	Rows, Windows, Gaps int
+}
+
+var errOverlap = errors.New("an overlapping collection is active. Open Investigations to follow it or pause it first")
+
+type recoveryJob struct {
+	RecoveryStatus
+	Owner, Tenant string
+	Key           [32]byte
+	From, To      int64
+	Details       bool
+	Policy        timeline.Recovery
+}
+
+func collectionKey(s defender.Scope) [32]byte {
+	canonical := func(list []string) []string {
+		a := slices.Clone(list)
+		for i := range a {
+			a[i] = strings.ToLower(a[i])
+		}
+		slices.Sort(a)
+		return slices.Compact(a)
+	}
+	s.Accounts = canonical(s.Accounts)
+	s.Devices = canonical(s.Devices)
+	s.Tables = canonical(s.Tables)
+	s.Details = false
+	return scopeHash(s)
+}
+
+func (j recoveryJob) save(dir string) error {
+	if !validSchedule(j.ID) {
+		return errSchedule
+	}
+	return vault.Save(context.Background(), filepath.Join(dir, j.ID+".queue"), func(w io.Writer) error { return json.NewEncoder(w).Encode(j) })
+}
+func readRecovery(dir, id string) (recoveryJob, error) {
+	var j recoveryJob
+	if !validSchedule(id) {
+		return j, errSchedule
+	}
+	path := filepath.Join(dir, id+".queue")
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return j, errSchedule
+	}
+	err = vault.Load(path, func(r io.Reader) error {
+		dec := json.NewDecoder(io.LimitReader(r, 65536))
+		if dec.Decode(&j) != nil || dec.Decode(new(any)) != io.EOF || j.ID != id || j.Owner == "" || j.From >= j.To {
+			return errSchedule
+		}
+		return nil
+	})
+	return j, err
+}
+func recoveryList(dir string) ([]recoveryJob, error) {
+	files, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	var jobs []recoveryJob
+	for _, f := range files {
+		id, ok := strings.CutSuffix(f.Name(), ".queue")
+		if !ok || !validSchedule(id) {
+			continue
+		}
+		j, err := readRecovery(dir, id)
+		if err != nil {
+			j = recoveryJob{RecoveryStatus: RecoveryStatus{ID: id, Name: "Local checkpoint", State: "Review", Message: "The recovery index could not be read. Open the local snapshot to review coverage."}}
+		}
+		jobs = append(jobs, j)
+	}
+	slices.SortStableFunc(jobs, func(a, b recoveryJob) int { return time.UnixMilli(a.Updated).Compare(time.UnixMilli(b.Updated)) })
+	return jobs, nil
+}
+
+func (j *recoveryJob) update(db *timeline.Store, scope defender.Scope, finished bool) {
+	r := db.Work.Recovery
+	j.Owner, j.Tenant, j.Key, j.From, j.To, j.Details = db.Work.OwnerBinding, db.Info.Tenant, collectionKey(scope), scope.From, scope.To, scope.Details
+	j.Name = db.Work.Name
+	if j.Name == "" {
+		j.Name = db.Info.Scope
+	}
+	if name := []rune(j.Name); len(name) > 120 {
+		j.Name = string(name[:117]) + "…"
+	}
+	j.Tables = nil
+	indices := map[string]int{}
+	for _, v := range db.Info.Sources {
+		i, ok := indices[v.Name]
+		if !ok {
+			i = len(j.Tables)
+			indices[v.Name] = i
+			j.Tables = append(j.Tables, TableProgress{Name: v.Name})
+		}
+		if v.Issue != "" {
+			j.Tables[i].Gaps++
+		} else {
+			j.Tables[i].Windows++
+			j.Tables[i].Rows += v.Rows
+		}
+	}
+	j.Policy, j.Due, j.Updated = r, r.Due(), time.Now().UnixMilli()
+	j.HuntingAt, j.ArchiveAt, j.DetailsAt = r.HuntingAt, r.ArchiveAt, r.DetailsAt
+	j.Rows, j.Windows, j.Gaps = db.Info.Rows, len(db.Info.Sources)-db.Info.Issues, db.Info.Issues
+	switch {
+	case !finished:
+		j.State, j.Message = "Collecting", "Each verified interval is saved locally."
+	case r.Reconnect:
+		j.State, j.Message = "Reconnect", "Sign in again with the original work account to resume."
+	case j.Due > 0:
+		j.State, j.Message = "Waiting", "Recovery continues while the app is open with the original account connected."
+	case j.Gaps > 0 || db.Info.Paused:
+		j.State, j.Message = "Review", "Review unresolved intervals in Coverage. Check access before retrying."
+	default:
+		j.State, j.Message = "Ready", "Open the updated snapshot to see the latest evidence."
+		for _, d := range db.Work.Enrichment {
+			if d.Issue != "" {
+				j.State, j.Message = "Review", "Timeline intervals are saved. Some alert details still need review."
+				break
+			}
+		}
+	}
+}
+func (j recoveryJob) active() bool {
+	return j.State == "Collecting" || j.State == "Waiting" || j.State == "Reconnect"
+}
+func held(dir, id string) bool {
+	_, err := os.Lstat(filepath.Join(dir, id+".hold"))
+	return !os.IsNotExist(err)
+}
+
+func (a *App) Recoveries() ([]RecoveryStatus, error) {
+	dir, err := library()
+	if err != nil {
+		return nil, err
+	}
+	jobs, err := recoveryList(dir)
+	if err != nil {
+		return nil, err
+	}
+	result := []RecoveryStatus{}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, j := range jobs {
+		if j.active() {
+			switch {
+			case held(dir, j.ID):
+				j.State, j.Message = "Paused", "Automatic recovery is paused. The local snapshot is available."
+			case a.client == nil || !a.client.Owns(j.Owner, j.Tenant):
+				j.State, j.Message = "Reconnect", "Connect the original account and directory to continue."
+			case j.Details && !a.client.Details:
+				j.State, j.Message = "Reconnect", "Reconnect with alert and incident details enabled."
+			case a.recovering == j.ID:
+				j.State, j.Message = "Collecting", "Updating a separate snapshot. Your open investigation stays unchanged."
+			}
+		}
+		result = append(result, j.RecoveryStatus)
+	}
+	return result, nil
+}
+
+func (a *App) RecoveryAction(id, action string) error {
+	dir, err := library()
+	if err != nil {
+		return err
+	}
+	if !validSchedule(id) {
+		return errSchedule
+	}
+	path := filepath.Join(dir, id)
+	if action == "pause" {
+		if _, err := readRecovery(dir, id); err != nil {
+			return err
+		}
+		if err := os.WriteFile(path+".hold", nil, 0600); err != nil {
+			return err
+		}
+		a.mu.Lock()
+		if a.recovering == id && a.cancel != nil {
+			a.cancel()
+		}
+		a.mu.Unlock()
+		return nil
+	}
+	unlock, err := claim(path + ".busy")
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	j, err := readRecovery(dir, id)
+	if err != nil {
+		if action == "dismiss" {
+			if info, e := os.Lstat(path + ".queue"); e == nil && info.Mode().IsRegular() {
+				return os.Remove(path + ".queue")
+			}
+		}
+		return err
+	}
+	switch action {
+	case "resume":
+		if !j.active() {
+			return errors.New("open the updated case to review coverage")
+		}
+		release, err := claim(filepath.Join(dir, fmt.Sprintf("%x.collect", j.Key)))
+		if err != nil {
+			return errOverlap
+		}
+		defer release()
+		jobs, err := recoveryList(dir)
+		if err != nil {
+			return err
+		}
+		for _, other := range jobs {
+			if other.Owner == j.Owner && other.Tenant == j.Tenant && other.overlaps(dir, id, j.Key, j.From, j.To) {
+				return errOverlap
+			}
+		}
+		return os.Remove(path + ".hold")
+	case "dismiss":
+		if j.active() && !held(dir, id) {
+			return errors.New("pause recovery first")
+		}
+		_ = os.Remove(path + ".hold")
+		return os.Remove(path + ".queue")
+	}
+	return errSchedule
+}
+
+func (j recoveryJob) overlaps(dir, id string, key [32]byte, from, to int64) bool {
+	return j.ID != id && j.Key == key && j.active() && !held(dir, j.ID) && j.From < to && from < j.To
+}
+
+// One process at a time may issue requests for a given owner/scope. Refuse
+// overlapping active jobs rather than letting two copies consume the quota.
+func gateCollection(dir, id string, c *defender.Client, scope defender.Scope) (func(), error) {
+	key := collectionKey(scope)
+	release, err := claim(filepath.Join(dir, fmt.Sprintf("%x.collect", key)))
+	if err != nil {
+		return nil, errOverlap
+	}
+	jobs, err := recoveryList(dir)
+	if err != nil {
+		release()
+		return nil, err
+	}
+	for _, j := range jobs {
+		if !c.Owns(j.Owner, j.Tenant) {
+			continue
+		}
+		c.RestorePace(j.Policy)
+		if j.overlaps(dir, id, key, scope.From, scope.To) {
+			release()
+			return nil, errOverlap
+		}
+	}
+	return release, nil
+}
+
+func (j *recoveryJob) collect(ctx context.Context, dir string, c *defender.Client, scope defender.Scope, s *timeline.Store, progress timeline.Progress, reviewed, background bool) error {
+	path := filepath.Join(dir, j.ID+".tdcase")
+	save := s.Checkpointer(ctx, path)
+	started := false
+	checkpoint := func(full bool) error {
+		if held(dir, j.ID) {
+			return context.Canceled
+		}
+		if err := save(full); err != nil {
+			return fmt.Errorf("cannot save recovery file: %w", err)
+		}
+		// The first full write persists the approved scope before the first
+		// network call. Subsequent index updates never contain raw events.
+		if !started || !full {
+			started = true
+			j.update(s, scope, false)
+			if j.Owner != "" {
+				return j.save(dir)
+			}
+		}
+		return nil
+	}
+	download := c.Download
+	if reviewed {
+		download = c.DownloadReviewed
+	}
+	err := download(defender.Queued(ctx, background), scope, s, progress, checkpoint)
+	if !started {
+		return err
+	}
+	if ctx.Err() != nil || errors.Is(err, context.Canceled) {
+		return errors.New("collection paused. Open Investigations to continue from the last encrypted checkpoint")
+	}
+	j.update(s, scope, true)
+	if err != nil {
+		j.State, j.Message = "Review", "Collection stopped. Review the saved case and local storage before retrying."
+	}
+	if j.Owner != "" {
+		if !background && !j.active() {
+			if removeErr := os.Remove(filepath.Join(dir, j.ID+".queue")); removeErr != nil && !os.IsNotExist(removeErr) {
+				return removeErr
+			}
+		} else if saveErr := j.save(dir); saveErr != nil {
+			return saveErr
+		}
+	}
+	return err
+}
+
+func (a *App) queueLoop(ctx context.Context) {
+	tick := time.NewTicker(12 * time.Second)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			a.recoverOne()
+		}
+	}
+}
+func (a *App) recoverOne() {
+	a.mu.Lock()
+	connected := a.client != nil && a.cancel == nil
+	a.mu.Unlock()
+	if !connected {
+		return
+	}
+	dir, err := library()
+	if err != nil {
+		return
+	}
+	jobs, err := recoveryList(dir)
+	if err != nil {
+		return
+	}
+	for _, job := range jobs {
+		if !job.active() || held(dir, job.ID) || job.Due > time.Now().UnixMilli() && job.State != "Collecting" {
+			continue
+		}
+		a.mu.Lock()
+		c := a.client
+		eligible := c != nil && c.Owns(job.Owner, job.Tenant) && (!job.Details || c.Details) && (job.State != "Reconnect" || a.connectedAt > job.Updated)
+		a.mu.Unlock()
+		if !eligible {
+			continue
+		}
+		ctx, end, err := a.begin()
+		if err != nil {
+			return
+		}
+		defer end()
+		a.mu.Lock()
+		if c != a.client {
+			a.mu.Unlock()
+			return
+		}
+		a.recovering = job.ID
+		a.mu.Unlock()
+		defer func() { a.mu.Lock(); a.recovering = ""; a.mu.Unlock() }()
+		resumeQueued(ctx, dir, job.ID, c)
+		return
+	}
+}
+
+func resumeQueued(ctx context.Context, dir, id string, c *defender.Client) {
+	base := filepath.Join(dir, id)
+	unlock, err := claim(base + ".busy")
+	if err != nil {
+		return
+	}
+	defer unlock()
+	j, err := readRecovery(dir, id)
+	if err != nil || !j.active() || held(dir, id) || !c.Owns(j.Owner, j.Tenant) {
+		return
+	}
+	fail := func() {
+		j.State, j.Message = "Review", "Recovery stopped. Open the snapshot and check access, coverage and local storage."
+		_ = j.save(dir)
+	}
+	db, err := timeline.New("Microsoft Graph")
+	if err != nil {
+		fail()
+		return
+	}
+	defer db.Close()
+	var scope defender.Scope
+	if err = db.LoadCheckpoint(ctx, base+".tdcase"); err != nil || c.CheckCase(db) != nil || json.Unmarshal(db.Work.Request, &scope) != nil || collectionKey(scope) != j.Key || scope.From != j.From || scope.To != j.To || scope.Details != j.Details {
+		if ctx.Err() == nil {
+			fail()
+		}
+		return
+	}
+	if !db.Info.Paused && db.Work.Recovery.Due() == 0 && !db.Work.Recovery.Reconnect {
+		j.update(db, scope, true)
+		_ = j.save(dir)
+		return
+	}
+	unlockScope, err := gateCollection(dir, id, c, scope)
+	if err != nil {
+		return
+	}
+	defer unlockScope()
+	if err = j.collect(ctx, dir, c, scope, db, func(string, int, int, int) {}, false, true); err != nil && ctx.Err() == nil && !held(dir, id) {
+		fail()
+	}
+}

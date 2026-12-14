@@ -1,4 +1,4 @@
-Timeline Downloader 0.7.1 | Windows x64
+Timeline Downloader 0.8.0 | Windows x64
 
 Check the release notes and Readiness for installation details. For a Store installation, look for Microsoft Store under Package origin. Use a build permitted by your organization. Timeline Downloader requires Microsoft Edge WebView2. The service integrations were tested with simulated responses. Live Microsoft verification is pending.
 
@@ -14,7 +14,15 @@ In the sample, open Indicators and paste portal.example.test. Choose Add and mat
 
 When Microsoft Graph limits collection
 
-Open the existing case. If Coverage reports a Microsoft Graph rate limit, choose Connect and retry gaps or Retry gaps. Use the original account and sign-in method. The app keeps verified events, waits through temporary rate limits and retries missing intervals. Count unknown means those intervals still need data. A new collection is only needed for a different scope. You can pause during a wait and resume from Investigations.
+Check Investigations → Recovery queue. If Microsoft limits the initial source check, choose Queue collection to authorize the request. While the app is open and connected, it waits until the service permits another attempt. Hunting, archive queries and alert details have separate retry times. Count unknown means an interval still needs data.
+
+You can investigate the saved events while waiting. The app updates a separate encrypted snapshot. Save your notes before choosing Open updated case. Edits to your open copy stay with that copy. Pause stops automatic recovery. Resume enables it again. Dismiss and keep case removes the queue entry and keeps the snapshot.
+
+After a restart, reconnect with the original account and sign-in method. If an older case has no queue entry, choose Connect and retry gaps or Retry gaps in Coverage. Check permissions and retention for unresolved gaps. No retry can restore expired events.
+
+Optional Defender stream folder
+
+If your organization already delivers Defender JSON from Azure Storage or Event Hubs to a local folder, choose Investigations → Choose stream folder. Use one organization per folder. The app checks JSON, JSONL and NDJSON files, including gzip, every minute while open. Open stream case shows a separate encrypted snapshot. It does not configure Azure or merge streamed events into a live case. Select the folder again after closing the app.
 
 If the timeline shows only Process
 
@@ -63,7 +71,7 @@ Live collections save encrypted snapshots under %LOCALAPPDATA%\Timeline Download
 
 Use Resume collection after a pause, Retry gaps for incomplete periods or Collect new activity to extend the case. For recent completed cases, select Collect new activity daily while this case is open. It leaves the most recent 30 minutes for ingestion. Very late events can be missed. Switching cases, disconnecting, closing the app or a failed update stops this option.
 
-To update a separate encrypted copy after closing the app, use Windows sign-in and complete a recent collection. In Investigations, choose Schedule this case. Confirm the local time and Create Windows schedule. The task uses silent Windows sign-in and queries new Graph activity. Stay signed in to Windows. Open latest shows the saved copy. Disconnect pauses this account's schedules. Use Stop schedule and Stop and keep case before moving or upgrading the app. Check for overdue or paused tasks. On failure, resolve the problem and review the missing dates before starting a replacement.
+To update a separate encrypted copy after closing the app, use Windows sign-in and complete a recent collection. In Investigations, choose Schedule this case. Confirm the local time and Create Windows schedule. Stay signed in to Windows. New schedules check every 15 minutes for pending work and start new collection once daily. Open latest shows the last verified case while an incomplete interval is saved separately. Disconnect pauses this account's schedules. Use Stop schedule and Stop and keep case before moving or upgrading the app. Create a fresh schedule after upgrading to enable the retry checks.
 
 To verify a live case, use Coverage and Compare with source. Review differences and unavailable periods for each table and UTC day. Both empty cannot establish retention. Matching counts cannot establish identical events. Save the case to keep the comparison.
 

@@ -32,6 +32,7 @@ type aggregate struct {
 }
 
 type Source struct {
+	Retryable                     bool `json:",omitempty"`
 	Name, From, To, Issue         string
 	Provider, SHA256, First, Last string
 	Rows, Skipped, Undated        int
@@ -39,6 +40,7 @@ type Source struct {
 }
 
 type Report struct {
+	RecoveryID                     string          `json:",omitempty"`
 	Comparison                     *Reconciliation `json:",omitempty"`
 	CategoryCounts                 map[string]int
 	Mode                           string

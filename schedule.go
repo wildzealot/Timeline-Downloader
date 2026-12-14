@@ -24,6 +24,8 @@ var errSchedule = errors.New("invalid daily update reference")
 type DailyStatus struct {
 	ID, Name, At, State, Message string
 	Through, Last                int64
+	RetryAt, DetailsAt           int64
+	PendingRows                  int
 	Added                        int
 	NewFindings                  int
 	TotalFindings                int
@@ -300,6 +302,21 @@ func stopJob(dir, id string) error {
 	if err = removeSchedule(id); err != nil {
 		return errors.New("updates paused. Ask IT to check and remove the Windows task named " + taskName(id))
 	}
+	// Keep any useful unverified progress as a separate, resumable case.
+	if _, e := os.Lstat(base + ".partial"); e == nil {
+		db, e := timeline.New("Scheduled collection")
+		if e != nil {
+			return e
+		}
+		defer db.Close()
+		if e = db.LoadCheckpoint(context.Background(), base+".partial"); e != nil {
+			return e
+		}
+		if e = db.Save(context.Background(), filepath.Join(dir, freshID()+".tdcase")); e != nil {
+			return e
+		}
+		clearPartial(base)
+	}
 	if err = os.Remove(base + ".schedule"); err != nil {
 		return err
 	}
@@ -309,14 +326,29 @@ func stopJob(dir, id string) error {
 
 type updateFn func(context.Context, defender.DailyIdentity, defender.Scope, *timeline.Store) error
 
+type scheduledPath struct{}
+
+func clearPartial(base string) {
+	_ = os.Remove(base + ".partial")
+	timeline.ClearIntervals(base + ".partial")
+}
+
 func updateFromGraph(ctx context.Context, who defender.DailyIdentity, scope defender.Scope, s *timeline.Store) error {
 	client, err := defender.ConnectDaily(ctx, who, scope.Details)
 	if err != nil {
 		return fmt.Errorf("Windows sign-in needs attention. Reconnect with the original work account. %w", err)
 	}
 	defer client.Close()
-	// A checkpoint must never replace the last verified scheduled snapshot.
-	return client.Download(ctx, scope, s, func(string, int, int, int) {}, func(bool) error { return nil })
+	base, ok := ctx.Value(scheduledPath{}).(string)
+	if !ok {
+		return errSchedule
+	}
+	release, err := gateCollection(filepath.Dir(base), filepath.Base(base), client, scope)
+	if err != nil {
+		return err
+	}
+	defer release()
+	return client.Download(defender.Queued(ctx, true), scope, s, func(string, int, int, int) {}, s.Checkpointer(ctx, base+".partial"))
 }
 
 func runScheduled(id string) error {
@@ -338,6 +370,7 @@ func (j dailyJob) matchesIncrement(req defender.Scope) bool {
 }
 
 func (j *dailyJob) advance(dir string, through int64, added int) error {
+	j.State, j.RetryAt, j.PendingRows = "Scheduled", 0, 0
 	j.TotalFindings += j.NewFindings
 	j.Added, j.Through, j.Last, j.Message = added, through, through+ingestionDelay.Milliseconds(), ""
 	return j.save(dir)
@@ -358,6 +391,22 @@ func executeJob(dir, id string, now time.Time, update updateFn) error {
 	}
 	if j.paused(dir) || j.State == "Paused" {
 		return nil
+	}
+	if j.RetryAt > now.UnixMilli() {
+		return nil
+	}
+	detailsOnly := false
+	if j.Last != 0 && j.State == "Scheduled" {
+		due, e := firstDaily(time.UnixMilli(j.Last).In(now.Location()), j.At)
+		if e != nil {
+			return e
+		}
+		if now.Before(due) {
+			if j.DetailsAt == 0 || j.DetailsAt > now.UnixMilli() {
+				return nil
+			}
+			detailsOnly = true
+		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Minute)
 	defer cancel()
@@ -416,9 +465,12 @@ func executeJob(dir, id string, now time.Time, update updateFn) error {
 			return stop("Could not verify the last saved interval. Review the encrypted case.")
 		}
 		j.NewFindings = db.Work.LastHuntCount
+		j.DetailsAt = db.Work.Recovery.DetailsAt
 		if err := j.advance(dir, req.To, added); err != nil {
 			return err
 		}
+		clearPartial(j.name(dir))
+		return nil
 	}
 	if req.To >= now.Add(-ingestionDelay).UnixMilli() {
 		return nil
@@ -435,13 +487,70 @@ func executeJob(dir, id string, now time.Time, update updateFn) error {
 		return stop("Could not analyze the saved snapshot. The previous snapshot was kept.")
 	}
 	before := db.HuntKeys()
-	if err = update(ctx, j.Identity, next, db); err != nil {
+	base := j.name(dir)
+	if detailsOnly {
+		next = req
+	}
+	if info, statErr := os.Lstat(base + ".partial"); statErr == nil {
+		partial, e := timeline.New("Scheduled collection")
+		if e != nil {
+			return stop("Cannot allocate the recovery workspace.")
+		}
+		defer partial.Close()
+		var saved defender.Scope
+		if !info.Mode().IsRegular() || partial.LoadCheckpoint(ctx, base+".partial") != nil ||
+			partial.Work.OwnerBinding != j.Identity.Binding || partial.Info.Tenant != db.Info.Tenant ||
+			json.Unmarshal(partial.Work.Request, &saved) != nil || partial.Info.End != saved.To || partial.Info.Start != db.Info.Start ||
+			partial.Info.Rows < previous || saved.To > now.Add(-ingestionDelay).UnixMilli() ||
+			(!j.matchesIncrement(saved) && !(saved.To == req.To && saved.From == req.From && scopeHash(saved) == j.Scope)) {
+			return stop("Could not verify the unfinished interval. The previous snapshot was kept.")
+		}
+		detailsOnly = saved.To == req.To
+		db, next = partial, saved
+		if at := db.Work.Recovery.Due(); at > now.UnixMilli() {
+			j.RetryAt, j.State = at, "Waiting"
+			return j.save(dir)
+		}
+	} else if !os.IsNotExist(statErr) {
+		return stop("Cannot read the recovery snapshot.")
+	}
+	if err = update(context.WithValue(ctx, scheduledPath{}, base), j.Identity, next, db); err != nil {
+		if errors.Is(err, errOverlap) {
+			j.State, j.RetryAt, j.Message = "Waiting", now.Add(15*time.Minute).UnixMilli(), "An overlapping collection is active. Windows will check again."
+			return j.save(dir)
+		}
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			j.State, j.RetryAt, j.Message = "Waiting", time.Now().Add(15*time.Minute).UnixMilli(), "Time limit reached. The next check resumes saved work."
+			return j.save(dir)
+		}
 		if ctx.Err() != nil {
 			return stop("The update stopped before completion. The previous snapshot was kept.")
 		}
 		return stop("Update failed. Check Windows sign-in, the selected table permissions and connectivity. " + err.Error())
 	}
+	policy := db.Work.Recovery
+	j.DetailsAt = policy.DetailsAt
+	if !policy.Reconnect && (policy.HuntingAt != 0 || policy.ArchiveAt != 0) {
+		var held defender.Scope
+		if json.Unmarshal(db.Work.Request, &held) != nil || !j.matchesIncrement(held) || held.To != next.To ||
+			db.Work.OwnerBinding != j.Identity.Binding || db.Info.Tenant != j.Identity.Tenant || db.Info.Rows < previous || db.Info.End != held.To {
+			return stop("The unfinished interval did not match the scheduled targets.")
+		}
+		if db.Save(ctx, base+".partial") != nil {
+			return stop("Cannot save unfinished work. Check local storage.")
+		}
+		j.State, j.Message, j.RetryAt, j.PendingRows = "Waiting", "The last verified case is available. Windows will retry the unfinished interval.", policy.Due(), db.Info.Rows-previous
+		return j.save(dir)
+	}
 	committed, err := scheduleScope(db, j.Identity, now)
+	if detailsOnly && err == nil && committed.From == req.From && committed.To == req.To && scopeHash(committed) == j.Scope && db.Info.Rows == previous {
+		if err = db.Save(ctx, path); err != nil {
+			return stop("Could not save alert details.")
+		}
+		clearPartial(base)
+		j.State, j.RetryAt, j.Message = "Scheduled", 0, ""
+		return j.save(dir)
+	}
 	if err != nil || !j.matchesIncrement(committed) || committed.To != next.To || db.Info.Rows < previous {
 		for _, src := range db.Info.Sources {
 			if src.Issue != "" {
@@ -461,6 +570,7 @@ func executeJob(dir, id string, now time.Time, update updateFn) error {
 		return stop("Could not save the update. Check free space and Windows profile access.")
 	}
 	j.NewFindings = db.Work.LastHuntCount
+	clearPartial(base)
 	return j.advance(dir, next.To, db.Info.Rows-previous)
 }
 

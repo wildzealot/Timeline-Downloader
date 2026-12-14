@@ -1,4 +1,5 @@
 import { Schedules } from './schedules'
+import { RecoveryPanel, StreamPanel, type Recovery } from './recovery'
 import './daily.css'
 import { AccessHelp, CaseConnection, guideFor } from './access'
 import { useState, useEffect, useMemo } from 'react'
@@ -44,6 +45,8 @@ import {
 type Common = { go: (f: Partial<Filter>) => void; fail: (e: unknown) => void }
 
 export function Investigations({
+  recoveries,
+  refreshQueue,
   book,
   report,
   connected,
@@ -61,6 +64,8 @@ export function Investigations({
   disconnect,
   details,
 }: Common & {
+  recoveries: Recovery[]
+  refreshQueue: () => void
   book: Book
   report: Report
   connected: string
@@ -157,7 +162,7 @@ export function Investigations({
             </button>
           )}
         </div>
-        {book.CanResume && (
+        {book.CanResume && !recoveries.some((j) => j.ID === report.RecoveryID) && (
           <>
             <CaseConnection book={book} connected={!!connected} />
             <p>
@@ -212,6 +217,7 @@ export function Investigations({
         )}
       </section>
       <section className="panel sheet">
+        <RecoveryPanel jobs={recoveries} open={open} refresh={refreshQueue} />
         <Schedules
           changes={setJobs}
           action={manageDaily}
@@ -222,6 +228,7 @@ export function Investigations({
           open={open}
           foreground={!!nextUpdate}
         />
+        <StreamPanel open={open} />
         <h2>Local snapshots</h2>
         <p>
           Live collections save encrypted checkpoints here. Open one to continue an interrupted collection.

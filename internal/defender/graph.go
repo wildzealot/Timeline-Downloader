@@ -98,7 +98,7 @@ func fromWindows(s windowsSession, user, tid, tenant, app string, details bool) 
 	if user == "" {
 		user = "Connected work account"
 	}
-	p := runtime.NewPipeline("timeline-downloader", "v0.7.1", runtime.PipelineOptions{}, &policy.ClientOptions{
+	p := runtime.NewPipeline("timeline-downloader", "v0.8.0", runtime.PipelineOptions{}, &policy.ClientOptions{
 		Transport: s, Retry: retryOptions(),
 	})
 	return &Client{pipe: p, native: s, User: user, Tenant: tid, app: app, Details: details}, nil
@@ -142,7 +142,7 @@ func SignIn(ctx context.Context, tenant, app string, details bool) (*Client, err
 	return &Client{pipe: pipeline(cred, scopes), User: user, Tenant: record.TenantID, cred: cred, app: app, account: record.HomeAccountID, Details: details}, nil
 }
 func pipeline(cred azcore.TokenCredential, scopes []string) runtime.Pipeline {
-	return runtime.NewPipeline("timeline-downloader", "v0.7.1", runtime.PipelineOptions{
+	return runtime.NewPipeline("timeline-downloader", "v0.8.0", runtime.PipelineOptions{
 		PerRetry: []policy.Policy{runtime.NewBearerTokenPolicy(cred, scopes, nil)},
 	}, &policy.ClientOptions{
 		Transport: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
@@ -154,7 +154,7 @@ var errDateRange = errors.New("Graph rejected this date range. Check the availab
 var errLimit = errors.New("response exceeded the service limit")
 var errTableAccess = errors.New("access denied (403). Check your hunting permissions and table access")
 var errAccess = errors.New("access denied or expired. Check delegated permissions, Defender roles and licensing, then reconnect")
-var errThrottled = errors.New("Microsoft Graph is still throttling requests after retries. Try again later")
+var errThrottled = errors.New("Microsoft Graph is throttling requests. Wait for the service retry time")
 
 func authIssue(err error) bool {
 	return errors.Is(err, winlogin.ErrAuth) || errors.Is(err, winlogin.ErrEnded)
@@ -188,6 +188,8 @@ func (c *Client) querySchema(ctx context.Context, kql string, from, to time.Time
 			return nil, errLimit
 		case 429:
 			return nil, &rateLimit{retryAfter: response.Header.Get("Retry-After")}
+		case 408, 500, 502, 503:
+			return nil, &temporaryFailure{fmt.Sprintf("Microsoft Graph returned HTTP %d", response.StatusCode)}
 		case 400:
 			var body struct{ Error struct{ Message string } }
 			_ = json.NewDecoder(response.Body).Decode(&body)

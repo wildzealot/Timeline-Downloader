@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"os"
 	"path/filepath"
@@ -89,7 +88,7 @@ func (a *App) edit(fn func(*timeline.Store) error) error {
 	if a.store == nil {
 		return noTimeline
 	}
-	if a.cancel != nil {
+	if a.cancel != nil && a.recovering == "" {
 		return errors.New("finish the active task first")
 	}
 	if err := fn(a.store); err != nil {
@@ -246,6 +245,9 @@ func localFile(id string) (string, error) {
 	return path, nil
 }
 func (a *App) RemoveLocal(id string) error {
+	if stream := a.StreamStatus(); stream.Active && id == stream.ID+".tdcase" {
+		return errors.New("stop monitoring the stream folder before deleting its snapshot")
+	}
 	_, finish, err := a.begin()
 	if err != nil {
 		return err
@@ -258,7 +260,20 @@ func (a *App) RemoveLocal(id string) error {
 	if _, err := os.Lstat(strings.TrimSuffix(path, ".tdcase") + ".schedule"); !os.IsNotExist(err) {
 		return errors.New("stop the schedule before deleting its saved case")
 	}
-	return access.Local(os.Remove(path))
+	base := strings.TrimSuffix(path, ".tdcase")
+	unlock, err := claim(base + ".busy")
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if _, err := os.Lstat(base + ".queue"); !os.IsNotExist(err) {
+		return errors.New("dismiss the recovery entry before deleting its local snapshot")
+	}
+	if err = os.Remove(path); err != nil {
+		return access.Local(err)
+	}
+	timeline.ClearIntervals(path)
+	return nil
 }
 func (a *App) OpenCase(id string) (timeline.Report, error) {
 	ctx, finish, err := a.begin()
@@ -275,7 +290,18 @@ func (a *App) OpenCase(id string) (timeline.Report, error) {
 	if err != nil || path == "" {
 		return timeline.Report{}, err
 	}
-	return a.replace(ctx, "Investigation", func(s *timeline.Store) error { return s.Load(ctx, path) })
+	report, err := a.replace(ctx, "Investigation", func(s *timeline.Store) error {
+		if id != "" {
+			return s.LoadCheckpoint(ctx, path)
+		}
+		return s.Load(ctx, path)
+	})
+	if err == nil && id != "" {
+		if j, e := readRecovery(filepath.Dir(path), strings.TrimSuffix(id, ".tdcase")); e == nil && j.active() {
+			report.RecoveryID = j.ID
+		}
+	}
+	return report, err
 }
 
 // Resume from the active investigation, preserving work in a separate
@@ -355,6 +381,29 @@ func (a *App) download(ctx context.Context, c *defender.Client, scope defender.S
 			path = candidate
 		}
 	}
+	id := strings.TrimSuffix(filepath.Base(path), ".tdcase")
+	unlock, err := claim(filepath.Join(dir, id+".busy"))
+	if err != nil {
+		return timeline.Report{}, err
+	}
+	defer unlock()
+	unlockScope, err := gateCollection(dir, id, c, scope)
+	if err != nil {
+		return timeline.Report{}, err
+	}
+	defer unlockScope()
+	job := recoveryJob{RecoveryStatus: RecoveryStatus{ID: id}}
+	a.mu.Lock()
+	a.collecting = id
+	a.mu.Unlock()
+	defer func() {
+		a.mu.Lock()
+		a.collecting = ""
+		a.mu.Unlock()
+		if _, err := os.Lstat(filepath.Join(dir, id+".queue")); os.IsNotExist(err) {
+			_ = os.Remove(filepath.Join(dir, id+".hold"))
+		}
+	}()
 	result, runErr := a.replace(ctx, "Microsoft Graph", func(s *timeline.Store) error {
 		if prior != nil {
 			if err := prior.Save(ctx, path); err != nil {
@@ -364,22 +413,7 @@ func (a *App) download(ctx context.Context, c *defender.Client, scope defender.S
 				return err
 			}
 		}
-		var last time.Time
-		checkpoint := func(force bool) error {
-			if !force && time.Since(last) < 90*time.Second {
-				return nil
-			}
-			if err := s.Save(ctx, path); err != nil {
-				return fmt.Errorf("cannot save recovery file: %w", err)
-			}
-			last = time.Now()
-			return nil
-		}
-		download := c.Download
-		if prior == nil {
-			download = c.DownloadReviewed
-		}
-		err := download(ctx, scope, s, a.progress, checkpoint)
+		err := job.collect(ctx, dir, c, scope, s, a.progress, prior == nil, false)
 		if err == nil && destination != "" {
 			if saveErr := s.Save(ctx, destination); saveErr != nil {
 				if errors.Is(saveErr, os.ErrPermission) {
@@ -388,19 +422,15 @@ func (a *App) download(ctx context.Context, c *defender.Client, scope defender.S
 				s.Info.Warnings = append(s.Info.Warnings, "Could not save the additional copy. The encrypted local snapshot is still available. Use Save case to retry.")
 			}
 		}
-		if ctx.Err() != nil && len(s.Info.Sources) > 0 {
-			s.Info.Paused = true
-			if saveErr := s.Save(context.Background(), path); saveErr != nil {
-				return fmt.Errorf("could not save the latest checkpoint: %w", saveErr)
-			}
-			return errors.New("collection paused. Open the newest local snapshot in Investigations and choose Resume to continue")
-		}
 		return err
 	})
 	if automatic && runErr == nil {
 		a.mu.Lock()
 		a.rolling = filepath.Base(path)
 		a.mu.Unlock()
+	}
+	if runErr == nil && job.active() && job.Owner != "" {
+		result.RecoveryID = id
 	}
 	return result, runErr
 }

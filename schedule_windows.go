@@ -46,7 +46,7 @@ func taskDefinition(id string, at time.Time) (string, error) {
 	}
 	return fmt.Sprintf(`<Task version="1.3" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
     <RegistrationInfo><Description>Timeline Downloader daily update for an encrypted case. Manage in Investigations.</Description></RegistrationInfo>
-    <Triggers><CalendarTrigger><StartBoundary>%s</StartBoundary><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>
+    <Triggers><CalendarTrigger><Repetition><Interval>PT15M</Interval><Duration>P1D</Duration><StopAtDurationEnd>false</StopAtDurationEnd></Repetition><StartBoundary>%s</StartBoundary><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers>
     <Principals><Principal id="Analyst"><UserId>%s</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
     <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><StartWhenAvailable>true</StartWhenAvailable><Hidden>false</Hidden><ExecutionTimeLimit>PT3H</ExecutionTimeLimit></Settings>
     <Actions Context="Analyst"><Exec><Command>%s</Command><Arguments>--daily %s</Arguments></Exec></Actions>

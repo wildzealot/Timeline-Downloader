@@ -52,7 +52,7 @@ func main() {
 		AssetServer: &assetserver.Options{Assets: assets}, BackgroundColour: options.NewRGB(244, 247, 251),
 		Windows:       &windows.Options{Theme: windows.Light, IsZoomControlEnabled: true},
 		DragAndDrop:   &options.DragAndDrop{DisableWebViewDrop: true},
-		OnStartup:     func(ctx context.Context) { a.ctx = ctx },
+		OnStartup:     func(ctx context.Context) { a.ctx = ctx; go a.queueLoop(ctx) },
 		OnBeforeClose: a.beforeClose, OnShutdown: a.shutdown,
 		Bind: []interface{}{a},
 	})
@@ -62,13 +62,17 @@ func main() {
 }
 
 type App struct {
-	ctx     context.Context
-	mu      sync.Mutex
-	cancel  context.CancelFunc
-	client  *defender.Client
-	store   *timeline.Store
-	changed bool
-	rolling string
+	ctx         context.Context
+	mu          sync.Mutex
+	cancel      context.CancelFunc
+	client      *defender.Client
+	store       *timeline.Store
+	changed     bool
+	rolling     string
+	recovering  string
+	collecting  string
+	connectedAt int64
+	stream      *streamWatch
 }
 
 func (a *App) beforeClose(ctx context.Context) bool {
@@ -83,9 +87,12 @@ func (a *App) beforeClose(ctx context.Context) bool {
 }
 
 func (a *App) shutdown(ctx context.Context) {
-	a.Cancel()
+	a.StopStream()
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if a.cancel != nil {
+		a.cancel()
+	}
 	a.client.Close()
 	a.client = nil
 	if a.store != nil {
@@ -109,6 +116,11 @@ func (a *App) Cancel() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.cancel != nil {
+		if a.collecting != "" {
+			if dir, err := library(); err == nil {
+				_ = os.WriteFile(filepath.Join(dir, a.collecting+".hold"), nil, 0600)
+			}
+		}
 		a.cancel()
 	}
 }
@@ -147,6 +159,7 @@ func (a *App) Connect(tenant, clientID string, details bool, method string) (str
 	}
 	a.client.Close()
 	a.client = client
+	a.connectedAt = time.Now().UnixMilli()
 	return client.User, nil
 }
 
@@ -179,7 +192,16 @@ func (a *App) Plan(scope defender.Scope) (defender.Plan, error) {
 	if client == nil {
 		return defender.Plan{}, errors.New("sign in first")
 	}
-	return client.Preflight(ctx, scope, a.progress)
+	if dir, e := library(); e == nil {
+		if jobs, e := recoveryList(dir); e == nil {
+			for _, j := range jobs {
+				if client.Owns(j.Owner, j.Tenant) {
+					client.RestorePace(j.Policy)
+				}
+			}
+		}
+	}
+	return client.Preflight(defender.Queued(ctx, false), scope, a.progress)
 }
 
 // Build separately so a canceled, unreadable or completely failed run never
@@ -277,7 +299,7 @@ func (a *App) ImportFiles() (timeline.Report, error) {
 	defer finish()
 	paths, err := runtime.OpenMultipleFilesDialog(a.ctx, runtime.OpenDialogOptions{
 		Title:   "Open one or more timeline exports",
-		Filters: []runtime.FileFilter{{DisplayName: "Timeline exports", Pattern: "*.jsonl;*.jsonl.gz;*.ndjson;*.ndjson.gz;*.csv;*.tsv;*.csv.gz;*.tsv.gz"}},
+		Filters: []runtime.FileFilter{{DisplayName: "Timeline exports", Pattern: "*.json;*.json.gz;*.jsonl;*.jsonl.gz;*.ndjson;*.ndjson.gz;*.csv;*.tsv;*.csv.gz;*.tsv.gz"}},
 	})
 	if err != nil || len(paths) == 0 {
 		return timeline.Report{}, err
@@ -320,7 +342,7 @@ func (a *App) Mark(id int64, on bool) error {
 	if a.store == nil {
 		return noTimeline
 	}
-	if a.cancel != nil {
+	if a.cancel != nil && a.recovering == "" {
 		return errors.New("finish the active task first")
 	}
 	err := a.store.Mark(id, on)

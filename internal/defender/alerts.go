@@ -9,7 +9,9 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"time"
 
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/runtime"
 	"timeline-downloader/internal/access"
 	"timeline-downloader/internal/timeline"
@@ -30,6 +32,11 @@ func (c *Client) get(ctx context.Context, kind, id string) (json.RawMessage, err
 	if !objectID.MatchString(id) || (kind != "alerts_v2" && kind != "incidents") {
 		return nil, errors.New("unsupported identifier")
 	}
+	if durable(ctx) {
+		opts := retryOptions()
+		opts.StatusCodes = []int{408, 500, 502, 503, 504}
+		ctx = policy.WithRetryOptions(ctx, opts)
+	}
 	req, err := runtime.NewRequest(ctx, http.MethodGet, "https://graph.microsoft.com/v1.0/security/"+kind+"/"+id)
 	if err != nil {
 		return nil, err
@@ -45,7 +52,10 @@ func (c *Client) get(ctx context.Context, kind, id string) (json.RawMessage, err
 	defer res.Body.Close()
 	if res.StatusCode != 200 {
 		if res.StatusCode == 429 {
-			return nil, errThrottled
+			return nil, &rateLimit{retryAfter: res.Header.Get("Retry-After")}
+		}
+		if res.StatusCode == 408 || res.StatusCode >= 500 {
+			return nil, &temporaryFailure{"Graph details temporarily unavailable"}
 		}
 		if res.StatusCode == 403 || res.StatusCode == 401 {
 			return nil, denied(action, res.StatusCode)
@@ -65,6 +75,14 @@ func (c *Client) enrich(ctx context.Context, s *timeline.Store, progress timelin
 		return err
 	}
 	incidents := map[string]json.RawMessage{}
+	for _, d := range s.Work.Enrichment {
+		var ref struct{ IncidentID string }
+		if d.Incident != nil && json.Unmarshal(d.Alert, &ref) == nil && ref.IncidentID != "" {
+			incidents[ref.IncidentID] = d.Incident
+		}
+	}
+	r := &s.Work.Recovery
+	r.DetailsAt = 0
 	failures := 0
 	var stop, incidentDenied error
 	for i, a := range alerts {
@@ -101,11 +119,17 @@ func (c *Client) enrich(ctx context.Context, s *timeline.Store, progress timelin
 		if err != nil {
 			failures++
 			d.Issue = err.Error()
-			if errors.Is(err, errThrottled) || (d.Alert == nil && errors.Is(err, errAccess)) {
+			if transient(err) || (d.Alert == nil && errors.Is(err, errAccess)) {
 				stop = err
 			}
 		}
 		s.Work.Enrichment[a.ID] = d
+	}
+	if durable(ctx) && transient(stop) {
+		r.DetailsAt = max(time.Now().UnixMilli()+1, deadline(stop, r.DetailFailures))
+		r.DetailFailures = min(7, r.DetailFailures+1)
+	} else {
+		r.DetailFailures = 0
 	}
 	if failures > 0 {
 		s.Info.Warnings = append(s.Info.Warnings, fmt.Sprintf("%d alerts have incomplete Graph detail. Scoped evidence remains available.", failures))

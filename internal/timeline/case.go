@@ -12,6 +12,8 @@ import (
 // The collection request contains identifiers and scope only. Authentication
 // state is owned by the desktop session and cannot be serialized here.
 type Work struct {
+	Generation     string `json:",omitempty"`
+	Recovery       Recovery
 	OwnerBinding   string `json:",omitempty"`
 	Name, Findings string
 	Searches       map[string]Filter
@@ -23,6 +25,25 @@ type Work struct {
 	HuntSelection  []string          `json:",omitempty"`
 	LastHuntCount  int               `json:",omitempty"`
 }
+
+// Recovery contains only the retry policy and service deadlines. Successful
+// intervals and any outstanding gaps live in the authenticated case report.
+type Recovery struct {
+	HuntingAt, ArchiveAt, DetailsAt                int64
+	Slowdown, Failures, Mismatches, DetailFailures int
+	Reconnect                                      bool
+}
+
+func (r Recovery) Due() int64 {
+	var first int64
+	for _, at := range []int64{r.HuntingAt, r.ArchiveAt, r.DetailsAt} {
+		if at > 0 && (first == 0 || at < first) {
+			first = at
+		}
+	}
+	return first
+}
+
 type Detail struct {
 	Alert, Incident json.RawMessage
 	Issue           string
