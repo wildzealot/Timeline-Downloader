@@ -16,6 +16,10 @@ Press Ctrl+F and search for scheduled task. Select the Inventory report task to 
 
 Collect from Microsoft
 
+New collection connects Timeline Downloader to Defender XDR through Microsoft Graph. Choose I have the two IDs to enter approved registration details. Paste both labeled lines from IT into either field or enter each ID separately. Ask IT for access prepares a request you can review and copy. Register Timeline Downloader guides authorized administrators. If the IDs are already filled in, use Setup options and IT help to return to the guide. Organization-managed IDs are locked.
+
+Administrator setup and optional automation are at https://github.com/wildzealot/Timeline-Downloader/blob/main/docs/ENTRA.md
+
 Open Readiness for local checks, including an encrypted storage test and package origin or signature status. Check 180-day history opens the scope selection. Microsoft receives count queries only after you choose Check sources.
 
 Open Help & about and choose Check work account access for five read-only checks. If an action is denied, read Required access and What you can check. Copy request for IT copies a summary without account names, registration IDs or events. It does not send anything.

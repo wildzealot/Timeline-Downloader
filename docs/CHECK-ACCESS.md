@@ -2,6 +2,8 @@
 
 # Check your work account before collecting
 
+**Need the application ID?** It belongs to the approved Timeline Downloader desktop registration. See [first-time setup](ENTRA.md) for help requesting or locating both IDs.
+
 You can do these checks in a regular work browser with your existing permissions. You do not need to run Timeline Downloader to check the organization’s setup. Leave registrations, consent, policies and retention settings unchanged. If a page is hidden or blocked, record **unknown** and continue with the other checks.
 
 **When can I test without an Entra administrator?** You need approval to run this build, an approved desktop app registration with existing admin consent and your own access to the intended Defender data. You can use an approved registration without being able to manage it. An existing workspace is relevant only for older data.

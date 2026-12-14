@@ -9,7 +9,8 @@ import {
   Monitor,
   KeyRound,
 } from 'lucide-react'
-import { api, GUID, registration, type Assessment, type Environment } from './api'
+import { api, registration, type Assessment, type Environment } from './api'
+import { registrationIssue } from './entra'
 import { AccessHelp } from './access'
 import { HistoryByTable } from './history'
 
@@ -44,10 +45,11 @@ type Props = {
   connected: string
   assessment?: Assessment
   history: () => void
+  setup: () => void
   open: () => void
   help: () => void
 }
-export function Readiness({ connected, assessment, history, open, help }: Props) {
+export function Readiness({ connected, assessment, history, setup, open, help }: Props) {
   const [version, recheck] = useState(0)
   const [failed, fail] = useState(false)
   const [config, set] = useState<{ env: Environment; identified: boolean }>()
@@ -59,7 +61,7 @@ export function Readiness({ connected, assessment, history, open, help }: Props)
       .then(([env, ids]) => {
         if (!current) return
         const { tenant, client } = registration(ids)
-        set({ env, identified: (GUID.test(tenant) || tenant === 'organizations') && GUID.test(client) })
+        set({ env, identified: !registrationIssue(tenant, client) })
       })
       .catch(() => {
         if (current) fail(true)
@@ -167,8 +169,13 @@ export function Readiness({ connected, assessment, history, open, help }: Props)
                   ? 'The IDs have valid formats. Only Microsoft can confirm registration and consent.'
                   : env.Connected
                     ? 'Connected for this session. Public IDs have not been saved.'
-                    : 'Ask for the approved desktop client and directory IDs. Portal access alone cannot authorize this app.'}
+                    : 'Your organization registers Timeline Downloader once. Use the setup guide to enter the IDs, ask IT or register the desktop app.'}
             </Result>
+            {!env.Managed && !env.Connected && !config?.identified && (
+              <button onClick={setup}>
+                Set up Timeline Downloader <ArrowRight />
+              </button>
+            )}
             <Result
               title="Advanced hunting"
               status={

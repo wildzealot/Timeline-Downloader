@@ -1,21 +1,17 @@
 import { AccessHelp, guideFor } from './access'
+import { registrationIssue } from './entra'
+import {
+  DetailOption,
+  MethodPicker,
+  RegistrationFields,
+  RegistrationSetup,
+  type SetupPage,
+} from './registration'
 import { HistoryByTable } from './history'
 import { useState, useEffect } from 'react'
-import {
-  ArrowLeft,
-  ArrowRight,
-  ChevronDown,
-  Download,
-  Info,
-  LoaderCircle,
-  Monitor,
-  Globe,
-  Copy,
-  Check,
-} from 'lucide-react'
+import { ArrowLeft, ArrowRight, ChevronDown, Download, Info, LoaderCircle } from 'lucide-react'
 import {
   api,
-  GUID,
   registration,
   type Assessment,
   inputDate,
@@ -114,7 +110,7 @@ export function Collection({
     () => caseMethod || (localStorage.getItem('method') === 'browser' ? 'browser' : 'windows'),
   )
   const [choose, pickAccount] = useState(false)
-  const [copied, copyRedirect] = useState(false)
+  const [setup, setSetup] = useState<SetupPage>('start')
   const windows = method === 'windows'
   const [after, changeAfter] = useState(30)
   const [customAfter, setCustomAfter] = useState(45)
@@ -142,7 +138,8 @@ export function Collection({
   const [tenant, setTenant] = useState('')
   const [client, setClient] = useState('')
   const [managed, lock] = useState(false)
-  const [configured, configure] = useState(false)
+  const [registrationState, setRegistrationState] = useState<'loading' | 'loaded' | 'failed'>('loading')
+  const configured = registrationState === 'loaded'
   const [fallback, offerHunting] = useState(false)
   useEffect(() => {
     let current = true
@@ -154,18 +151,38 @@ export function Collection({
         setTenant(r.tenant)
         setClient(r.client)
         lock(r.managed)
-        configure(true)
+        setSetup(r.managed || !registrationIssue(r.tenant, r.client) ? 'signin' : 'start')
+        setRegistrationState('loaded')
       })
       .catch(() => {
-        if (current) error('Unable to load the application registration. Close this window and try again.')
+        if (current) setRegistrationState('failed')
       })
     return () => {
       current = false
     }
-  }, [error])
-  const redirect = windows
-    ? 'ms-appx-web://Microsoft.AAD.BrokerPlugin/' + (GUID.test(client.trim()) ? client.trim() : '{client_id}')
-    : 'http://localhost'
+  }, [])
+  function setupPage(page: SetupPage) {
+    error('')
+    offerHunting(false)
+    setSetup(page)
+  }
+  const setupOptions = {
+    tenant,
+    client,
+    windows,
+    details: requestDetails,
+    update: (directory: string, application: string) => {
+      error('')
+      offerHunting(false)
+      setTenant(directory)
+      setClient(application)
+    },
+    change: (native: boolean) => {
+      error('')
+      selectMethod(native ? 'windows' : 'browser')
+    },
+    wantDetails,
+  }
   const [devices, setDevices] = useState('')
   const [users, setUsers] = useState('')
   const tables = [
@@ -196,8 +213,14 @@ export function Collection({
   const [to, setTo] = useState(() => localISO(Date.now()))
   const [review, setReview] = useState<{ scope: Scope; plan: Plan }>()
   useEffect(() => {
-    document.querySelector('dialog')?.scrollTo(0, 0)
-  }, [step])
+    const dialog = document.querySelector('dialog')
+    dialog?.scrollTo(0, 0)
+    const heading = dialog?.querySelector<HTMLElement>('.collector h3')
+    if (heading) {
+      heading.tabIndex = -1
+      heading.focus({ preventScroll: true })
+    }
+  }, [step, setup, configured])
   function move(n: number) {
     error('')
     setStep(n)
@@ -215,22 +238,24 @@ export function Collection({
           move(1)
           return
         }
-        if ((tenant.trim() !== 'organizations' && !GUID.test(tenant.trim())) || !GUID.test(client.trim())) {
-          error(
-            'Use the Directory (tenant) ID and Application (client) ID from the approved Entra registration. Open “Where do I find these IDs?” for setup help.',
-          )
+        if (!configured || signing || (!managed && setup !== 'signin')) return
+        const issue = registrationIssue(tenant, client)
+        if (issue) {
+          error(issue)
           return
         }
+        const directory = tenant.trim().toLowerCase()
+        const application = client.trim().toLowerCase()
         setSigning(true)
         setConnected(
-          await api.Connect(tenant.trim(), client.trim(), withDetails, windows && choose ? 'choose' : method),
+          await api.Connect(directory, application, withDetails, windows && choose ? 'choose' : method),
         )
         setDetails(withDetails)
         wantDetails(withDetails)
         localStorage.setItem('method', method)
         if (remember && !managed) {
-          localStorage.setItem('directory', tenant.trim())
-          localStorage.setItem('application', client.trim())
+          localStorage.setItem('directory', directory)
+          localStorage.setItem('application', application)
         } else {
           localStorage.removeItem('directory')
           localStorage.removeItem('application')
@@ -299,6 +324,39 @@ export function Collection({
       setSigning(false)
     }
   }
+  if (step === 0 && !connected && !configured) {
+    return registrationState === 'failed' ? (
+      <p role="alert">
+        Unable to load the application registration. Close this window and try again. If the issue continues,
+        ask IT to check your installation.
+      </p>
+    ) : (
+      <p role="status">Checking for an existing registration…</p>
+    )
+  }
+  if (step === 0 && !connected && !managed && setup !== 'signin') {
+    return (
+      <form
+        className="collector"
+        onChange={() => error('')}
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (setup !== 'register') return
+          const issue = registrationIssue(tenant, client)
+          if (issue) error(issue)
+          else setupPage('permissions')
+        }}
+      >
+        <RegistrationSetup
+          {...setupOptions}
+          page={setup}
+          go={setupPage}
+          close={close}
+          reconnect={!!caseMethod}
+        />
+      </form>
+    )
+  }
   const wider = period > 1 || (!period && Date.now() - inputDate(from) > day)
   return (
     <form
@@ -356,34 +414,17 @@ export function Collection({
                   </button>
                 </div>
               )}
-              <div className="auth-methods">
+              {!managed && (
                 <button
+                  className="link setup-link"
                   type="button"
                   disabled={signing}
-                  aria-pressed={windows}
-                  onClick={() => {
-                    error('')
-                    selectMethod('windows')
-                    copyRedirect(false)
-                  }}
+                  onClick={() => setupPage('start')}
                 >
-                  <Monitor />
-                  Windows sign-in
+                  <ArrowLeft /> Setup options and IT help
                 </button>
-                <button
-                  type="button"
-                  disabled={signing}
-                  aria-pressed={!windows}
-                  onClick={() => {
-                    error('')
-                    selectMethod('browser')
-                    copyRedirect(false)
-                  }}
-                >
-                  <Globe />
-                  Default browser
-                </button>
-              </div>
+              )}
+              <MethodPicker {...setupOptions} disabled={signing} />
               {caseMethod && method !== caseMethod && (
                 <p className="notice" role="status">
                   To update this case, choose{' '}
@@ -413,66 +454,7 @@ export function Collection({
                 </p>
               ) : (
                 <>
-                  <label>
-                    Directory (tenant) ID
-                    <input
-                      required
-                      autoComplete="off"
-                      disabled={signing}
-                      value={tenant}
-                      onChange={(e) => setTenant(e.target.value)}
-                      placeholder="e.g. 11111111-2222-3333-4444-555555555555"
-                    />
-                  </label>
-                  <label>
-                    Application (client) ID
-                    <input
-                      required
-                      autoComplete="off"
-                      disabled={signing}
-                      value={client}
-                      onChange={(e) => {
-                        setClient(e.target.value)
-                        copyRedirect(false)
-                      }}
-                      placeholder="e.g. aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
-                    />
-                  </label>
-                  <details>
-                    <summary>
-                      <ChevronDown />
-                      Where do I find these IDs?
-                    </summary>
-                    <p>
-                      Ask your administrator for the two IDs on the Overview page of your organization’s
-                      Microsoft Entra app registration. These IDs are public identifiers. Keep passwords,
-                      secrets, tokens and cookies out of this app. If your approved client supports multiple
-                      organizations, enter <code>organizations</code> in the directory field to use your
-                      Microsoft directory.
-                    </p>
-                    <p>
-                      Ask IT to add the following redirect URI under Mobile and desktop applications for{' '}
-                      {windows ? 'Windows sign-in' : 'the default browser'}. Your user also needs Defender
-                      hunting access and consent for the permissions below.
-                    </p>
-                    <div className="redirect">
-                      <code>{redirect}</code>
-                      <button
-                        type="button"
-                        className="icon"
-                        aria-label="Copy redirect URI"
-                        disabled={windows && !GUID.test(client.trim())}
-                        onClick={() =>
-                          navigator.clipboard
-                            .writeText(redirect)
-                            .then(() => copyRedirect(true))
-                            .catch(() => error('Select the redirect URI and press Ctrl+C.'))
-                        }
-                      >
-                        {copied ? <Check /> : <Copy />}
-                      </button>
-                    </div>
-                  </details>
+                  <RegistrationFields {...setupOptions} disabled={signing} />
                   <label className="check">
                     <input
                       type="checkbox"
@@ -484,21 +466,7 @@ export function Collection({
                   </label>
                 </>
               )}
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={requestDetails}
-                  disabled={signing}
-                  onChange={(e) => wantDetails(e.target.checked)}
-                />
-                Include Graph alert details and linked incidents
-              </label>
-              {requestDetails && (
-                <p>
-                  Also requires delegated SecurityAlert.Read.All and SecurityIncident.Read.All. Leave this off
-                  to collect hunting evidence alone.
-                </p>
-              )}
+              <DetailOption {...setupOptions} disabled={signing} />
               <div className="hint">
                 <Info />
                 Requires admin consent for delegated ThreatHunting.Read.All and Defender hunting access.

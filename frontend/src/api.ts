@@ -229,7 +229,6 @@ export type Environment = {
   Signature: 'unsigned' | 'verified' | 'unknown'
 }
 export type Assessment = { plan: Plan; when: number; targets: number; end: number }
-export const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export function registration([tenant, client, policy]: string[]) {
   if (policy === 'managed') return { tenant, client, managed: true }
   return {
@@ -245,6 +244,7 @@ interface Desktop {
   Sample(): Promise<Report>
   Connect(tenant: string, client: string, details: boolean, method: string): Promise<string>
   Registration(): Promise<string[]>
+  OpenSetupPage(page: 'entra' | 'guide'): Promise<void>
   Notebook(): Promise<Book>
   Note(id: number, note: string): Promise<void>
   Assess(title: string, findings: string): Promise<void>

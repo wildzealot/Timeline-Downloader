@@ -17,7 +17,8 @@ A [Microsoft Store MSIX build](docs/STORE.md) is in preparation. There is no cer
 | --- | --- |
 | Learn the interface without signing in | [Try the sample](#try-the-sample) |
 | Work with files you already have | [Open existing files](#open-existing-files) |
-| Collect activity with your work account | [Five read-only checks](docs/CHECK-ACCESS.md) · [Connect](#connect-to-microsoft-defender) |
+| Set up your first connection | [Guided setup and administrator automation](docs/ENTRA.md) · [Five read-only checks](docs/CHECK-ACCESS.md) |
+| Collect activity with your work account | [Connect](#connect-to-microsoft-defender) |
 | Check local setup and access | [Readiness](#check-readiness) |
 | Investigate older activity | [Request up to 180 days](#request-up-to-180-days) · [Options without Sentinel](docs/HISTORY.md) |
 | Get help from IT or set up a team | [Copy an IT request](docs/ADMIN.md#request-for-it) · [Administrator guide](docs/ADMIN.md) |
@@ -69,6 +70,10 @@ If all three apply, you can test without a new Entra request. The public downloa
 **Unsure where to find the IDs?** Check your internal software guide or the approved app registration’s **Overview** page if you have access. The client ID identifies this app. Your email address and user ID cannot replace it. If approval is missing or unclear, use the [request for IT](docs/ADMIN.md#request-for-it).
 
 ## Connect to Microsoft Defender
+
+**Which application is this?** The client ID belongs to **Timeline Downloader** in Microsoft Entra. Microsoft Graph connects it to Defender XDR. Devices and users are selected after sign-in.
+
+Builds from current source include [guided setup](docs/ENTRA.md) under **New collection**. Choose **I have the two IDs**, **Ask IT for access** or **Register Timeline Downloader**. Returning users can reach the guide through **Setup options and IT help**. The public 0.6.0 Preview 1 uses the original ID fields. The same approved IDs work there.
 
 Use one authorized test device with a known recent event. Save your current case first. The app connects to the Microsoft public cloud without private browsing, cookie copying or file transfers.
 

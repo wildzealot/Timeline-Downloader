@@ -435,6 +435,7 @@ function App() {
           {view === 'Readiness' && (
             <Readiness
               connected={connected}
+              setup={() => open('collection')}
               assessment={assessment}
               history={() => {
                 open('collection')

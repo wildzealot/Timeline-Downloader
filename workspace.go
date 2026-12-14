@@ -28,6 +28,22 @@ func (a *App) Registration() []string {
 	return []string{publicTenant, publicClient}
 }
 
+// Setup is user-initiated. Never pass a tenant, pasted value or case data to
+// an external site, and never let the webview launch an arbitrary target.
+func (a *App) OpenSetupPage(page string) error {
+	var url string
+	switch page {
+	case "entra":
+		url = "https://entra.microsoft.com/"
+	case "guide":
+		url = "https://github.com/wildzealot/Timeline-Downloader/blob/main/docs/ENTRA.md"
+	default:
+		return errors.New("unknown registration help page")
+	}
+	runtime.BrowserOpenURL(a.ctx, url)
+	return nil
+}
+
 type Notebook struct {
 	Name, Findings        string
 	Searches              map[string]timeline.Filter

@@ -16,6 +16,9 @@ New live cases keep a hashed reference to the Microsoft account, directory and a
 
 ## When the app contacts Microsoft
 
+- Guided setup works locally. Choosing a setup link opens Microsoft Entra or the project guide on GitHub in your default browser. No registration IDs or case data are appended to those links. Pasting labeled IDs requires your action. **Copy request for IT** excludes your IDs and case data. **Copy both IDs** places the two public identifiers on the clipboard. Neither action sends a message.
+- The optional administrator script runs separately from the desktop application. It uses the administrator's interactive Azure CLI account to check the selected directory and existing app name. When explicitly requested, it creates and checks the desktop registration and enterprise application. Directory audit records may be retained by Microsoft and your organization.
+
 - Starting a connection uses Windows sign-in or the browser option you choose. Microsoft handles authentication. The app does not ask you to provide a password, a session cookie or a bearer token.
 - Source checks, collection, retries, updates and daily comparisons send the selected targets, tables, dates and query filters to Microsoft services. Optional alert and incident lookups use their identifiers. Choosing a workspace can send a query and workspace identifier to the selected Microsoft service.
 - A Windows schedule is optional. It continues requesting new activity under the same account while the desktop app is closed and you remain signed in to Windows. The Windows task exposes a generated reference and the program location. It keeps a separate encrypted case. Use **Investigations → Stop schedule → Stop and keep case** to end it.

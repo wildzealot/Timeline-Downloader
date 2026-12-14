@@ -639,18 +639,6 @@ dialog:has(.collector) {
   background: var(--mint);
   color: var(--accent);
 }
-.redirect {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  justify-content: space-between;
-  background: var(--mint);
-  padding: 0.85rem;
-  border-radius: 7px;
-}
-.redirect code {
-  overflow-wrap: anywhere;
-}
 .history-review {
   display: grid;
   gap: 0.65rem;

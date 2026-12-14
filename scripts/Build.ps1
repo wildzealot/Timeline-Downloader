@@ -103,6 +103,8 @@ try {
     go mod download
     go mod verify
     npm.cmd --prefix frontend ci --no-fund --no-audit
+    node --test frontend/tests/entra.test.mjs
+    & "$PSScriptRoot/Test-EntraSetup.ps1"
     & "$PSScriptRoot/Notices.ps1"
     npm.cmd --prefix frontend run build
     go test -count=1 ./...

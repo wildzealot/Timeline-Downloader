@@ -1,0 +1,114 @@
+.setup-options {
+  display: grid;
+  gap: 0.75rem;
+  margin: 1.35rem 0 1rem;
+}
+.setup-options button {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  text-align: left;
+  white-space: normal;
+  gap: 1rem;
+  padding: 1rem;
+  border-color: var(--line);
+  border-radius: 10px;
+  color: var(--ink);
+}
+.setup-options button:hover,
+.setup-options button:focus-visible {
+  border-color: var(--accent);
+}
+.setup-options button > svg {
+  color: var(--accent);
+}
+.setup-options button > svg:first-child {
+  background: var(--mint);
+  width: 2.8rem;
+  height: 2.8rem;
+  padding: 0.62rem;
+  border-radius: 9px;
+}
+.setup-options strong {
+  font-weight: 640;
+}
+.setup-options small,
+.setup-copy small,
+.collector .setup-note {
+  font-size: 0.91rem;
+  line-height: 1.5;
+  font-weight: 440;
+  color: var(--muted);
+}
+.setup-options small {
+  display: block;
+  margin-top: 0.24rem;
+}
+.registration-setup :is(ol, ul) {
+  padding-left: 1.35rem;
+  margin: 0.9rem 0;
+  line-height: 1.55;
+}
+.registration-setup li + li {
+  margin-top: 0.45rem;
+}
+.registration-setup li::marker {
+  color: var(--accent);
+  font-weight: 660;
+}
+.registration-setup label,
+.registration-fields label {
+  margin-block: 0.95rem;
+}
+.setup-automation,
+.setup-redirect,
+.registration-setup pre {
+  margin: 1rem 0;
+  padding: 0.9rem 1rem;
+  background: var(--mint);
+  border-radius: 8px;
+  line-height: 1.52;
+  font-size: 0.93rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.setup-automation p {
+  margin: 0.3rem 0 0.5rem;
+}
+.setup-link {
+  margin-top: 0.6rem;
+}
+.setup-copy {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+.setup-copy label {
+  width: 100%;
+}
+.setup-redirect .setup-copy {
+  margin: 0.7rem 0 0;
+}
+.registration-setup button {
+  white-space: normal;
+}
+@media (max-width: 480px) {
+  .registration-fields input {
+    padding-inline: 0.55rem;
+    font-size: 0.9rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .setup-options button {
+    gap: 0.65rem;
+    padding: 0.85rem;
+  }
+  .setup-options button > svg:first-child {
+    width: 2.4rem;
+    height: 2.4rem;
+    padding: 0.5rem;
+  }
+  .registration-setup footer button {
+    padding-inline: 0.65rem;
+  }
+}
