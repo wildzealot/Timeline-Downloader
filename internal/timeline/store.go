@@ -32,6 +32,9 @@ type aggregate struct {
 }
 
 type Source struct {
+	// Additional evidence appended to an already collected interval. Its
+	// ID range describes only the new rows. It never proves time coverage.
+	Supplement                    bool `json:",omitempty"`
 	Retryable                     bool `json:",omitempty"`
 	Name, From, To, Issue         string
 	Provider, SHA256, First, Last string
@@ -40,8 +43,11 @@ type Source struct {
 }
 
 type Report struct {
+	CollectionPasses               int             `json:",omitempty"`
+	GraphRecovery                  []GraphWindow   `json:",omitempty"`
 	RecoveryID                     string          `json:",omitempty"`
 	Comparison                     *Reconciliation `json:",omitempty"`
+	Recheck                        *Reconciliation `json:",omitempty"`
 	CategoryCounts                 map[string]int
 	Mode                           string
 	Captured, Tenant, Workspace    string

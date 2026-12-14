@@ -49,14 +49,40 @@ export type Inspection = {
 }
 export type Report = {
   RecoveryID?: string
+  CollectionPasses?: number
+  GraphRecovery?: {
+    Table: string
+    Phase: string
+    From: string
+    To: string
+    First: string
+    Last: string
+    RetryAfter: string
+    State: string
+    Limited: number
+    Deferred: number
+    Retries: number
+    Saved: number
+  }[]
   CategoryCounts: CategoryCounts | null
+  Recheck?: Report['Comparison']
   Comparison?: {
+    State?: string
+    Automatic?: boolean
+    Reason?: string
+    From?: string
+    To?: string
+    Passes?: number
+    Recovered?: number
     Checked: string
     Matched: number
     Empty: number
     Different: number
     Unavailable: number
     Intervals: {
+      Checked?: string
+      Recovered?: number
+      Attempts?: number
       Table: string
       Provider: string
       From: string
@@ -80,6 +106,7 @@ export type Report = {
   Undated: number
   Issues: number
   Sources: {
+    Supplement?: boolean
     Retryable?: boolean
     Name: string
     From: string

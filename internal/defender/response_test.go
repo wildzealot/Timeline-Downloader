@@ -33,7 +33,7 @@ func TestInterruptedGraphBodyRequeuesMissingInterval(t *testing.T) {
 		}
 		time.Sleep(time.Until(time.UnixMilli(due)))
 		runQueued(t, c, s, db, true)
-		if len(calls) != 6 || calls[4] != s.Tables[1] || calls[5] != s.Tables[1] || db.Info.Rows != 2 || db.Info.Paused || db.Info.Issues != 0 {
+		if len(calls) != 6+2 || calls[4] != s.Tables[1] || calls[5] != s.Tables[1] || calls[6] != s.Tables[0] || calls[7] != s.Tables[1] || db.Info.Rows != 2 || db.Info.Paused || db.Info.Issues != 0 || db.Info.CountIssue() {
 			t.Fatal(calls, db.Info.Rows, db.Info.Issues)
 		}
 	})
@@ -137,7 +137,7 @@ func TestLocalRetryDoesNotThrottleHealthyCase(t *testing.T) {
 		s.Devices = []string{"second.example.test"}
 		other := workspace(t)
 		runQueued(t, next, s, other, false)
-		if calls != 2 || other.Info.Issues != 0 || other.Info.Paused {
+		if calls != 3 || other.Info.Issues != 0 || other.Info.Paused || other.Info.CountIssue() {
 			t.Fatal("one interrupted response blocked another target")
 		}
 	})
@@ -168,7 +168,7 @@ func TestElapsedReviewDelayDoesNotRestartWait(t *testing.T) {
 		if err = c.DownloadReviewed(ctx, s, db, nop, func(bool) error { return nil }); err != nil {
 			t.Fatal(err)
 		}
-		if calls != 2 || db.Info.Paused || db.Info.Issues != 0 {
+		if calls != 3 || db.Info.Paused || db.Info.Issues != 0 || db.Info.CountIssue() {
 			t.Fatal("expired deadline restarted", calls, db.Work.Recovery)
 		}
 	})
@@ -196,6 +196,9 @@ func TestFullHistoryAcrossConsecutiveServiceHolds(t *testing.T) {
 				return counts(req, 200)
 			}
 			key := strings.Fields(q)[0] + " " + iso(a) + " " + iso(b)
+			if len(done) == expected && expected > 0 {
+				return recountFixture(t, req, q, a, b, done)
+			}
 			if done[key] {
 				t.Fatal("completed interval repeated", key)
 			}
@@ -227,7 +230,7 @@ func TestFullHistoryAcrossConsecutiveServiceHolds(t *testing.T) {
 			c, _ = reviewFixture(t, session)
 			runQueued(t, c, scope, db, true)
 		}
-		if db.Info.Issues != 0 || db.Info.Paused || db.Work.Recovery.Due() != 0 || db.Info.Rows != expected || len(done) != expected || db.Info.Start != scope.From || db.Info.End != scope.To {
+		if db.Info.Issues != 0 || db.Info.Paused || db.Work.Recovery.Due() != 0 || db.Info.Rows != expected || len(done) != expected || db.Info.Start != scope.From || db.Info.End != scope.To || db.Info.CountIssue() || db.Info.Comparison.Matched != expected {
 			t.Fatal("incomplete recovery", db.Info.Issues, db.Info.Rows, expected, len(done))
 		}
 		if _, _, err = comparisonParts(db); err != nil {

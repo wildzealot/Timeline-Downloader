@@ -396,7 +396,7 @@ func (a *App) continueCase(extend, automatic bool) (timeline.Report, error) {
 		return timeline.Report{}, errors.New("this investigation has no live request")
 	}
 	if extend {
-		if s.Info.Paused || s.Info.Issues > 0 {
+		if s.Info.Paused || s.Info.Issues > 0 || s.Info.CountIssue() {
 			return timeline.Report{}, errors.New("retry incomplete windows before extending the timeline")
 		}
 		scope, err = nextInterval(scope, time.Now().UTC(), automatic)

@@ -33,7 +33,7 @@ import {
   type Report,
 } from './api'
 import { Chart } from './chart'
-import { graphThrottled, onlyCategory } from './coverage'
+import { countIssue, graphThrottled, onlyCategory } from './coverage'
 import { Events, Inspector } from './events'
 import { Collection } from './collection'
 import { Readiness } from './readiness'
@@ -192,9 +192,11 @@ function App() {
       dailyPending.current = daily && !!r.RecoveryID
       setReport(r)
       schedule(
-        daily && !r.Issues && !r.Paused && Date.now() - r.End <= 28 * 86400000 ? Date.now() + 86400000 : 0,
+        daily && !r.Issues && !r.Paused && !countIssue(r) && Date.now() - r.End <= 28 * 86400000
+          ? Date.now() + 86400000
+          : 0,
       )
-      if (daily && !r.RecoveryID && (r.Issues || r.Paused))
+      if (daily && !r.RecoveryID && (r.Issues || r.Paused || countIssue(r)))
         notify('Daily updates are off. Review incomplete intervals first.')
       navigate('Timeline')
       change(false)
@@ -331,7 +333,7 @@ function App() {
         setReport((previous) => (previous?.RecoveryID === id ? next : previous))
         if (!next.RecoveryID) {
           setReceipt({ ...currentJob, UpdateAvailable: false })
-          if (dailyPending.current && connected && !next.Issues && !next.Paused)
+          if (dailyPending.current && connected && !next.Issues && !next.Paused && !countIssue(next))
             schedule(Date.now() + 86400000)
           dailyPending.current = false
         }
@@ -372,7 +374,7 @@ function App() {
             last.current++
             api.Notebook().then(setBook).catch(fail)
             api.Alerts().then(setAlerts).catch(fail)
-            if (r.Issues || r.Paused) {
+            if (r.Issues || r.Paused || countIssue(r)) {
               open('coverage')
               if (!r.RecoveryID) notify('Automatic updates stopped. Check coverage before continuing.')
             } else {
@@ -413,8 +415,7 @@ function App() {
     report?.Paused ||
     (report?.Warnings?.length || 0) > 1 ||
     report?.Issues ||
-    report?.Comparison?.Unavailable ||
-    report?.Comparison?.Different ||
+    (report && countIssue(report)) ||
     report?.Undated ||
     report?.Skipped ||
     report?.Unmatched?.length
@@ -535,7 +536,14 @@ function App() {
               <>
                 <button className={warn ? 'attention' : ''} onClick={() => open('coverage')}>
                   <ChartNoAxesColumnIncreasing />
-                  Coverage{warn ? ' · Review' : ''}
+                  Coverage
+                  {report.Comparison?.State === 'Recovering' && report.RecoveryID
+                    ? ' · Recovering'
+                    : warn
+                      ? ' · Review'
+                      : report.Comparison?.State === 'Complete'
+                        ? ' · Complete'
+                        : ''}
                 </button>
                 <button onClick={() => open('export')} disabled={!report.Rows}>
                   <Download />

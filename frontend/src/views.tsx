@@ -41,6 +41,7 @@ import {
   type Local,
   type DailyStatus,
 } from './api'
+import { countIssue } from './coverage'
 
 type Common = { go: (f: Partial<Filter>) => void; fail: (e: unknown) => void }
 
@@ -168,8 +169,8 @@ export function Investigations({
             <p>
               {report.Paused
                 ? 'This collection was paused. Verified windows will be skipped.'
-                : report.Issues
-                  ? 'Retry failed windows without recollecting successful ones.'
+                : report.Issues || countIssue(report)
+                  ? 'Retry missing intervals and check the counts again. The app preserves saved evidence.'
                   : 'Extend this timeline from its last end time to now, or retry missing alert details.'}{' '}
               Workspace queries may incur charges.
             </p>
@@ -184,14 +185,14 @@ export function Investigations({
                 <Play />
                 {report.Paused ? 'Resume collection' : 'Retry gaps'}
               </button>
-              {!report.Paused && !report.Issues && (
+              {!report.Paused && !report.Issues && !countIssue(report) && (
                 <button disabled={!canUpdate} onClick={() => resume(true)}>
                   <RefreshCw />
                   Collect new activity
                 </button>
               )}
             </div>
-            {!report.Paused && !report.Issues && (
+            {!report.Paused && !report.Issues && !countIssue(report) && (
               <>
                 <label className="check">
                   <input

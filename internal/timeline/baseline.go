@@ -25,7 +25,7 @@ type baseline struct {
 // full UTC days. Sparse imports cannot establish a comparable rate.
 func newBaseline(info Report) *baseline {
 	b := &baseline{unavailable: "Network baseline unavailable. Collect eight complete UTC days of DeviceNetworkEvents from one provider."}
-	if info.Paused || info.Mode != "Microsoft Graph" || info.End == 0 {
+	if info.Paused || info.CountIssue() || info.Mode != "Microsoft Graph" || info.End == 0 {
 		return b
 	}
 	end := time.UnixMilli(info.End).UTC().Truncate(24 * time.Hour)
@@ -36,7 +36,7 @@ func newBaseline(info Report) *baseline {
 	}
 	var parts []span
 	for _, src := range info.Sources {
-		if src.Name != "DeviceNetworkEvents" {
+		if src.Supplement || src.Name != "DeviceNetworkEvents" {
 			continue
 		}
 		a, ok := stamp(src.From)

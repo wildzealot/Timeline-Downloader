@@ -345,7 +345,7 @@ func (c *Client) Preflight(ctx context.Context, s Scope, progress timeline.Progr
 func pending(w worker.TimeChunk, table, provider string, ok []timeline.Source) []worker.TimeChunk {
 	parts := []worker.TimeChunk{w}
 	for _, v := range ok {
-		if v.Name != table || v.Provider != provider || v.Issue != "" {
+		if v.Supplement || v.Name != table || v.Provider != provider || v.Issue != "" {
 			continue
 		}
 		a, e1 := time.Parse(time.RFC3339Nano, v.From)

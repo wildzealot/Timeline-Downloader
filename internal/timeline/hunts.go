@@ -88,6 +88,8 @@ func newHunts(info Report, indicators []Indicator) *HuntIndex {
 			b.Coverage = "Missing a required table"
 		case info.Paused:
 			b.Coverage = "Collection paused"
+		case info.CountIssue():
+			b.Coverage = "Review final counts in Coverage"
 		default:
 			b.Coverage = "No reported gaps in queried windows"
 		}

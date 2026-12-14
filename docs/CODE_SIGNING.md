@@ -2,7 +2,7 @@
 
 # Code signing policy
 
-**[0.8.3](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.8.3) is unsigned.** A Microsoft Store submission is in preparation. No Store release has been certified. Existing GitHub downloads retain their original signatures and checksums.
+**[0.8.4](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.8.4) is unsigned.** A Microsoft Store submission is in preparation. No Store release has been certified. Existing GitHub downloads retain their original signatures and checksums.
 
 ## Pick the right distribution channel
 

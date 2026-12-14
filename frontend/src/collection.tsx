@@ -846,8 +846,10 @@ export function Collection({
           )}
 
           <p>
-            The app compares each window with the service count and splits large requests. Coverage lists any
-            gaps. Hunting tables and the Defender portal timeline have different coverage.
+            The app retries throttled ranges automatically, then checks every selected table by UTC day and
+            collects missing records where possible. Follow each pass in Coverage. Hunting tables and the
+            Defender portal timeline have different coverage.
+            {review.scope.Archive && ' Archive checks and retries may incur additional workspace charges.'}
           </p>
           <p className="notice">
             {report.Mode === 'Sample data'

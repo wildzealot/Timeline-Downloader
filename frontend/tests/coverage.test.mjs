@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  countIssue,
   graphThrottled,
   categoryPending,
   importedRange,
@@ -9,6 +10,42 @@ import {
   onlyCategory,
   scopeAdvice,
 } from '../src/coverage.ts'
+
+test('a limited final query marks only its affected category pending until counts match', () => {
+  const report = {
+    Mode: 'Microsoft Graph',
+    Sources: [{ Name: 'DeviceNetworkEvents', Rows: 0 }],
+    GraphRecovery: [{ State: 'Waiting' }],
+    RecoveryID: 'local',
+    Comparison: {
+      Automatic: true,
+      State: 'Recovering',
+      Intervals: [{ Table: 'DeviceNetworkEvents', Issue: 'HTTP 429', Saved: 0, Service: 0 }],
+    },
+  }
+  assert.equal(countIssue(report), true)
+  assert.equal(graphThrottled(report), true)
+  assert.equal(categoryPending(report, 'Network'), true)
+  assert.equal(categoryPending(report, 'File'), false)
+  assert.match(missingCategory(report, 'Network'), /retrying the final count/)
+  const complete = {
+    ...report,
+    GraphRecovery: [{ State: 'Verified' }],
+    Comparison: {
+      Automatic: true,
+      State: 'Complete',
+      Intervals: [{ Table: 'DeviceNetworkEvents', Saved: 0, Service: 0 }],
+    },
+  }
+  assert.equal(graphThrottled(complete), false)
+  assert.equal(countIssue(complete), false)
+  assert.equal(countIssue({ ...complete, Recheck: { Different: 1 } }), true)
+  assert.equal(
+    countIssue({ ...report, Comparison: { State: 'Incomplete — Attention Required', Intervals: [] } }),
+    true,
+  )
+  assert.equal(countIssue({}), false)
+})
 
 test('unfinished sources do not look like a verified zero', () => {
   const r = {

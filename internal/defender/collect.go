@@ -193,9 +193,20 @@ func (c *Client) download(ctx context.Context, s Scope, store *timeline.Store, p
 	if !resuming {
 		store.Work.OwnerBinding = c.caseOwner()
 	}
+	previous := store.Info.Comparison
 	store.Info.Comparison = nil
 	store.Info.Tenant, store.Info.Workspace = c.Tenant, s.Workspace
 	s.Boundary = p.Boundary
+	if durable(ctx) {
+		// A fresh collection, explicit retry or extension must earn its own
+		// result. Only an automatic continuation can reuse matching days.
+		if automatic(ctx) && previous != nil && previous.Automatic && fingerprint(saved) == fingerprint(s) {
+			store.Info.Comparison = previous
+		} else {
+			store.Info.Comparison = newCheck(s)
+		}
+		store.Info.Recheck = nil
+	}
 	store.Work.Request, _ = json.Marshal(s)
 	if review != nil {
 		store.Work.SourceMatches = review.matches
@@ -203,10 +214,19 @@ func (c *Client) download(ctx context.Context, s Scope, store *timeline.Store, p
 		store.Work.SourceMatches = 0
 	}
 	graph := &huntingSession{client: c, notify: progress}
+	if durable(ctx) {
+		graph.history = &graphHistory{db: store, touched: make(map[int]bool)}
+	}
 	if err = runAvailable(ctx, s, graph, archive, store, graph.progress, checkpoint, review); err != nil {
 		return err
 	}
 	if durable(ctx) {
+		if err = c.finalPass(ctx, store, graph, archive, graph.progress); err != nil {
+			return err
+		}
+		if err = graph.history.finish(ctx); err != nil {
+			return err
+		}
 		r.Slowdown = c.pace.slowdown
 		if r.HuntingAt == 0 {
 			r.Failures = 0
@@ -226,8 +246,10 @@ func (c *Client) download(ctx context.Context, s Scope, store *timeline.Store, p
 	store.Info.Paused = r.HuntingAt != 0 || r.ArchiveAt != 0 || r.Reconnect
 	if durable(ctx) {
 		step := "Saving encrypted snapshot and preparing the timeline"
-		if r.HuntingAt > time.Now().UnixMilli() {
-			step = "Saving progress · automatic retry from " + time.UnixMilli(r.HuntingAt).UTC().Format("Jan 2 15:04:05 UTC")
+		if at := r.Due(); at > time.Now().UnixMilli() {
+			step = "Saving progress · automatic retry from " + time.UnixMilli(at).UTC().Format("Jan 2 15:04:05 UTC")
+		} else if store.Info.CountIssue() {
+			step = "Saving available evidence · review the completeness report in Coverage"
 		}
 		progress(step, 0, 0, store.Info.Rows)
 	}
@@ -316,6 +338,11 @@ func runAvailable(ctx context.Context, s Scope, c, archive Reader, store *timeli
 			retryWindow(r, v.Provider, errThrottled, c)
 		}
 		store.AddSource(v)
+		if review != nil && v.Provider == hunting && v.Retryable && strings.Contains(v.Issue, errThrottled.Error()) {
+			if h, ok := c.(*huntingSession); ok && h.history != nil {
+				h.history.held(collectionPhase, v.Name, v.From, v.To, true)
+			}
+		}
 		// Mark this exact interval off limits for the initial pass only.
 		// Preserve its issue in the stored case so Retry gaps can fill it.
 		v.Issue = ""
@@ -406,6 +433,13 @@ func runAvailable(ctx context.Context, s Scope, c, archive Reader, store *timeli
 	}
 	changed := false
 	total := len(todo)
+	var history *graphHistory
+	if h, ok := c.(*huntingSession); ok {
+		history = h.history
+	}
+	if durable(ctx) && (review != nil || total > 0) {
+		store.Info.CollectionPasses++
+	}
 	for len(todo) > 0 {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -417,12 +451,21 @@ func runAvailable(ctx context.Context, s Scope, c, archive Reader, store *timeli
 		if provider != hunting {
 			reader = archive
 		}
-		emit := func() { progress(provider+" · "+table, done, total, store.Info.Rows) }
+		emit := func() {
+			step := provider + " · " + table
+			if durable(ctx) {
+				step = fmt.Sprintf("Collection pass %d · %s · %s UTC", store.Info.CollectionPasses, step, u.From.Format("Jan 2"))
+			}
+			progress(step, done, total, store.Info.Rows)
+		}
 		skip := stopped[provider]
 		if skip == nil {
 			skip = stopped[provider+table]
 		}
 		if skip != nil {
+			if provider == hunting && history != nil && errors.Is(skip, errThrottled) {
+				history.held(collectionPhase, table, iso(u.From), iso(u.To), true)
+			}
 			gap(store, table, u.From, u.To, "Not run · "+skip.Error(), provider)
 			store.Info.Sources[len(store.Info.Sources)-1].Retryable = transient(skip) || errors.Is(skip, errAccess)
 		} else {
@@ -438,6 +481,13 @@ func runAvailable(ctx context.Context, s Scope, c, archive Reader, store *timeli
 					total++
 				}
 			}
+			deferred := false
+			if provider == hunting && history != nil {
+				deferred = c.(*huntingSession).client.pace.holdUntil.After(time.Now())
+				if !deferred {
+					history.attempt(collectionPhase, table, u.From, u.To)
+				}
+			}
 			err = batch.fetch(ctx, u.From, u.To)
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -447,6 +497,10 @@ func runAvailable(ctx context.Context, s Scope, c, archive Reader, store *timeli
 				stopped[provider] = err
 				if durable(ctx) {
 					retryWindow(r, provider, err, c)
+					if provider == hunting && history != nil && errors.Is(err, errThrottled) {
+						history.held(collectionPhase, table, iso(u.From), iso(u.To), deferred)
+						progress("Graph rate limit · saving "+table+" and remaining ranges for automatic retry", done, total, store.Info.Rows)
+					}
 					store.Info.Sources[len(store.Info.Sources)-1].Retryable = true
 				}
 			}
@@ -482,7 +536,7 @@ func runAvailable(ctx context.Context, s Scope, c, archive Reader, store *timeli
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	if completed == 0 && len(ok) == 0 && len(store.Info.Sources) > 0 && (!durable(ctx) || r.Due() == 0 && !r.Reconnect) {
+	if completed == 0 && len(ok) == 0 && len(store.Info.Sources) > 0 && !durable(ctx) {
 		return fmt.Errorf("no window succeeded. %s · %s", store.Info.Sources[0].Name, store.Info.Sources[0].Issue)
 	}
 	store.Info.Paused = false
@@ -509,16 +563,24 @@ func gap(store *timeline.Store, table string, from, to time.Time, issue, provide
 // Count first, then fetch. Never commit a truncated response or retain a partial
 // parent window when retrying its two disjoint children.
 func (c *collector) fetch(ctx context.Context, from, to time.Time) error {
+	return c.fetchCounted(ctx, from, to, nil)
+}
+
+// A final check already supplied a count for the exact affected day. Use
+// it once, validate the rows and count again after appending. Any smaller
+// child window must obtain its own count.
+func (c *collector) fetchCounted(ctx context.Context, from, to time.Time, days map[int64]int) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
 	c.emit()
 	base := query(c.table, c.predicate, c.provider, from, to)
-	var days map[int64]int
 	var err error
 	var expected int64
 	if durable(ctx) {
-		days, err = readDays(ctx, c.Reader, base, span{c.provider, from, to})
+		if days == nil {
+			days, err = readDays(ctx, c.Reader, base, span{c.provider, from, to})
+		}
 		for _, n := range days {
 			expected += int64(min(maxBatch*32, n))
 		}

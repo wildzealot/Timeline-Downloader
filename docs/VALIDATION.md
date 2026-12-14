@@ -2,7 +2,7 @@
 
 # Live tenant validation
 
-**Windows 0.8.3** adds automatic timeline updates after a service delay. The [offline checks](#what-was-tested-offline) use synthetic data. Complete recovery in a live tenant, actual table access, scheduled Microsoft queries and managed installation still require authorized validation. No result here establishes a tenant’s retention period.
+**Windows 0.8.4** adds a mandatory final count check and a history of Graph recovery passes. The [offline checks](#what-was-tested-offline) use synthetic data. Complete recovery in a live tenant, actual table access, scheduled Microsoft queries and managed installation still require authorized validation. No result here establishes a tenant’s retention period.
 
 Windows Task Scheduler successfully ran a temporary task with synthetic events in a separate process. Live silent sign-in and scheduled collection from Microsoft still require an authorized pilot. See [offline checks](#what-was-tested-offline) for the exact scope.
 
@@ -12,7 +12,7 @@ Use this checklist on an authorized Windows workstation. You can complete it wit
 
 Use the [five work account checks](CHECK-ACCESS.md) to separate what you can verify yourself from what needs an owner’s approval.
 
-- [ ] For a managed deployment, verify the approved package signer, version and hash against IT's internal record. Check the ID fields are replaced by an organization-managed notice. For the public download, verify that your organization approves the [unsigned release](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.8.3) and its sign-in component. Compare the executable with the [published checksum](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.8.3/SHA256SUMS.txt). Leave normal browser and sign-in policies in place.
+- [ ] For a managed deployment, verify the approved package signer, version and hash against IT's internal record. Check the ID fields are replaced by an organization-managed notice. For the public download, verify that your organization approves the [unsigned release](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.8.4) and its sign-in component. Compare the executable with the [published checksum](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.8.4/SHA256SUMS.txt). Leave normal browser and sign-in policies in place.
 - [ ] For a [shared registration](PUBLISHER.md), confirm **Readiness → Built in** and no ID fields. In an authorized pilot directory verify the pre-approval experience, the scoped IT request and the consent screen in **Set up my organization**. Only an authorized administrator should approve. Verify the expected enterprise app, permissions and user assignment in Entra. Then sign in separately as an analyst. Verify denial and revocation in a dedicated test environment without disturbing production grants. Repeat in a second authorized organization.
 - [ ] For an organization-owned build, confirm that the [desktop registration and delegated consent](ADMIN.md#configure-windows-sign-in) already exist. If prompted, enter the two IDs locally. If these are missing, use the [internal request](ADMIN.md#request-for-it).
 - [ ] Choose one authorized test device or account. Find one event in a table you can independently read in Defender, preferably within the past 24 hours. Record its UTC time, action and target in your approved internal notes.
@@ -35,9 +35,13 @@ For 0.8.0 and later, follow the [recovery guide](RECOVERY.md). Use existing thro
 1. Keep the original case. Reopen a previously throttled case on the same Windows profile. Check the initial saved count, unresolved intervals, a bookmark or note and one original record hash.
 2. Keep the queued case open. If an older case has no queue entry, choose **Connect and retry gaps** or **Retry gaps** in **Coverage**. Confirm the saved count, local retry time and countdown. While connected, check that the status changes to collection when eligible and that the open timeline refreshes after the recovery pass without a manual reload. Separately test pause, resume and restart using the original Microsoft account, directory, registration and sign-in method.
 3. Confirm the original record hash and note still match. Verify the process count stays unchanged if that table was complete. Inspect every required table for failed, unqueried and empty intervals. Missing access and expired history must remain visible.
-4. When no gaps remain, run **Compare with source** if authorized. Compare known events in at least two tables. A zero count is acceptable where the source itself has no matching records.
+4. Inspect **Coverage → Collection completeness**. If a rate limit occurred, check **Graph recovery** for the tables, UTC ranges, deferrals, retries and outcomes. Compare known events in at least two tables. A zero count is acceptable where the source itself has no matching records.
 
-### Local recovery checks through 0.8.3
+### Local recovery checks through 0.8.4
+
+- Three consecutive simulated Graph limits on Network resulted in four collection passes and one final check. The Process events transferred once. File remained deferred until eligible. All three tables matched.
+- Recovery tests cover two rate limits during a post-repair count, a rate limit during an event read, encrypted restart, duplicate multiplicity, annotations and fresh checks after adding rows. Fewer records, replacement records, malformed counts, changing responses and HTTP 403 remained incomplete. A mixed archive and Graph fixture kept each provider within its own range.
+- The desktop UI simulation checked the pass numbers, rate-limit history, automatic update, category counts and expandable per-table results. The Windows case test checked the saved status and both HTML reports.
 
 - A seven-day simulation recovered 187,000 synthetic records across 13 tables after four service limits. The test checked for early requests, duplicate transfers, oversized parent requests and missing intervals. It used a simulated clock and a fresh client on each retry. To repeat it in PowerShell, set `$env:TD_LARGE_RECOVERY='1'` and run `go test ./internal/defender -run TestMixedWindowRecovery -count=1 -v`.
 - A Windows test used encrypted local checkpoints to update an open timeline twice. It verified that bookmarks, notes, findings and saved searches survived, an active export deferred a refresh, and a changed evidence record blocked replacement. A browser test with simulated desktop responses checked the countdown, pending categories and automatic refresh in Coverage and Timeline.
@@ -68,8 +72,8 @@ If a period failed, **Collect available intervals** leaves a gap. Confirm the da
 
 1. Repeat the check for each participating analyst and table. Use **Choose number of days** to test the expected limit and, where authorized, dates on either side. Preserve the original results in approved internal storage.
 2. Record the oldest matching event, empty time ranges and any failed checks separately. An accepted query can return fewer days than requested. An explicit time-range error can cause additional checks for smaller intervals.
-3. After a complete live collection, choose **Coverage → Compare with source**. Investigate each **Different** and **Unavailable** result. Review partial UTC days at the edges. Check actual event identities and counts independently in Defender. Matching daily counts cannot establish that the same records were returned.
-4. Save the encrypted case, reopen it and check that the comparison survived. Collect new activity and check that the old comparison has cleared.
+3. Review the automatic result in **Coverage → Collection completeness**. Investigate each **Different** and **Unavailable** result. Review partial UTC days at the edges. Check actual event identities and counts independently in Defender. Matching daily counts cannot establish that the same records were returned.
+4. Save the encrypted case, reopen it and check that the comparison survived. Collect new activity and confirm that the new check covers the new interval.
 
 ## Optional workflow checks
 

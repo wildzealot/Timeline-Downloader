@@ -17,7 +17,7 @@ import (
 
 // Keep the original manifest Version for consumers that use it as a format
 // identifier. ApplicationVersion identifies the portable build that exported it.
-const ApplicationVersion = "0.8.3"
+const ApplicationVersion = "0.8.4"
 
 type reportData struct {
 	Info                                   Report
@@ -42,7 +42,21 @@ var intro = template.Must(template.New("report").Parse(`<!doctype html><html lan
 <section>{{if .Findings}}{{.Findings}}{{else}}No assessment recorded. Impact and response require analyst review.{{end}}</section>
 <h2>Coverage</h2>
 <div>{{.Info.Issues}} incomplete sources · {{.Info.Skipped}} skipped · {{.Info.Undated}} undated · {{.Info.Duplicates}} repeated records · {{.Bookmarks}} bookmarks · {{.Notes}} notes</div>
-{{if .Info.Paused}}<b>Collection interrupted. Unattempted windows are missing.</b>{{end}}
+{{if .Info.Paused}}<b>Collection or verification is pending. Treat this snapshot as partial.</b>{{end}}
+{{if .Info.CollectionPasses}}<div>Collection passes · {{.Info.CollectionPasses}}</div>{{end}}
+{{with .Info.Comparison}}
+<h3>{{if .Automatic}}Final count check{{else}}Daily count comparison{{end}} · {{.State}}</h3>
+{{if .From}}<div>{{.From}} – {{.To}} · UTC, end exclusive</div>{{end}}
+<div>{{.Reason}}</div>
+{{if .Checked}}<div>Updated {{.Checked}} · {{.Matched}} matched · {{.Empty}} both empty · {{.Different}} different · {{.Unavailable}} unavailable</div>{{end}}
+{{if .Automatic}}<div>Final check passes · {{.Passes}} · Additional records saved · {{.Recovered}}</div>{{end}}
+<small>Counts apply to the selected tables and accessible data at check time. Equal counts cannot establish event identity, sensor coverage or retention.</small>
+{{if $.Technical}}{{range .Intervals}}<div>{{.Table}} · {{.Provider}} · {{.From}} – {{.To}} · {{.Saved}} saved · {{if .Issue}}{{.Issue}}{{else}}{{.Service}} at source{{end}}{{if .Recovered}} · {{.Recovered}} recovered{{end}}</div>{{end}}{{end}}
+{{end}}
+{{with .Info.Recheck}}<div>Later read-only comparison · {{.State}} · {{.Checked}} · {{.Different}} different · {{.Unavailable}} unavailable</div>{{end}}
+{{if .Info.GraphRecovery}}<h3>Microsoft Graph recovery</h3>
+<div>Ranges affected by rate limits · {{len .Info.GraphRecovery}}. Deferred ranges waited for another request. Only passes that revisited a range count as retries.</div>
+{{if .Technical}}{{range .Info.GraphRecovery}}<div>{{.Table}} · {{.Phase}} · {{.From}} – {{.To}} · {{.Limited}} rate limits · {{.Deferred}} deferrals · {{.Retries}} retries · {{.State}} · {{.Saved}} saved</div>{{end}}{{end}}{{end}}
 {{range .Info.Warnings}}<div>{{.}}</div>{{end}}
 {{range .Info.Unmatched}}<div>No matching records for {{.}}</div>{{end}}
 <h2>Alerts and linked incidents</h2>
@@ -55,7 +69,7 @@ var intro = template.Must(template.New("report").Parse(`<!doctype html><html lan
 {{if .RecommendedActions}}<section>Provider guidance · {{.RecommendedActions}}</section>{{end}}{{end}}
 {{if .Issue}}<div>Incomplete details · {{.Issue}}</div>{{end}}</article>
 {{else}}<div>No alert records in this investigation.</div>{{end}}
-{{if .Technical}}<h2>Collection sources</h2>{{range .Info.Sources}}<div>{{.Provider}} {{.Name}} · {{.Rows}} rows · {{.From}} {{.To}} {{.Issue}} <small>{{.SHA256}}</small></div>{{end}}
+{{if .Technical}}<h2>Collection sources</h2>{{range .Info.Sources}}<div>{{.Provider}} {{.Name}}{{if .Supplement}} · additional evidence{{end}} · {{.Rows}} rows · {{.From}} {{.To}} {{.Issue}} <small>{{.SHA256}}</small></div>{{end}}
 <h2>Chronology</h2><table><thead><tr><th>Record / UTC</th><th>Activity</th><th>Device / account</th><th>Source / notes</th></tr></thead><tbody>{{end}}`))
 var line = template.Must(template.New("row").Parse(`<tr><td>#{{.ID}} {{if .Bookmarked}}· Bookmarked{{end}}<br>{{.Time}}</td><td>{{.Activity}}<br>{{.Detail}}</td><td>{{.Device}}<br>{{.Account}}</td><td>{{.Source}}<section>{{.Note}}</section></td></tr>`))
 

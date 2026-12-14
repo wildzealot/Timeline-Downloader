@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { CalendarClock, FolderOpen, RefreshCw, PauseCircle, CalendarPlus } from 'lucide-react'
 import { AccessHelp, issueSummary } from './access'
 import { api, type Book, type DailyStatus, type Report, message, utc, num } from './api'
+import { countIssue } from './coverage'
 
 type Props = {
   report: Report
@@ -59,7 +60,7 @@ export function Schedules({ report, book, connected, details, open, foreground, 
           ? 'Use Windows sign-in and a case collected by this account in version 0.6 or later.'
           : book.Details && !details
             ? 'Reconnect with Graph alert details enabled.'
-            : report.Issues || report.Paused
+            : report.Issues || report.Paused || countIssue(report)
               ? 'Finish the collection and resolve missing intervals first.'
               : Date.now() - report.End > 28 * 86400000
                 ? 'Collect new activity to bring the case up to date.'

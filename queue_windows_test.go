@@ -18,6 +18,35 @@ import (
 	"timeline-downloader/internal/timeline"
 )
 
+func TestRecoveryRequiresMatchingFinalCounts(t *testing.T) {
+	db, err := timeline.New("Microsoft Graph")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.Info.Comparison = &timeline.Reconciliation{Automatic: true, Passes: 1, Intervals: []timeline.ComparisonDay{{Table: "DeviceEvents", Saved: 2, Service: 1}}}
+	check := db.Info.Comparison
+	var job recoveryJob
+	check.Summarize(false, "")
+	job.update(db, defender.Scope{}, true)
+	if job.State != "Review" || job.active() {
+		t.Fatal(job)
+	}
+	db.Work.Recovery.HuntingAt = time.Now().Add(time.Hour).UnixMilli()
+	check.Summarize(true, "")
+	job.update(db, defender.Scope{}, true)
+	if job.State != "Waiting" || !job.active() || job.FinalPasses != 1 {
+		t.Fatal(job)
+	}
+	db.Work.Recovery.HuntingAt = 0
+	check.Intervals[0].Service = 2
+	check.Summarize(false, "")
+	job.update(db, defender.Scope{}, true)
+	if job.State != "Ready" {
+		t.Fatal(job)
+	}
+}
+
 func TestRecoverySkipsLockedAndRescheduledJobs(t *testing.T) {
 	dir := t.TempDir()
 	var jobs []recoveryJob

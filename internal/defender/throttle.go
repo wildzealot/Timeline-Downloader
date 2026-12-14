@@ -43,6 +43,7 @@ const maxHuntingWait = 65 * time.Minute
 const maxHuntingRetries = 7
 
 type huntingSession struct {
+	history           *graphHistory
 	schema            *[]timeline.ExpertColumn
 	client            *Client
 	notify            timeline.Progress

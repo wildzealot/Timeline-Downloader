@@ -22,8 +22,14 @@ var invalidSummary = errors.New("the service returned an incomplete daily summar
 // Make a new read-only query with a different aggregation from collection.
 // Derive the exact target predicates from the validated saved request.
 func comparisonParts(db *timeline.Store) (Scope, []comparisonPart, error) {
+	return comparisonPlan(db, nil)
+}
+
+// The automatic pass accounts for inaccessible intervals without querying
+// excluded sources. Manual comparisons still require an uninterrupted case.
+func comparisonPlan(db *timeline.Store, gaps map[comparisonPart]string) (Scope, []comparisonPart, error) {
 	var s Scope
-	if db.Info.Paused || db.Info.Issues != 0 || json.Unmarshal(db.Work.Request, &s) != nil || s.To != db.Info.End || db.Info.Start > s.From || s.To > time.Now().UnixMilli() {
+	if db.Info.Paused || db.Info.Issues != 0 && gaps == nil || json.Unmarshal(db.Work.Request, &s) != nil || s.To != db.Info.End || db.Info.Start > s.From || s.To > time.Now().UnixMilli() {
 		return s, nil, incompleteCase
 	}
 	plan, err := s.Validate(time.UnixMilli(s.To))
@@ -32,16 +38,23 @@ func comparisonParts(db *timeline.Store) (Scope, []comparisonPart, error) {
 	}
 	byTable := map[string][]span{}
 	for _, src := range db.Info.Sources {
-		if !slices.Contains(plan.Tables, src.Name) || src.Issue != "" ||
+		if src.Supplement {
+			continue
+		}
+		if !slices.Contains(plan.Tables, src.Name) || src.Issue != "" && gaps == nil ||
 			!(src.Provider == hunting || src.Provider == logs && s.Archive == "logs" || src.Provider == lake && s.Archive == "lake") {
 			return s, nil, incompleteCase
 		}
 		a, e1 := time.Parse(time.RFC3339Nano, src.From)
 		b, e2 := time.Parse(time.RFC3339Nano, src.To)
-		if e1 != nil || e2 != nil || !a.Before(b) || b.Sub(a) > chunk {
+		if e1 != nil || e2 != nil || !a.Before(b) || b.Sub(a) > chunk && src.Issue == "" {
 			return s, nil, incompleteCase
 		}
-		byTable[src.Name] = append(byTable[src.Name], span{src.Provider, a.UTC(), b.UTC()})
+		window := span{src.Provider, a.UTC(), b.UTC()}
+		byTable[src.Name] = append(byTable[src.Name], window)
+		if src.Issue != "" {
+			gaps[comparisonPart{src.Name, window}] = src.Issue
+		}
 	}
 	var parts []comparisonPart
 	for _, table := range plan.Tables {
@@ -53,8 +66,17 @@ func comparisonParts(db *timeline.Store) (Scope, []comparisonPart, error) {
 				return s, nil, incompleteCase
 			}
 			cursor = w.to
+			if gaps != nil {
+				// An extension authorizes the increment alone.
+				if w.to.UnixMilli() <= s.From {
+					continue
+				}
+				if w.from.UnixMilli() < s.From {
+					return s, nil, incompleteCase
+				}
+			}
 			i := len(parts) - 1
-			if i >= 0 && parts[i].table == table && parts[i].provider == w.provider && w.to.Sub(parts[i].from) <= 30*24*time.Hour {
+			if i >= 0 && parts[i].table == table && parts[i].provider == w.provider && w.to.Sub(parts[i].from) <= 30*24*time.Hour && gaps[parts[i]] == "" && gaps[comparisonPart{table, w}] == "" {
 				parts[i].to = w.to
 			} else {
 				parts = append(parts, comparisonPart{table, w})
@@ -129,7 +151,7 @@ func readDays(ctx context.Context, reader Reader, base string, p span) (map[int6
 }
 
 func compareCounts(ctx context.Context, s Scope, db *timeline.Store, parts []comparisonPart, graph, archive Reader, progress timeline.Progress) (*timeline.Reconciliation, error) {
-	result := &timeline.Reconciliation{Checked: iso(time.Now())}
+	result := &timeline.Reconciliation{From: iso(time.UnixMilli(db.Info.Start)), To: iso(time.UnixMilli(db.Info.End))}
 	stopped := map[string]error{}
 	for i, p := range parts {
 		if ctx.Err() != nil {
@@ -171,21 +193,16 @@ func compareCounts(ctx context.Context, s Scope, db *timeline.Store, parts []com
 				}
 				id := a.Unix() / 86400
 				d := timeline.ComparisonDay{Table: p.table, Provider: p.provider, From: iso(a), To: iso(b), Saved: saved[id], Service: v.value[id]}
-				switch {
-				case v.issue != nil:
+				if v.issue != nil {
 					d.Issue = v.issue.Error()
-					result.Unavailable++
-				case d.Saved != d.Service:
-					result.Different++
-				case d.Saved == 0:
-					result.Empty++
-				default:
-					result.Matched++
 				}
+				d.Checked = iso(time.Now())
 				result.Intervals = append(result.Intervals, d)
 				a = b
 			}
 		}
 	}
+	result.Checked = iso(time.Now())
+	result.Summarize(false, "")
 	return result, nil
 }

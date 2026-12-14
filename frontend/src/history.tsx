@@ -2,7 +2,7 @@ import { ChevronDown } from 'lucide-react'
 import { num, utc, type Plan, type Report } from './api'
 import { issueSummary } from './access'
 
-type Interval = Plan['Checks'][number]
+type Interval = Plan['Checks'][number] & { Supplement?: boolean }
 const day = 86400000
 
 export function fromCoverage(report: Report) {
@@ -42,6 +42,7 @@ export function HistoryByTable({
       {Array.from(groups, ([table, intervals]) => {
         const ok = intervals.filter((v) => !v.Issue)
         const withRows = ok.filter((v) => v.Rows > 0)
+        const amended = ok.some((v) => v.Supplement)
         const oldest = withRows.reduce((min, v) => {
           const time = Date.parse(v.First)
           return Number.isFinite(time) && time <= end ? Math.min(min, time) : min
@@ -75,8 +76,12 @@ export function HistoryByTable({
               )}
             </span>
             <span>
-              <b>{withRows.length} with data</b>
-              {empty > 0 && <small>{empty} empty</small>}
+              <b>
+                {amended
+                  ? ok.filter((v) => !v.Supplement).length + ' checked'
+                  : withRows.length + ' with data'}
+              </b>
+              {amended ? <small>Includes recovered rows</small> : empty > 0 && <small>{empty} empty</small>}
               {failed > 0 && <small className="bad">{failed} failed</small>}
               {pending > 0 && <small className="bad">{pending} not run</small>}
             </span>

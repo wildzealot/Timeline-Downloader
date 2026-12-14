@@ -72,7 +72,7 @@ func TestMixedWindowRecovery(t *testing.T) {
 				return reply(req, fmt.Sprintf(`{"results":[{"Expected":%d}]}`, n))
 			}
 			calls++
-			if n > maxBatch && b.Sub(a) >= chunk {
+			if n > maxBatch && b.Sub(a) >= chunk && (len(seen) != total || !strings.Contains(q, "Total=count()")) {
 				t.Fatal("repeated oversized parent count", name)
 			}
 			if calls == 9 || calls == 14 || calls == 26 || calls == 51 {
@@ -120,7 +120,7 @@ func TestMixedWindowRecovery(t *testing.T) {
 			time.Sleep(time.Until(at))
 			runQueued(t, c, s, db, true)
 		}
-		if holds < 2 || db.Info.Issues != 0 || db.Info.Paused || len(seen) != total || db.Info.Rows != total || db.Work.SourceMatches != total {
+		if holds < 2 || db.Info.Issues != 0 || db.Info.Paused || len(seen) != total || db.Info.Rows != total || db.Work.SourceMatches != total || db.Info.CountIssue() || db.Info.Comparison.State != "Complete" {
 			t.Fatal(holds, db.Info.Issues, len(seen), total, db.Info.Rows, db.Work.SourceMatches)
 		}
 		if _, _, err = comparisonParts(db); err != nil {

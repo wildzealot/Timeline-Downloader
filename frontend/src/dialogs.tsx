@@ -1,7 +1,7 @@
 import { AccessHelp, guideFor, issueSummary, WorkAccess } from './access'
 import { fromCoverage, HistoryByTable } from './history'
 import { CompareCoverage } from './comparison'
-import { categoryPending, graphThrottled, onlyCategory, scopeAdvice } from './coverage'
+import { categoryPending, countIssue, graphThrottled, onlyCategory, scopeAdvice } from './coverage'
 import notices from './notices.txt?raw'
 import { version } from '../package.json'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -196,7 +196,7 @@ export function Coverage({
 }) {
   const only = onlyCategory(r)
   const throttled = graphThrottled(r)
-  const recoverable = book.CanResume && (r.Paused || r.Issues > 0)
+  const recoverable = book.CanResume && (r.Paused || r.Issues > 0 || countIssue(r))
   const reconnect = connected && (book.LiveIssue || (book.Details && !details))
   return (
     <>
@@ -206,6 +206,7 @@ export function Coverage({
       <p>{range(r.Start, r.End)}</p>
       {r.Scope && <p>{r.Scope}</p>}
       {status}
+      <CompareCoverage report={r} book={book} connected={connected} run={compare} />
       <section aria-label="Events by category">
         <h3>Events by category</h3>
         <p>Entire timeline, including undated events. Select a count to view it with filters cleared.</p>
@@ -245,8 +246,8 @@ export function Coverage({
               </button>
             )}
             <p>
-              Use the original work account. Only missing intervals are requested.{' '}
-              {r.Sources.some((s) => s.Provider && s.Provider !== 'Graph hunting' && s.Issue) &&
+              Use the original work account. The app rechecks counts and retries missing intervals.{' '}
+              {r.Sources.some((s) => s.Provider && s.Provider !== 'Graph hunting') &&
                 'Workspace queries may incur charges.'}
             </p>
           </div>
@@ -293,16 +294,19 @@ export function Coverage({
       </p>
       {!!r.Unmatched?.length && (
         <p className="notice">
-          <b>{r.Issues || r.Paused ? 'Targets without verified matches yet' : 'No matching records'}</b>
+          <b>
+            {r.Issues || r.Paused || countIssue(r)
+              ? 'Targets without verified matches yet'
+              : 'No matching records'}
+          </b>
           <br />
           {r.Unmatched.join(', ')}
           <br />
-          {r.Issues || r.Paused
+          {r.Issues || r.Paused || countIssue(r)
             ? 'Finish checking incomplete intervals before ruling out activity.'
             : 'Check spelling, date range and access for these targets.'}
         </p>
       )}
-      <CompareCoverage report={r} book={book} connected={connected} run={compare} />
       <HistoryByTable checks={fromCoverage(r)} end={r.End} />
       <h3>{r.Mode === 'Imported files' ? 'Imported files' : 'Sources'}</h3>
       <div className="sources">
@@ -312,7 +316,12 @@ export function Coverage({
               <b>{s.Name}</b>
               <span>{s.Issue && s.Provider ? 'Count unknown' : eventsLabel(s.Rows)}</span>
             </div>
-            {s.Provider && <small>{s.Provider}</small>}
+            {s.Provider && (
+              <small>
+                {s.Provider}
+                {s.Supplement && ' · Added during the final check'}
+              </small>
+            )}
             {s.SHA256 && <small>SHA-256 · {s.SHA256}</small>}
             {s.First && (
               <small>

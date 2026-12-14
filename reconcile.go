@@ -29,7 +29,11 @@ func (a *App) CompareCounts() (timeline.Report, error) {
 	if ctx.Err() != nil {
 		return timeline.Report{}, ctx.Err()
 	}
-	s.Info.Comparison = results
+	if s.Info.Comparison != nil && s.Info.Comparison.Automatic {
+		s.Info.Recheck = results
+	} else {
+		s.Info.Comparison = results
+	}
 	a.changed = true
 	return s.Info, nil
 }

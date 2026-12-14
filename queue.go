@@ -25,6 +25,7 @@ type RecoveryStatus struct {
 	Due, Updated, HuntingAt, ArchiveAt, DetailsAt int64
 	Rows, Windows, Gaps                           int
 	SourceMatches, Processed, Planned             int
+	CollectionPasses, FinalPasses, Recovered      int
 	Step                                          string
 	Limited, UpdateAvailable                      bool
 }
@@ -119,7 +120,17 @@ func (j *recoveryJob) update(db *timeline.Store, scope defender.Scope, finished 
 	j.Tables = nil
 	j.SourceMatches = db.Work.SourceMatches
 	j.Limited = false
+	j.CollectionPasses, j.FinalPasses, j.Recovered = db.Info.CollectionPasses, 0, 0
+	if check := db.Info.Comparison; check != nil {
+		j.FinalPasses, j.Recovered = check.Passes, check.Recovered
+	}
+	for _, gap := range db.Info.GraphRecovery {
+		if gap.State == "Waiting" && r.HuntingAt > 0 && !r.LocalRetry {
+			j.Limited = true
+		}
+	}
 	indices := map[string]int{}
+	j.Windows = 0
 	for _, v := range db.Info.Sources {
 		i, ok := indices[v.Name]
 		if !ok {
@@ -133,13 +144,16 @@ func (j *recoveryJob) update(db *timeline.Store, scope defender.Scope, finished 
 				j.Limited = true
 			}
 		} else {
-			j.Tables[i].Windows++
+			if !v.Supplement {
+				j.Tables[i].Windows++
+				j.Windows++
+			}
 			j.Tables[i].Rows += v.Rows
 		}
 	}
 	j.Policy, j.Due, j.Updated = r, r.Due(), max(j.Updated+1, time.Now().UnixMilli())
 	j.HuntingAt, j.ArchiveAt, j.DetailsAt = r.HuntingAt, r.ArchiveAt, r.DetailsAt
-	j.Rows, j.Windows, j.Gaps = db.Info.Rows, len(db.Info.Sources)-db.Info.Issues, db.Info.Issues
+	j.Rows, j.Gaps = db.Info.Rows, db.Info.Issues
 	switch {
 	case !finished:
 		j.State, j.Message = "Collecting", "Each verified interval is saved locally."
@@ -150,6 +164,11 @@ func (j *recoveryJob) update(db *timeline.Store, scope defender.Scope, finished 
 		if j.Limited {
 			j.Message = "Microsoft Graph limited requests. The app will resume automatically when eligible."
 		}
+		if j.FinalPasses > 0 && db.Info.CountIssue() {
+			j.Message = "The final check will retry automatically. See Coverage for the affected tables and dates."
+		}
+	case db.Info.CountIssue():
+		j.State, j.Message = "Review", "Incomplete — Attention Required. Review the final check in Coverage."
 	case j.Gaps > 0 || db.Info.Paused:
 		j.State, j.Message = "Review", "Review unresolved intervals in Coverage. Check access before retrying."
 	default:
@@ -477,7 +496,7 @@ func resumeQueued(ctx context.Context, dir string, j recoveryJob, c *defender.Cl
 		}
 		return
 	}
-	if !db.Info.Paused && db.Work.Recovery.Due() == 0 && !db.Work.Recovery.Reconnect {
+	if !db.Info.Paused && db.Info.Comparison != nil && db.Info.Comparison.Automatic && db.Work.Recovery.Due() == 0 && !db.Work.Recovery.Reconnect {
 		j.update(db, scope, true)
 		_ = j.save(dir)
 		return

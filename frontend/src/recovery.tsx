@@ -104,6 +104,9 @@ export type Recovery = {
   Windows: number
   Gaps: number
   SourceMatches?: number
+  CollectionPasses?: number
+  FinalPasses?: number
+  Recovered?: number
   Processed?: number
   Planned?: number
   Step?: string
@@ -205,6 +208,8 @@ export function RecoveryPanel({
             <p>
               {num(j.Rows)} events saved · {num(j.Windows)} verified intervals
               {j.Gaps > 0 && ' · ' + num(j.Gaps) + ' gaps'}
+              {!!j.CollectionPasses && ' · Collection pass ' + num(j.CollectionPasses)}
+              {!!j.FinalPasses && ' · Final check pass ' + num(j.FinalPasses)}
             </p>
             <p>{j.Message}</p>
             {j.Step && (

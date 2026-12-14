@@ -4,7 +4,7 @@
 
 Use an approved Windows x64 PC with WebView2. The GitHub application and sign-in helper are unsigned. Follow your organization's software policy if Windows prevents launch.
 
-For a work laptop, [use the 0.8.3 checklist and report](pilot/README.md). It includes the sample below. Paste the five outcomes or record where you stopped. Share only the resulting text through an approved internal channel.
+For a work laptop, [use the 0.8.4 checklist and report](pilot/README.md). It includes the sample below. Paste the five outcomes or record where you stopped. Share only the resulting text through an approved internal channel.
 
 ## Start with the automatic checks
 
@@ -24,7 +24,7 @@ These checks cannot establish Microsoft sign-in, tenant access, retention, code 
 
 ## Try the workflow yourself
 
-Save your current investigation first. Download the [eight-event sample](https://raw.githubusercontent.com/wildzealot/Timeline-Downloader/v0.8.3/docs/sample/timeline.jsonl) as `timeline.jsonl`. If the browser shows the records as text, use **Save as**. Choose a dedicated test folder for the sample and your outputs.
+Save your current investigation first. Download the [eight-event sample](https://raw.githubusercontent.com/wildzealot/Timeline-Downloader/v0.8.4/docs/sample/timeline.jsonl) as `timeline.jsonl`. If the browser shows the records as text, use **Save as**. Choose a dedicated test folder for the sample and your outputs.
 
 1. Choose **Import files**, select the sample and review **Coverage**. Expect two Process events and one event in each of Network, File, Sign-in, Registry, Other and Alert.
 2. Choose **Network**. Find the address, port and initiating program. Follow the initiating event and compare its process ID.

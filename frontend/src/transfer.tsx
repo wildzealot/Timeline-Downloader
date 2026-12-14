@@ -83,11 +83,15 @@ export function Transfer({ job: j, background, updating, problem, investigate, l
       : !j
         ? 'Your saved events are available.'
         : waiting
-          ? 'Keep the app open and connected. Retry is automatic.'
+          ? j.FinalPasses && !j.Gaps && (j.HuntingAt || j.ArchiveAt)
+            ? 'The final check will retry automatically. Keep the app open and connected.'
+            : 'Keep the app open and connected. Retry is automatic.'
           : ready
             ? background
               ? 'Available in Investigations.'
-              : 'Timeline updated. All intervals checked.'
+              : j.FinalPasses
+                ? 'Final counts matched. See Coverage for the full report.'
+                : 'Timeline updated. All intervals checked.'
             : j.State === 'Collecting'
               ? j.Step || 'Checking saved progress.'
               : j.Message)
@@ -103,6 +107,11 @@ export function Transfer({ job: j, background, updating, problem, investigate, l
           {j && (
             <span>
               {num(j.Rows)} saved{j.SourceMatches ? ' · ' + num(j.SourceMatches) + ' initial matches' : ''}
+              {!!j.CollectionPasses &&
+                j.State !== 'Collecting' &&
+                ' · Collection pass ' + num(j.CollectionPasses)}
+              {!!j.FinalPasses && j.State !== 'Collecting' && ' · Final check pass ' + num(j.FinalPasses)}
+              {!!j.Recovered && ' · ' + num(j.Recovered) + ' added'}
               {j.Gaps > 0 && j.State !== 'Collecting' ? ' · ' + num(j.Gaps) + ' incomplete intervals' : ''}
               {!!j.Planned &&
                 j.State === 'Collecting' &&

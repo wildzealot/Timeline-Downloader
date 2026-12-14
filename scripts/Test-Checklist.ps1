@@ -3,14 +3,14 @@
 param([switch]$Rebuild)
 $ErrorActionPreference = 'Stop'
 $docs = Join-Path $PSScriptRoot '../docs'
-$target = Join-Path $docs 'pilot/Timeline-Downloader-0.8.3-Checklist.zip'
+$target = Join-Path $docs 'pilot/Timeline-Downloader-0.8.4-Checklist.zip'
 $files = [ordered]@{
     'Checklist.html' = Join-Path $docs 'pilot/Checklist.html'
     'timeline.jsonl' = Join-Path $docs 'sample/timeline.jsonl'
 }
 $sampleHash = '3540bee9a748383425f98a84ce2a30be91fd0198568ab0e6b991bb971e2e380a'
 if ((Get-FileHash -LiteralPath $files['timeline.jsonl'] -Algorithm SHA256).Hash -ne $sampleHash) {
-    throw 'The sample differs from v0.8.3. Check the expected results before updating the kit.'
+    throw 'The sample differs from v0.8.4. Check the expected results before updating the kit.'
 }
 if ($Rebuild) {
     $buffer = [IO.MemoryStream]::new()
@@ -44,4 +44,4 @@ try {
         } finally { $stream.Dispose() }
     }
 } finally { $zip.Dispose() }
-Write-Host 'The two checklist files match their sources and the sample matches v0.8.3.'
+Write-Host 'The two checklist files match their sources and the sample matches v0.8.4.'

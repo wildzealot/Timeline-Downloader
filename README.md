@@ -4,18 +4,18 @@ Build a timeline of Microsoft Defender XDR activity on Windows. Follow a device 
 
 ## Downloads and code signing policy
 
-**New in 0.8.3** · When Microsoft Graph limits requests, keep the app open and connected. An approved collection waits, resumes missing intervals and updates the open timeline automatically. You can keep investigating. The status bar shows saved events, initial matches, current work and the next eligible retry in local time. [How recovery works](docs/RECOVERY.md)
+**New in 0.8.4** · Timeline Downloader makes multiple passes when Microsoft Graph limits requests. It records the affected tables and times, retries missing work automatically and runs a mandatory final count check. Open **Coverage** to follow progress or review the outcome. [How recovery works](docs/RECOVERY.md)
 
-**Testing on a work laptop?** [Follow the 0.8.3 checklist](docs/pilot/README.md) to check the download, confirm all seven event categories and save a short report locally. You can also record a launch block. Use only approved software and sample data.
+**Testing on a work laptop?** [Follow the 0.8.4 checklist](docs/pilot/README.md) to check the download, confirm all seven event categories and save a short report locally. You can also record a launch block. Use only approved software and sample data.
 
 [All releases](https://github.com/wildzealot/Timeline-Downloader/releases) · [Code signing policy](docs/CODE_SIGNING.md) · [Privacy policy](docs/PRIVACY.md)
 
 A [Microsoft Store MSIX build](docs/STORE.md) is in preparation. There is no certified Store release yet. The GitHub release below remains unsigned.
 
-**[Download 0.8.3 for Windows x64 · ZIP with quick start](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.8.3/Timeline-Downloader-windows-x64.zip)** · [Standalone EXE](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.8.3/Timeline-Downloader.exe) · [SHA-256 checksums](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.8.3/SHA256SUMS.txt) · [Release notes](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.8.3)
+**[Download 0.8.4 for Windows x64 · ZIP with quick start](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.8.4/Timeline-Downloader-windows-x64.zip)** · [Standalone EXE](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.8.4/Timeline-Downloader.exe) · [SHA-256 checksums](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.8.4/SHA256SUMS.txt) · [Release notes](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.8.4)
 
 > [!IMPORTANT]
-> **0.8.3 is unsigned.** Use it only if your organization permits it. If Windows blocks the app, give IT the [release notes and checksums](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.8.3). If signing is required, see the [managed installation guide](docs/ADMIN.md#build-a-signed-managed-installer). Live customer approval, sign-in, scheduled runs and 180-day coverage still need [tenant validation](docs/VALIDATION.md).
+> **0.8.4 is unsigned.** Use it only if your organization permits it. If Windows blocks the app, give IT the [release notes and checksums](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.8.4). If signing is required, see the [managed installation guide](docs/ADMIN.md#build-a-signed-managed-installer). Live customer approval, sign-in, scheduled runs and 180-day coverage still need [tenant validation](docs/VALIDATION.md).
 
 **Only Process events?** Open **Coverage**. A category marked **Pending** still has a queued interval to check. Keep the app connected while it retries. If a previous build left a queued case, reconnect with the same account and open the matching local snapshot. [Recover an incomplete timeline](#seeing-only-process-events)
 
@@ -114,7 +114,7 @@ Your organization must allow the desktop app and its sign-in component, approve 
 | The app asks for two IDs | You're using the older public release or an organization-owned build. Follow [organization-owned setup](docs/ENTRA.md). Use an existing approved registration if available. |
 | An organization-managed notice | Your IT team configured the app. Use your work account. |
 
-**Version check** · Open **Help & about** and look for **Windows 0.8.3**. Windows file properties show 0.8.3.0. In the public build, **Readiness → Entra registration** shows **Built in**. Microsoft has yet to verify the Entra publisher. Keep the original build and registration available for live updates to existing cases.
+**Version check** · Open **Help & about** and look for **Windows 0.8.4**. Windows file properties show 0.8.4.0. In the public build, **Readiness → Entra registration** shows **Built in**. Microsoft has yet to verify the Entra publisher. Keep the original build and registration available for live updates to existing cases.
 
 Use one authorized test device with a known recent event. Save your current case first. The app connects to the Microsoft public cloud without private browsing, cookie copying or file transfers.
 
@@ -160,7 +160,21 @@ Check costs before querying a workspace. Even **Check sources** can incur Azure 
 - **Review the last 30 days only** returns to the scope screen with the targets preserved. Review and confirm the shorter request yourself.
 ## Check your results and keep collecting
 
-**Compare with the source.** After a completed live collection, choose **Coverage → Compare with source**. A fresh query compares saved and current counts for each table by UTC day. Check **Different** and **Unavailable** first. **Both empty** leaves retention unconfirmed. Equal counts alone cannot confirm identical records.
+### Follow the collection through the final check
+
+1. **Start once and stay connected.** If Graph limits a request, the app saves verified intervals, waits for the service retry time and makes additional passes automatically. You can work with the saved events while it waits. After a restart, reconnect with the original work account.
+2. **Open Coverage → Graph recovery** if a rate limit occurred. Each entry identifies the table, UTC range, and whether Graph limited that request or another request caused it to wait. You can see the retry count and outcome even after recovery.
+3. **Read Collection completeness.** The app asks each accessible source for a fresh count by table and UTC day, including partial days. It compares those counts with the saved records. If the source has more rows, it requests the affected period again, checks the earlier evidence, appends only missing records and checks the count again. An extension checks the new time range shown in the report.
+
+| Status | What it means |
+| --- | --- |
+| **Recovering** | Another pass is pending. The status bar shows the current work or earliest retry time. Leave the app open and connected. |
+| **Complete** | Saved and accessible source counts matched for the range shown. Matching counts cannot prove identical events or historical retention. |
+| **Incomplete — Attention Required** | Review **Different**, **Unavailable** and any missing access in Coverage. Original records remain intact. Use **Retry gaps** after resolving the issue. |
+
+**Both empty** means both counts were zero. An unavailable source has no confirmed count. The app cannot restore expired data or guarantee when Graph will accept requests. Optional workspace checks and retries may incur charges.
+
+**Keep the report.** Save the encrypted case or export the coverage report. The technical HTML report and evidence ZIP also include recovery details. Secure unencrypted exports. **Compare again** is an optional read-only check for later changes. It preserves the automatic result.
 
 **Collect after closing the app.** After a recent collection using Windows sign-in, choose **Investigations → Schedule this case**. Pick a local time and confirm **Create Windows schedule**. Stay signed in to Windows. **Open latest** shows the separate encrypted copy. **Stop schedule → Stop and keep case** removes the Windows task and retains the copy. Stop it before moving the executable or upgrading.
 

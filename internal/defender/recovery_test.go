@@ -82,7 +82,7 @@ func TestPersistentGraphDeadlines(t *testing.T) {
 				}
 				time.Sleep(time.Millisecond)
 				runQueued(t, c, s, db, true)
-				if db.Info.Paused || db.Info.Issues != 0 || db.Info.Rows != 7 || calls != 15 || db.Work.Recovery.Due() != 0 {
+				if db.Info.Paused || db.Info.Issues != 0 || db.Info.Rows != 7 || calls != 15+7 || db.Work.Recovery.Due() != 0 || db.Info.CountIssue() {
 					t.Fatal(calls, db.Info, db.Work.Recovery)
 				}
 			})
@@ -118,7 +118,7 @@ func TestLimitAtSourceReviewQueuesOnlyAfterApproval(t *testing.T) {
 		}
 		time.Sleep(2 * time.Hour)
 		runQueued(t, c, s, db, true)
-		if calls != 8 || db.Info.Issues != 0 {
+		if calls != 8+7 || db.Info.Issues != 0 || db.Info.CountIssue() {
 			t.Fatal(calls, db.Info)
 		}
 	})
@@ -142,6 +142,9 @@ func TestLastIntervalSurvivesRestart(t *testing.T) {
 		transport.transport = func(req *http.Request) (*http.Response, error) {
 			q, a, b := requestWindow(t, req)
 			key := strings.Fields(q)[0] + " " + iso(a) + " " + iso(b)
+			if len(done) == p.Windows {
+				return recountFixture(t, req, q, a, b, done)
+			}
 			if done[key] {
 				t.Fatal("requested a committed interval", key)
 			}
@@ -175,7 +178,7 @@ func TestLastIntervalSurvivesRestart(t *testing.T) {
 		time.Sleep(2 * time.Hour)
 		c, _ = reviewFixture(t, transport)
 		runQueued(t, c, s, db, true)
-		if db.Info.Rows != p.Windows || db.Info.Issues != 0 || len(done) != p.Windows || db.Info.Paused {
+		if db.Info.Rows != p.Windows || db.Info.Issues != 0 || len(done) != p.Windows || db.Info.Paused || db.Info.CountIssue() {
 			t.Fatal(db.Info.Rows, len(done), db.Info.Issues)
 		}
 		page, err := db.Query(t.Context(), timeline.Filter{ID: 1, Size: 5})
@@ -202,7 +205,7 @@ func TestGrowingBackoffAndSourceFairness(t *testing.T) {
 			q, a, b := requestWindow(t, req)
 			table := strings.Fields(q)[0]
 			order = append(order, table)
-			if table == s.Tables[0] && b.Sub(a) >= 4*time.Hour {
+			if len(order) == 1 && table == s.Tables[0] && b.Sub(a) >= 4*time.Hour {
 				return reply(req, fmt.Sprintf(`{"results":[{"Total":8000,"Bucket":"%s"}]}`, iso(a.Truncate(24*time.Hour))))
 			}
 			return reply(req, `{"results":[]}`)
@@ -217,7 +220,7 @@ func TestGrowingBackoffAndSourceFairness(t *testing.T) {
 		}
 		peak := db.Work.Recovery.Slowdown
 		runQueued(t, c, s, db, true)
-		if len(order) != 5 || order[1] != s.Tables[1] || order[2] != s.Tables[2] || db.Work.Recovery.Slowdown >= peak || db.Info.Issues != 0 {
+		if len(order) != 5+3 || order[1] != s.Tables[1] || order[2] != s.Tables[2] || db.Work.Recovery.Slowdown >= peak || db.Info.Issues != 0 || db.Info.CountIssue() {
 			t.Fatal(order, db.Work.Recovery)
 		}
 	})
@@ -245,7 +248,7 @@ func TestAutomaticDailyReconciliation(t *testing.T) {
 		}
 		time.Sleep(time.Minute)
 		runQueued(t, c, s, db, true)
-		if db.Info.Rows != 1 || db.Info.Issues != 0 || num != 4 {
+		if db.Info.Rows != 1 || db.Info.Issues != 0 || num != 5 || db.Info.CountIssue() {
 			t.Fatal(num, db.Info.Rows)
 		}
 	})
@@ -283,7 +286,7 @@ func TestSeparateIncidentRetry(t *testing.T) {
 		}
 		time.Sleep(15 * time.Minute)
 		runQueued(t, c, s, db, true)
-		if hunts != 4 || alerts != 1 || incidents != 2 || db.Work.Enrichment["a1"].Incident == nil || db.Work.Recovery.Due() != 0 {
+		if hunts != 4+2 || alerts != 1 || incidents != 2 || db.Work.Enrichment["a1"].Incident == nil || db.Work.Recovery.Due() != 0 {
 			t.Fatal(hunts, alerts, incidents, db.Work.Recovery)
 		}
 	})

@@ -7,6 +7,40 @@
 .compare-case h3 {
   font-size: 1.12rem;
 }
+.compare-case small {
+  display: block;
+  margin: 0.25rem 0;
+  overflow-wrap: anywhere;
+}
+.check-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  margin: 0.55rem 0;
+  padding: 0.55rem 0.7rem;
+  border-left: 3px solid var(--accent);
+  background: color-mix(in srgb, var(--mint) 48%, transparent);
+  border-radius: 4px;
+  font-size: 0.93rem;
+}
+.check-status.pending {
+  border-color: #c37816;
+  background: color-mix(in srgb, #df9419 12%, transparent);
+}
+.compare-case details {
+  margin: 0.65rem 0;
+}
+.compare-case summary {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.compare-case .sources {
+  max-height: 16rem;
+  overflow: auto;
+}
+[data-theme='dark'] .audit-numbers .bad {
+  color: #ffb2a2;
+}
 .audit-numbers {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

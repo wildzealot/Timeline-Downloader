@@ -122,7 +122,7 @@ func (a *App) Schedules() ([]DailyStatus, error) {
 // account cannot be verified. Old case files remain readable in the viewer.
 func scheduleScope(s *timeline.Store, who defender.DailyIdentity, now time.Time) (defender.Scope, error) {
 	var req defender.Scope
-	if s == nil || s.Info.Paused || s.Info.Issues != 0 || json.Unmarshal(s.Work.Request, &req) != nil || req.To != s.Info.End {
+	if s == nil || s.Info.Paused || s.Info.Issues != 0 || s.Info.CountIssue() || json.Unmarshal(s.Work.Request, &req) != nil || req.To != s.Info.End {
 		return req, errors.New("finish a live collection and resolve missing intervals before scheduling")
 	}
 	if len(who.Binding) != 64 || s.Work.OwnerBinding != who.Binding || !strings.EqualFold(s.Info.Tenant, who.Tenant) {
@@ -540,6 +540,9 @@ func executeJob(dir, id string, now time.Time, update updateFn) error {
 			return stop("Cannot save unfinished work. Check local storage.")
 		}
 		j.State, j.Message, j.RetryAt, j.PendingRows = "Waiting", "The last verified case is available. Windows will retry the unfinished interval.", policy.Due(), db.Info.Rows-previous
+		if check := db.Info.Comparison; check != nil && check.Passes > 0 && db.Info.CountIssue() {
+			j.Message = fmt.Sprintf("Final check pass %d needs another attempt. Windows will retry. The last verified case is available.", check.Passes)
+		}
 		return j.save(dir)
 	}
 	committed, err := scheduleScope(db, j.Identity, now)
@@ -552,6 +555,9 @@ func executeJob(dir, id string, now time.Time, update updateFn) error {
 		return j.save(dir)
 	}
 	if err != nil || !j.matchesIncrement(committed) || committed.To != next.To || db.Info.Rows < previous {
+		if db.Info.CountIssue() {
+			return stop("Final count check incomplete. The previous verified snapshot was kept. Review the saved recovery case and source access.")
+		}
 		for _, src := range db.Info.Sources {
 			if src.Issue != "" {
 				return stop("The previous snapshot was kept. " + src.Name + " · " + src.Issue)
