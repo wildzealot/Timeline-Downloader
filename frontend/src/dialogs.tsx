@@ -3,6 +3,7 @@ import { fromCoverage, HistoryByTable } from './history'
 import { CompareCoverage } from './comparison'
 import { graphThrottled, onlyCategory, scopeAdvice } from './coverage'
 import notices from './notices.txt?raw'
+import { version } from '../package.json'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AlertCircle, ArrowRight, Check, ChevronDown, Download, LoaderCircle, X } from 'lucide-react'
 import {
@@ -511,7 +512,7 @@ export function Help({
           About Timeline Downloader
         </summary>
         <p>
-          Windows 0.8.1. Based on Timeline Downloader by Matthieu Gras, MIT license. This independent
+          Windows {version}. Based on Timeline Downloader by Matthieu Gras, MIT license. This independent
           application is not affiliated with Microsoft.
         </p>
         <details>

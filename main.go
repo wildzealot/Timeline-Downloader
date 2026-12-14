@@ -28,6 +28,9 @@ import (
 var assets embed.FS
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--check-offline" {
+		os.Exit(offlineExit(os.Stdout))
+	}
 	// Offline packaging test for the compiled app and its adjacent helper.
 	// Only Windows can establish the origin of an installed package.
 	if len(os.Args) >= 2 && os.Args[1] == "--check-store-layout" {
@@ -74,6 +77,8 @@ type App struct {
 	collecting   string
 	connectedAt  int64
 	stream       *streamWatch
+	// Foreground dialogs are serialized by startOperation. Never persist these paths.
+	importDir, caseDir string
 }
 
 func (a *App) beforeClose(ctx context.Context) bool {
@@ -278,13 +283,14 @@ func (a *App) Collect(scope defender.Scope, chooseDestination bool) (timeline.Re
 	}
 	var destination string
 	if chooseDestination {
-		destination, err = runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{Title: "Save a copy after collection", DefaultFilename: "investigation-" + time.Now().UTC().Format("20060102-150405") + ".tdcase", Filters: []runtime.FileFilter{{DisplayName: "Encrypted investigation", Pattern: "*.tdcase"}}})
+		destination, err = runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{Title: "Save a copy after collection", DefaultDirectory: existingFolder(a.caseDir), DefaultFilename: "investigation-" + time.Now().UTC().Format("20060102-150405") + ".tdcase", Filters: []runtime.FileFilter{{DisplayName: "Encrypted investigation", Pattern: "*.tdcase"}}})
 		if err != nil || destination == "" {
 			return timeline.Report{}, err
 		}
 		if err := checkCaseDestination(destination); err != nil {
 			return timeline.Report{}, err
 		}
+		a.caseDir = filepath.Dir(destination)
 	}
 	return a.download(ctx, client, scope, nil, destination, false)
 }
@@ -309,19 +315,35 @@ func (a *App) ImportedDevices() ([]string, error) {
 	return devices, nil
 }
 
+// Windows rejects a file dialog whose starting folder no longer exists.
+func existingFolder(path string) string {
+	if path != "" && filepath.IsAbs(path) {
+		if fi, err := os.Stat(path); err == nil && fi.IsDir() {
+			return path
+		}
+	}
+	return ""
+}
+
 func (a *App) ImportFiles() (timeline.Report, error) {
 	ctx, finish, err := a.begin()
 	if err != nil {
 		return timeline.Report{}, err
 	}
 	defer finish()
+	initial := existingFolder(a.importDir)
+	if initial == "" {
+		initial = existingFolder(downloadsFolder())
+	}
 	paths, err := runtime.OpenMultipleFilesDialog(a.ctx, runtime.OpenDialogOptions{
-		Title:   "Open one or more timeline exports",
-		Filters: []runtime.FileFilter{{DisplayName: "Timeline exports", Pattern: "*.json;*.json.gz;*.jsonl;*.jsonl.gz;*.ndjson;*.ndjson.gz;*.csv;*.tsv;*.csv.gz;*.tsv.gz"}},
+		DefaultDirectory: initial,
+		Title:            "Open one or more timeline exports",
+		Filters:          []runtime.FileFilter{{DisplayName: "Timeline exports", Pattern: "*.json;*.json.gz;*.jsonl;*.jsonl.gz;*.ndjson;*.ndjson.gz;*.csv;*.tsv;*.csv.gz;*.tsv.gz"}},
 	})
 	if err != nil || len(paths) == 0 {
 		return timeline.Report{}, err
 	}
+	a.importDir = filepath.Dir(paths[0])
 	return a.replace(ctx, "Imported files", func(s *timeline.Store) error { return s.Import(ctx, paths, a.progress) })
 }
 

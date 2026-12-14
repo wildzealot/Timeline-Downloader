@@ -2,6 +2,8 @@
 
 # Privacy policy
 
+Opening **Readiness** runs the offline checks with eight built-in synthetic records. It uses a temporary folder under the local collection library, then checks removal. The app reports a cleanup failure if it cannot remove that folder. **Copy offline results** puts the version and check outcomes on the Windows clipboard. The app does not transmit this summary. File pickers can remember selected folders for the app session. Windows may also keep its own recent-file history.
+
 Starting in 0.8.0, the app saves queue metadata, retry deadlines, verified intervals and unfinished scheduled work in the Windows user's encrypted collection library. File names can reveal when work started. Pause and lock files contain no event data. Dismissing a queue entry keeps its case. Delete the snapshot separately in Investigations when your retention policy permits.
 
 Optional folder monitoring reads Defender stream files under a folder chosen in the Windows dialog and saves an encrypted copy. The path selection lasts for the app session. The saved case includes relative file names and the organization identifier. Stopping the monitor leaves both the original files and saved case in place.

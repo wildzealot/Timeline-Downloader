@@ -141,6 +141,7 @@ try {
     $exe = 'Timeline-Downloader.exe'
     Assert-TimelineMetadata "build/bin/$exe" desktop
     [TimelineRelease]::VerifyEmbedded((Get-Item -LiteralPath "build/bin/$exe").FullName, (Get-Item -LiteralPath $broker).FullName)
+    & "$PSScriptRoot/Test-Offline.ps1" -Executable "build/bin/$exe"
     if ($storeBuild) {
         New-StorePackage -Tools $tools -Executable "build/bin/$exe" -Broker $broker -Identity $identity -Version $version -Rehearsal:$StoreRehearsal -PublisherClientId $PublisherClientId
         return

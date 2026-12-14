@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -10,6 +11,22 @@ import (
 	"testing"
 	"timeline-downloader/internal/timeline"
 )
+
+func TestReleaseVersionsAgree(t *testing.T) {
+	var desktop struct {
+		Info struct{ ProductVersion string }
+	}
+	var frontend struct{ Version string }
+	for name, target := range map[string]any{"wails.json": &desktop, "frontend/package.json": &frontend} {
+		data, err := os.ReadFile(name)
+		if err != nil || json.Unmarshal(data, target) != nil {
+			t.Fatal("cannot read package metadata", name, err)
+		}
+	}
+	if desktop.Info.ProductVersion != timeline.ApplicationVersion || frontend.Version != timeline.ApplicationVersion {
+		t.Fatal("application, desktop and UI versions disagree", timeline.ApplicationVersion, desktop.Info.ProductVersion, frontend.Version)
+	}
+}
 
 func TestImportedDeviceDraft(t *testing.T) {
 	ctx := t.Context()

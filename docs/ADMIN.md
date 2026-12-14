@@ -10,18 +10,18 @@ The app connects to the Microsoft public cloud using the signed-in analyst's wor
 
 ## Request for IT
 
-Copy this message into your internal request system. Include the [release](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.8.1) for review.
+Copy this message into your internal request system. Include the [release](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.8.2) for review.
 
 ```text
 Could you check whether our organization has approved Timeline Downloader
-0.8.1 for a read-only pilot? I want to test Windows sign-in and
+0.8.2 for a read-only pilot? I want to test Windows sign-in and
 one day of Defender activity for an authorized test device.
 
 Please confirm the approved deployment path for the desktop app and
 sign-in helper. If signing is required, can the packaging team provide a
 signed, managed installation?
 
-0.8.1 includes a shared Entra application. Please verify its public
+0.8.2 includes a shared Entra application. Please verify its public
 client ID against the approved release and check the publisher, delegated
 Microsoft Graph ThreatHunting.Read.All consent and any user assignment.
 An authorized administrator can use New collection → Set up my organization
@@ -48,7 +48,7 @@ An analyst who already meets these conditions can [test the existing configurati
 
 ## Configure Windows sign-in
 
-1. Review both files in the [release](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.8.1). The release includes an unsigned Windows x64 desktop application and a bundled, self-contained Microsoft Authentication Library (MSAL) component. Confirm endpoint policy permits both. Compare the downloaded executable with the [published SHA-256 digest](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.8.1/SHA256SUMS.txt).
+1. Review both files in the [release](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.8.2). The release includes an unsigned Windows x64 desktop application and a bundled, self-contained Microsoft Authentication Library (MSAL) component. Confirm endpoint policy permits both. Compare the downloaded executable with the [published SHA-256 digest](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.8.2/SHA256SUMS.txt).
 
    ```powershell
    Get-FileHash .\Timeline-Downloader.exe -Algorithm SHA256
@@ -123,7 +123,7 @@ Use an approved test PC and the same Windows profile throughout the test.
 
 ```powershell
 ./scripts/Test-ManagedInstallation.ps1 `
-    -ExpectedVersion 0.8.1.0 `
+    -ExpectedVersion 0.8.2.0 `
     -SigningThumbprint $env:TD_SIGNER_THUMBPRINT `
     -ApprovedPackage $env:TD_APPROVED_MSIX_PATH `
     -PackageSHA256 $env:TD_APPROVED_MSIX_SHA256

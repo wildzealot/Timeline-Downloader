@@ -41,9 +41,18 @@ try {
             throw "The tested checksum in $notes, the manifest and $path must agree."
         }
     }
-    if (!(Get-Content -Raw -LiteralPath README.md).Contains("/releases/download/$tag/$($paths[1])")) {
-        throw 'Update the user guide download link before publishing.'
+    $guide = Get-Content -Raw -LiteralPath README.md
+    foreach ($path in $paths) {
+        if (!$guide.Contains("https://github.com/$repo/releases/download/$tag/$path")) {
+            throw "Update the user guide download link for $path before publishing."
+        }
     }
+    if (!$guide.Contains("https://github.com/$repo/releases/tag/$tag") -or
+        (Get-Content -LiteralPath 'docs/QUICKSTART.txt' -TotalCount 1) -cne "Timeline Downloader $version | Windows x64" -or
+        (Get-Content -Raw -LiteralPath 'frontend/package.json' | ConvertFrom-Json).version -cne $version) {
+        throw 'Update the release notes link, quick start and app version before publishing.'
+    }
+    & "$PSScriptRoot/Test-Offline.ps1" -Executable $exe.FullName
     Write-Host "Verified $tag, the four ZIP members and both release checksums."
     if (!$Publish) { return }
 

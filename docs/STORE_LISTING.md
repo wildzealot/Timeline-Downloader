@@ -57,7 +57,7 @@ Launch Timeline Downloader on a Windows x64 PC with WebView2. The sample is avai
 2. Press **Ctrl+F**, search for **scheduled task created** and open **Inventory report**. Check the task's configured action. The next sample row shows how missing fields are labeled.
 3. Replace the search with **PowerShell script block**. Select a fragment, check both source references, then compare **Fields** and **Raw JSON**.
 4. Clear filters. Under **Alerts & incidents → By incident**, select incident **2048** and review the two linked alerts. Save and reopen a sample case under **Investigations**.
-5. **Readiness** runs local checks. The optional live connector requires a permitted Microsoft work account, the appropriate service licenses, an approved application registration and delegated read access. The offline sample requires none of these. Any additional testing access requested by Microsoft should be arranged through an authorized test environment.
+5. Open **Readiness → Offline checks**. Confirm all five checks pass, expand the results and choose **Recheck PC**. The optional live connector requires a permitted Microsoft work account, the appropriate service licenses, an approved application registration and delegated read access. The offline sample requires none of these. Any additional testing access requested by Microsoft should be arranged through an authorized test environment.
 
 ## Restricted capability explanation
 

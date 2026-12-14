@@ -1,0 +1,8 @@
+{"DeviceName":"LAB-01","ActionTime":"2026-06-01T14:00:00Z","ReportId":1,"ActionType":"ProcessCreated","Process":{"ProcessUniqueId":"test-999","ProcessId":462,"ImageFile":{"FileName":"report.exe","FolderPath":"C:/Example"},"CommandLine":"report.exe demo"},"InitiatingProcess":{"ImageFile":{"FileName":"parent.exe"},"CommandLine":"parent.exe example"}}
+{"DeviceName":"LAB-01","ActionTime":"2026-06-01T14:00:01Z","ReportId":2,"ActionType":"OneCyber","CyberActionType":{"TypeName":"ConnectionSuccess"},"InitiatingProcess":{"ProcessUniqueId":"test-999","ProcessId":462,"ImageFile":{"FileName":"report.exe"}},"TypedDetails":{"RemoteIP":"192.0.2.9","RemotePort":443}}
+{"DeviceName":"LAB-01","ActionTime":"2026-06-01T14:00:02Z","ReportId":3,"ActionType":"OneCyber","CyberActionType":{"TypeName":"AsepByRegistryModification"},"TypedDetails":{"RegistryKey":"Example","RegistryValueName":"Mode","RegistryValueData":"Daily"}}
+{"DeviceName":"LAB-01","ActionTime":"2026-06-01T14:00:03Z","ReportId":4,"ActionType":"OneCyber","CyberActionType":{"TypeName":"SchTasksLaunch"},"TypedDetails":{"TaskName":"Daily report","TaskCommand":"summary.exe","TaskArguments":"--daily"}}
+{"DeviceName":"LAB-01","ActionTime":"2026-06-01T14:00:04Z","ReportId":5,"ActionType":"LogonSuccess","AccountName":"example"}
+{"DeviceName":"LAB-01","ActionTime":"2026-06-01T14:00:05Z","ReportId":6,"ActionType":"FileCreated","FileName":"demo.txt"}
+{"DeviceName":"LAB-01","ActionTime":"2026-06-01T14:00:06Z","ReportId":7,"ActionType":"AlertEvidence","Title":"Example alert","Severity":"Low","AlertId":"demo-01","IncidentId":"42"}
+{"DeviceName":"LAB-01","ActionTime":"2026-06-01T14:00:07Z","ReportId":8,"ActionType":"PowerShellCommand","Process":{"CommandLine":"Write-Output example","ImageFile":{"FileName":"pwsh.exe"}}}

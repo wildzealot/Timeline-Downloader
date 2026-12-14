@@ -10,6 +10,51 @@
 .ready-sheets h3 svg {
   color: var(--accent);
 }
+.offline-checks {
+  margin-bottom: 0.85rem;
+  padding: 0 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+}
+.offline-checks[open] {
+  padding-bottom: 0.85rem;
+}
+.offline-checks summary {
+  display: flex;
+  gap: 0.55rem;
+  align-items: center;
+  cursor: pointer;
+  margin: 0 -0.85rem;
+  padding: 0.85rem;
+  border: none;
+  flex-wrap: wrap;
+  font-weight: 600;
+}
+.offline-checks summary svg {
+  flex: none;
+  width: 1.15rem;
+  height: 1.15rem;
+}
+.offline-checks summary strong {
+  margin-left: auto;
+  font-size: 0.88rem;
+}
+.offline-checks summary :is(strong, svg:first-child) {
+  color: var(--accent);
+}
+.offline-checks.attention summary :is(strong, svg:first-child) {
+  color: #965211;
+}
+[data-theme='dark'] .offline-checks.attention summary :is(strong, svg:first-child) {
+  color: #ffc27a;
+}
+.offline-checks[open] summary svg:first-child {
+  transform: none;
+}
+.offline-checks textarea {
+  width: 100%;
+  user-select: text;
+}
 .readiness-row {
   display: flex;
   gap: 0.72rem;

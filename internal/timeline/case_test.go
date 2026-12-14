@@ -119,6 +119,11 @@ func TestEvidenceBundleAndReports(t *testing.T) {
 	if len(files) != 7 {
 		t.Fatal("missing package entries")
 	}
+	var manifest struct{ Version, ApplicationVersion string }
+	if err := json.Unmarshal([]byte(files["manifest.json"]), &manifest); err != nil ||
+		manifest.Version != "0.2.0" || manifest.ApplicationVersion != ApplicationVersion {
+		t.Fatal("missing format or application version", manifest, err)
+	}
 	for k, v := range files {
 		if k != "SHA256SUMS.txt" && !strings.Contains(files["SHA256SUMS.txt"], fmt.Sprintf("%x  %s\n", sha256.Sum256([]byte(v)), k)) {
 			t.Fatal("digest mismatch", k)

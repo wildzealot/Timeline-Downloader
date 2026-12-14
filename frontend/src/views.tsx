@@ -724,7 +724,10 @@ export function Reports({
               <h3>{title}</h3>
               <p>{info}</p>
             </div>
-            <button onClick={() => save(kind)}>
+            <button
+              aria-label={(kind === 'evidence' ? 'ZIP' : 'HTML') + ' · ' + title}
+              onClick={() => save(kind)}
+            >
               <Download />
               {kind === 'evidence' ? 'ZIP' : 'HTML'}
             </button>

@@ -8,8 +8,11 @@ import {
   ArrowRight,
   Monitor,
   KeyRound,
+  ChevronDown,
+  Copy,
 } from 'lucide-react'
-import { api, registration, type Assessment, type Environment } from './api'
+import { api, registration, type Assessment, type Environment, type OfflineReport } from './api'
+import { version as appVersion } from '../package.json'
 import { registrationIssue } from './entra'
 import { AccessHelp } from './access'
 import { HistoryByTable } from './history'
@@ -38,6 +41,106 @@ function Result({
         <small>{children}</small>
       </div>
     </div>
+  )
+}
+
+const offlineSteps = [
+  [
+    'Import',
+    'Import and coverage',
+    'All eight records matched across seven categories.',
+    'Check write access to your local collection folder and retry with the complete app.',
+  ],
+  [
+    'Investigation',
+    'Evidence and hunting',
+    'Verified the process link, task action, network hunt and alert.',
+    'Recheck the app version and report this result if it repeats.',
+  ],
+  [
+    'Case',
+    'Encrypted case storage',
+    'Reopened the case with its original event, bookmark and note.',
+    'Ask IT to check Windows data protection and local folder access for your profile.',
+  ],
+  [
+    'Export',
+    'Filtered export',
+    'The compressed export matched the single selected network record.',
+    'Check available disk space and write permissions before exporting evidence.',
+  ],
+  [
+    'Cleanup',
+    'Temporary files',
+    'Removed the temporary test folder.',
+    'The test folder could not be removed. Check whether another program has it open.',
+  ],
+] as const
+
+function OfflineChecks({ report }: { report: OfflineReport }) {
+  const [copy, setCopy] = useState<'copied' | 'manual'>()
+  const count = offlineSteps.filter(([id]) => report?.[id] === 'passed').length
+  const ready = count === offlineSteps.length
+  const summary = count + ' of ' + offlineSteps.length + ' passed'
+  const rows = offlineSteps.map(([id, title, pass, fail]) => {
+    const state = report?.[id]
+    const status = state === 'passed' ? 'Passed' : state === 'failed' ? 'Failed' : 'Skipped'
+    return {
+      id,
+      title,
+      status,
+      detail:
+        status === 'Passed'
+          ? pass
+          : status === 'Failed'
+            ? fail
+            : 'Resolve the earlier check and choose Recheck PC.',
+    }
+  })
+  const text = [
+    'Timeline Downloader ' + appVersion + ' | Offline checks | ' + summary,
+    ...rows.map(({ title, status }) => title + ' - ' + status),
+    'Synthetic records only. Microsoft access and device approval require separate checks.',
+  ].join('\n')
+  async function copyResult() {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopy('copied')
+    } catch {
+      setCopy('manual')
+    }
+  }
+  return (
+    <details className={'offline-checks' + (ready ? '' : ' attention')} open={!ready}>
+      <summary>
+        {ready ? <CircleCheck aria-hidden /> : <CircleAlert aria-hidden />}
+        <span>Offline checks</span>
+        <strong role="status">{summary}</strong>
+        <ChevronDown className="disclosure" aria-hidden />
+      </summary>
+      <p>Eight sample events run in a temporary case. Your open investigation stays separate.</p>
+      {rows.map(({ id, title, status, detail }) => (
+        <Result
+          key={id}
+          title={title}
+          status={status}
+          state={status === 'Passed' ? 'ok' : status === 'Failed' ? 'attention' : 'unknown'}
+        >
+          {detail}
+        </Result>
+      ))}
+      <button onClick={copyResult}>
+        <Copy aria-hidden />
+        Copy offline results
+      </button>
+      {copy === 'copied' && <p role="status">Copied. No case data or account details included.</p>}
+      {copy === 'manual' && (
+        <>
+          <p role="status">Clipboard unavailable. Select the summary below to copy it.</p>
+          <textarea aria-label="Offline results" readOnly rows={7} value={text} />
+        </>
+      )}
+    </details>
   )
 }
 
@@ -98,18 +201,7 @@ export function Readiness({ connected, assessment, history, setup, open, help }:
               <Monitor />
               This PC
             </h3>
-            <Result title="Investigation workspace" status="Available" state="ok">
-              Browse the sample, inspect events and review local files without signing in.
-            </Result>
-            <Result
-              title="Encrypted case storage"
-              status={env.Storage ? 'Verified' : 'Check access'}
-              state={env.Storage ? 'ok' : 'attention'}
-            >
-              {env.Storage
-                ? 'A temporary case was encrypted, reopened and removed under your Windows profile.'
-                : 'Live collection needs a writable Collections folder and Windows data protection. Ask IT to check profile access.'}
-            </Result>
+            <OfflineChecks report={env.Offline} />
             <Result
               title="Windows sign-in component"
               status={env.Helper ? 'Included' : 'Missing'}
@@ -263,15 +355,15 @@ export function Readiness({ connected, assessment, history, setup, open, help }:
               <li>
                 <strong>Choose the targets and tables</strong>
                 <p>
-                  Keep the automatic source to check Graph without entering a workspace. Choose Check sources
-                  to run the queries.
+                  Keep the automatic source to check Graph without entering a workspace. Choose Check
+                  sources to run the queries.
                 </p>
               </li>
               <li>
                 <strong>Review the oldest match for each table</strong>
                 <p>
-                  The app checks recent activity separately from days 31–90 and 91–180. You can close the
-                  review without collecting.
+                  The app checks recent activity separately from days 31–90 and 91–180. You can close
+                  the review without collecting.
                 </p>
               </li>
             </ol>
@@ -280,8 +372,8 @@ export function Readiness({ connected, assessment, history, setup, open, help }:
         <h3>Build a longer history</h3>
         <p>
           Enable daily updates while the case is open. With Windows sign-in, you can also schedule an
-          encrypted copy in Investigations. It can update while the app is closed and you are signed in to
-          Windows.
+          encrypted copy in Investigations. It can update while the app is closed and you are signed in
+          to Windows.
         </p>
         <button onClick={open}>
           Open Investigations

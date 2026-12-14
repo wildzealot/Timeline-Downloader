@@ -4,16 +4,16 @@ Build a timeline of Microsoft Defender XDR activity on Windows. Follow a device 
 
 ## Downloads and code signing policy
 
-**New in 0.8.1** · Interrupted downloads resume from encrypted checkpoints. Open **Investigations → Recovery queue** to see when each table can retry. You can save and export the open case while recovery updates a separate snapshot. [How recovery works](docs/RECOVERY.md)
+**New in 0.8.2** · Open **Readiness → Offline checks** to test this PC before signing in. The app automatically imports eight sample events, checks investigation tools, saves and reopens an encrypted case, verifies a filtered export and removes the temporary files. [Try the same investigation yourself](docs/OFFLINE.md).
 
 [All releases](https://github.com/wildzealot/Timeline-Downloader/releases) · [Code signing policy](docs/CODE_SIGNING.md) · [Privacy policy](docs/PRIVACY.md)
 
 A [Microsoft Store MSIX build](docs/STORE.md) is in preparation. There is no certified Store release yet. The GitHub release below remains unsigned.
 
-**[Download 0.8.1 for Windows x64 · ZIP with quick start](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.8.1/Timeline-Downloader-windows-x64.zip)** · [Standalone EXE](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.8.1/Timeline-Downloader.exe) · [SHA-256 checksums](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.8.1/SHA256SUMS.txt) · [Release notes](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.8.1)
+**[Download 0.8.2 for Windows x64 · ZIP with quick start](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.8.2/Timeline-Downloader-windows-x64.zip)** · [Standalone EXE](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.8.2/Timeline-Downloader.exe) · [SHA-256 checksums](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.8.2/SHA256SUMS.txt) · [Release notes](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.8.2)
 
 > [!IMPORTANT]
-> **0.8.1 is unsigned.** Use it only if your organization permits it. If Windows blocks the app, give IT the [release notes and checksums](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.8.1). If signing is required, see the [managed installation guide](docs/ADMIN.md#build-a-signed-managed-installer). Live customer approval, sign-in, scheduled runs and 180-day coverage still need [tenant validation](docs/VALIDATION.md).
+> **0.8.2 is unsigned.** Use it only if your organization permits it. If Windows blocks the app, give IT the [release notes and checksums](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.8.2). If signing is required, see the [managed installation guide](docs/ADMIN.md#build-a-signed-managed-installer). Live customer approval, sign-in, scheduled runs and 180-day coverage still need [tenant validation](docs/VALIDATION.md).
 
 **Only Process events?** Reopen your case and check **Coverage**. If Microsoft Graph limited the collection, choose **Connect and retry gaps** or **Retry gaps**. [Recover an incomplete timeline](#seeing-only-process-events)
 
@@ -24,6 +24,8 @@ Open [Threat Hunting](docs/HUNTING-ROADMAP.md) to review prioritized findings, t
 | What would you like to do? | Start here |
 | --- | --- |
 | Learn the interface without signing in | [Try the sample](#try-the-sample) |
+| Test a Windows installation without work data | [Run five offline checks](#check-readiness) · [Analyst walkthrough](docs/OFFLINE.md) |
+| Resume an interrupted collection | [Open the recovery queue](docs/RECOVERY.md) |
 | Work with files you already have | [Open existing files](#open-existing-files) |
 | Connect using your work account | [Sign-in and administrator approval](docs/PUBLISHER.md) · [Five read-only checks](docs/CHECK-ACCESS.md) |
 | Use your organization's own client | [Guided registration and administrator automation](docs/ENTRA.md) |
@@ -50,6 +52,8 @@ Return to the example anytime with **Help & about → Open sample data**. Save y
 
 Select **Import files** and choose related JSONL, NDJSON, CSV or TSV files together. Gzip is supported. This runs locally and replaces the active timeline. Open **Coverage** to check for skipped rows, missing timestamps and duplicate records. Keep the original files. See [formats and evidence handling](docs/REFERENCE.md#file-formats-and-data-handling).
 
+The first import opens in **Downloads** when available. During this session, the app remembers your import folder separately from the folder you use to save and open cases. Canceling an import leaves the current investigation open.
+
 ### Review a finding
 
 Select **Threat Hunting → New task action changed** in the sample. Open records **#805** and **#806** and compare the arguments. Choose **Trace activity** to separate supported links from nearby events. To practice matching, paste `portal.example.test` into **Indicators** and choose **Add and match**. The result links to network event **#808** and process **#807**.
@@ -72,7 +76,11 @@ Imported files appear by filename. A zero count describes the records in the cas
 
 ## Check readiness
 
-After software approval, open **Readiness**. It checks the Windows sign-in component, tests encrypted storage with a temporary record and checks the executable signature using local trust information. A Store build checks its package origin with Windows. **Recheck PC** repeats these local checks without connecting to Microsoft.
+After software approval, open **Readiness**. Expand **Offline checks** to see the five results. The sample runs separately from your investigation. If a check fails, its row explains what to try. **Skipped** means an earlier step prevented that test. Choose **Recheck PC** to run the checks again without connecting to Microsoft.
+
+**Copy offline results** places the version and check outcomes on your clipboard. The summary omits case contents, file paths, account names and device identifiers. Nothing is sent. [See the test records and expected results](docs/OFFLINE.md).
+
+The Windows sign-in component, application signature or Store origin, and Microsoft access appear separately. A passing offline check establishes local behavior only.
 
 - **Built in** means the shared application ID is included. Your organization still controls approval and Defender access.
 - **IDs supplied** means the identifiers have the expected format. An approved managed installation supplies and locks them for you.
@@ -82,7 +90,7 @@ After software approval, open **Readiness**. It checks the Windows sign-in compo
 <details>
 <summary>See the local checks before sign-in</summary>
 
-![Readiness showing encrypted storage verification and a warning for the unsigned public release](docs/images/readiness.png)
+![Readiness with all five offline checks expanded and Microsoft history options shown separately](docs/images/readiness.png)
 
 </details>
 
@@ -104,7 +112,7 @@ Your organization must allow the desktop app and its sign-in component, approve 
 | The app asks for two IDs | You're using the older public release or an organization-owned build. Follow [organization-owned setup](docs/ENTRA.md). Use an existing approved registration if available. |
 | An organization-managed notice | Your IT team configured the app. Use your work account. |
 
-**Version check** · Open **Help & about** and look for **Windows 0.8.1**. Windows file properties show 0.8.1.0. In the public build, **Readiness → Entra registration** shows **Built in**. Microsoft has yet to verify the Entra publisher. Keep the original build and registration available for live updates to existing cases.
+**Version check** · Open **Help & about** and look for **Windows 0.8.2**. Windows file properties show 0.8.2.0. In the public build, **Readiness → Entra registration** shows **Built in**. Microsoft has yet to verify the Entra publisher. Keep the original build and registration available for live updates to existing cases.
 
 Use one authorized test device with a known recent event. Save your current case first. The app connects to the Microsoft public cloud without private browsing, cookie copying or file transfers.
 
@@ -179,7 +187,9 @@ Check costs before querying a workspace. Even **Check sources** can incur Azure 
 | Keep a live case current | Choose **Collect new activity** for a single update or opt into a daily schedule in **Investigations**. [How updates work](docs/REFERENCE.md#recovery-and-future-history). |
 | Share findings | **Export** can save filtered events. **Reports** covers the entire case, even with filters applied. |
 
-Save edits to an encrypted `.tdcase` file and reopen it on the same PC with the same Windows account. **Event exports, reports, evidence ZIPs and clipboard data are unencrypted.** Keep them in approved storage and out of public GitHub issues.
+Save edits to an encrypted `.tdcase` file and reopen it on the same PC with the same Windows account. To identify the app that exported an evidence ZIP, open `manifest.json` and check `ApplicationVersion`. The separate `Version` field identifies the evidence format.
+
+**Event exports, reports, evidence ZIPs and clipboard data are unencrypted.** Keep them in approved storage and out of public GitHub issues.
 
 ## Troubleshooting
 

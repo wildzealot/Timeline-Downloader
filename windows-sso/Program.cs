@@ -172,7 +172,7 @@ internal sealed class WindowsSession : IDisposable
         using var req = new HttpRequestMessage(r.Op is "alert" or "incident" ? HttpMethod.Get : HttpMethod.Post, url);
         if (req.Method == HttpMethod.Post) req.Content = new StringContent(r.Body, Encoding.UTF8, "application/json");
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auth.AccessToken);
-        req.Headers.UserAgent.ParseAdd("Timeline-Downloader/0.8.1");
+        req.Headers.UserAgent.ParseAdd("Timeline-Downloader/0.8.2");
         using var res = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
         if (res.Content.Headers.ContentLength > MaxResponse) return (new Reply(Status:413), []);
         using var data = new MemoryStream();

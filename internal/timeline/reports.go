@@ -15,6 +15,10 @@ import (
 	"time"
 )
 
+// Keep the original manifest Version for consumers that use it as a format
+// identifier. ApplicationVersion identifies the portable build that exported it.
+const ApplicationVersion = "0.8.2"
+
 type reportData struct {
 	Info                                   Report
 	Title, Findings, Generated, Start, End string
@@ -121,10 +125,17 @@ func (s *Store) bundle(ctx context.Context, w io.Writer) error {
 		return add(name, func(w io.Writer) error { return json.NewEncoder(w).Encode(v) })
 	}
 	if err := data("manifest.json", struct {
-		Version, Generated, HashBasis string
-		Collection                    Report
-		Request                       json.RawMessage
-	}{"0.2.0", time.Now().UTC().Format(time.RFC3339), "SHA-256 of UTF-8 Raw string after JSON decoding. File hashes cover original input bytes. CSV and workspace rows are reconstructed JSON.", s.Info, s.Work.Request}); err != nil {
+		Version, ApplicationVersion, Generated, HashBasis string
+		Collection                                        Report
+		Request                                           json.RawMessage
+	}{
+		Version:            "0.2.0",
+		ApplicationVersion: ApplicationVersion,
+		Generated:          time.Now().UTC().Format(time.RFC3339),
+		HashBasis:          "SHA-256 of UTF-8 Raw string after JSON decoding. File hashes cover original input bytes. CSV and workspace rows are reconstructed JSON.",
+		Collection:         s.Info,
+		Request:            s.Work.Request,
+	}); err != nil {
 		return err
 	}
 	if err := data("defender.json", s.Work.Enrichment); err != nil {

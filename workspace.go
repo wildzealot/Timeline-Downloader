@@ -173,7 +173,11 @@ func (a *App) Document(kind string) (string, error) {
 	if s.Info.Mode == "Sample data" {
 		prefix = "sample-"
 	}
-	path, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{Title: "Save " + desc, DefaultFilename: prefix + kind + "-" + time.Now().UTC().Format("20060102-150405") + ext, Filters: []runtime.FileFilter{{DisplayName: desc, Pattern: "*" + ext}}})
+	start := ""
+	if kind == "case" {
+		start = existingFolder(a.caseDir)
+	}
+	path, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{Title: "Save " + desc, DefaultDirectory: start, DefaultFilename: prefix + kind + "-" + time.Now().UTC().Format("20060102-150405") + ext, Filters: []runtime.FileFilter{{DisplayName: desc, Pattern: "*" + ext}}})
 	if err != nil || path == "" {
 		return "", err
 	}
@@ -187,6 +191,7 @@ func (a *App) Document(kind string) (string, error) {
 		if err = s.Save(ctx, path); err != nil {
 			return "", access.Local(err)
 		}
+		a.caseDir = filepath.Dir(path)
 		a.mu.Lock()
 		a.changed = false
 		a.mu.Unlock()
@@ -315,7 +320,7 @@ func (a *App) OpenCase(id string) (timeline.Report, error) {
 	if id != "" {
 		path, err = localFile(id)
 	} else {
-		path, err = runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{Title: "Open encrypted investigation", Filters: []runtime.FileFilter{{DisplayName: "Timeline investigation", Pattern: "*.tdcase"}}})
+		path, err = runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{Title: "Open encrypted investigation", DefaultDirectory: existingFolder(a.caseDir), Filters: []runtime.FileFilter{{DisplayName: "Timeline investigation", Pattern: "*.tdcase"}}})
 	}
 	if err != nil || path == "" {
 		return timeline.Report{}, err
@@ -326,6 +331,9 @@ func (a *App) OpenCase(id string) (timeline.Report, error) {
 		}
 		return s.Load(ctx, path)
 	})
+	if err == nil && id == "" {
+		a.caseDir = filepath.Dir(path)
+	}
 	if err == nil && id != "" {
 		if j, e := readRecovery(filepath.Dir(path), strings.TrimSuffix(id, ".tdcase")); e == nil && j.active() {
 			report.RecoveryID = j.ID

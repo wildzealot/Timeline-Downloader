@@ -228,7 +228,12 @@ export type Analysis = {
   Limited: boolean
 }
 
+export type OfflineReport = Record<
+  'Import' | 'Investigation' | 'Case' | 'Export' | 'Cleanup',
+  'passed' | 'failed' | 'skipped'
+>
 export type Environment = {
+  Offline: OfflineReport
   Storage: boolean
   Managed: boolean
   StoreBuild: boolean

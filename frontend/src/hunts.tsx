@@ -598,7 +598,7 @@ export function Hunting(p: Props) {
                       · {b.Coverage}
                     </b>
                     <div className="hunt-tools">
-                      <button onClick={() => to(b.Key)}>
+                      <button aria-label={'Open hunt · ' + b.Name} onClick={() => to(b.Key)}>
                         Open hunt <ChevronRight />
                       </button>
                       {b.Key === 'network' && <small>{num(b.Linked)} verified process links</small>}

@@ -1,4 +1,4 @@
-Timeline Downloader 0.8.1 | Windows x64
+Timeline Downloader 0.8.2 | Windows x64
 
 Check the release notes and Readiness for installation details. For a Store installation, look for Microsoft Store under Package origin. Use a build permitted by your organization. Timeline Downloader requires Microsoft Edge WebView2. The service integrations were tested with simulated responses. Live Microsoft verification is pending.
 
@@ -54,7 +54,7 @@ If you see setup choices, choose I have the two IDs to enter your organization's
 
 Administrator setup and optional automation are at https://github.com/wildzealot/Timeline-Downloader/blob/main/docs/ENTRA.md
 
-Open Readiness for local checks, including an encrypted storage test and package origin or signature status. Check 180-day history opens the scope selection. Microsoft receives count queries only after you choose Check sources.
+Open Readiness and expand Offline checks. The app uses eight temporary sample records to check import, investigation, encrypted case reopening, filtered export and cleanup. Copy offline results gives you a short status summary without identifiers or records. The signing status and Microsoft access checks are separate. Check 180-day history opens the scope selection. Microsoft receives count queries only after you choose Check sources.
 
 Open Help & about and choose Check work account access for five read-only checks. If an action is denied, read Required access and What you can check. Copy request for IT copies a summary without account names, registration IDs or events. It does not send anything.
 

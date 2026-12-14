@@ -1,6 +1,6 @@
 [Timeline Downloader](../README.md) / Collection recovery
 
-# Recover a collection in 0.8.1
+# Recover a collection in 0.8.2
 
 Open **Investigations → Recovery queue**. Expand **Progress by table** to see which tables have saved events and which still have gaps. **Count unknown** means a query did not finish. An empty result means the service returned zero matching rows for the interval it could read.
 

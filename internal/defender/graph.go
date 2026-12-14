@@ -98,7 +98,7 @@ func fromWindows(s windowsSession, user, tid, tenant, app string, details bool) 
 	if user == "" {
 		user = "Connected work account"
 	}
-	p := runtime.NewPipeline("timeline-downloader", "v0.8.1", runtime.PipelineOptions{}, &policy.ClientOptions{
+	p := runtime.NewPipeline("timeline-downloader", "v"+timeline.ApplicationVersion, runtime.PipelineOptions{}, &policy.ClientOptions{
 		Transport: s, Retry: retryOptions(),
 	})
 	return &Client{pipe: p, native: s, User: user, Tenant: tid, app: app, Details: details}, nil
@@ -142,7 +142,7 @@ func SignIn(ctx context.Context, tenant, app string, details bool) (*Client, err
 	return &Client{pipe: pipeline(cred, scopes), User: user, Tenant: record.TenantID, cred: cred, app: app, account: record.HomeAccountID, Details: details}, nil
 }
 func pipeline(cred azcore.TokenCredential, scopes []string) runtime.Pipeline {
-	return runtime.NewPipeline("timeline-downloader", "v0.8.1", runtime.PipelineOptions{
+	return runtime.NewPipeline("timeline-downloader", "v"+timeline.ApplicationVersion, runtime.PipelineOptions{
 		PerRetry: []policy.Policy{runtime.NewBearerTokenPolicy(cred, scopes, nil)},
 	}, &policy.ClientOptions{
 		Transport: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},

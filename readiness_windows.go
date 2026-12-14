@@ -8,6 +8,11 @@ import (
 	"unsafe"
 )
 
+func downloadsFolder() string {
+	path, _ := windows.KnownFolderPath(windows.FOLDERID_Downloads, windows.KF_FLAG_DONT_VERIFY)
+	return path
+}
+
 // Ask Windows about this running package. An unpackaged executable and a
 // development package must never appear as Microsoft Store installations.
 func windowsStoreOrigin() bool {
