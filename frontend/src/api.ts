@@ -7,6 +7,7 @@ export type Entry = {
   Activity: string
   Device: string
   Detail: string
+  Context?: string
   Account: string
   Source: string
   Bookmarked: boolean
@@ -14,6 +15,36 @@ export type Entry = {
   SHA256: string
   Duplicate: boolean
   AlertID: string
+  TaskName?: string
+  TaskAction?: string
+}
+export type TaskAction = {
+  Kind: string
+  Command: string
+  Arguments: string
+  Directory: string
+  Script: string
+  CommandLine: string
+  ClassID: string
+  Data: string
+}
+export type ScheduledTask = {
+  Name: string
+  Path: string
+  URI: string
+  RunAs: string
+  Description: string
+  Actions: TaskAction[]
+  Source: string
+  Warning: string
+}
+export type SourceField = { Key: string; Name: string; Value: string; Null?: boolean }
+export type Inspection = {
+  Raw: string
+  Task?: ScheduledTask
+  Fields: SourceField[]
+  RelatedID: number
+  Assembly?: { Text: string; Notice: string; Records: number[] | null }
 }
 export type Report = {
   Comparison?: {
@@ -174,6 +205,7 @@ export type Entity = {
   Parent: string
   ProcessID: string
   ParentID: string
+  ParentRecord: number
   Time: string
   Count: number
   ID: number
@@ -233,6 +265,7 @@ interface Desktop {
   ImportFiles(): Promise<Report>
   Query(filter: Filter): Promise<Page>
   Raw(id: number): Promise<string>
+  Inspect(id: number): Promise<Inspection>
   Mark(id: number, on: boolean): Promise<void>
   Export(format: string, filter: Filter): Promise<string>
   Cancel(): Promise<void>

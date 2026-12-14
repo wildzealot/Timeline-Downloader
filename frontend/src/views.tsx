@@ -469,17 +469,12 @@ export function Alerts({
 }
 
 function tree(rows: Entity[]) {
-  const byID = new Map<string, Entity | null>()
-  for (const r of rows)
-    if (r.Device && r.ProcessID) {
-      const key = r.Device + '|' + r.ProcessID
-      byID.set(key, byID.has(key) ? null : r)
-    }
+  const byID = new Map(rows.map((row) => [row.ID, row]))
   const parent = new Map<number, Entity>()
   const children = new Map<number, Entity[]>()
   for (const r of rows) {
-    const p = r.ParentID && byID.get(r.Device + '|' + r.ParentID)
-    if (p && p.ID !== r.ID && p.Time && r.Time && Date.parse(p.Time) <= Date.parse(r.Time)) {
+    const p = byID.get(r.ParentRecord)
+    if (p) {
       parent.set(r.ID, p)
       children.set(p.ID, [...(children.get(p.ID) || []), r])
     }
@@ -504,8 +499,10 @@ export function Entities({ report, go, fail }: Common & { report: Report }) {
   const [cut, split] = useState(() =>
     report.End ? localISO(Math.floor((report.Start + report.End) / 2)) : '',
   )
-  const [data, show] = useState<Analysis>()
+  const [result, show] = useState<{ kind: string; q: string; pivot: number; value: Analysis }>()
   const pivot = inputDate(cut)
+  const data =
+    result?.kind === kind && result.q === q && Object.is(result.pivot, pivot) ? result.value : undefined
   const compare = kind === 'Compare'
   useEffect(() => {
     let alive = true
@@ -515,7 +512,7 @@ export function Entities({ report, go, fail }: Common & { report: Report }) {
         api
           .Analyze(kind, q, pivot)
           .then((v) => {
-            if (alive) show(v)
+            if (alive) show({ kind, q, pivot, value: v })
           })
           .catch(fail),
       q ? 140 : 0,

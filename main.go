@@ -269,6 +269,15 @@ func (a *App) Raw(id int64) (string, error) {
 	return a.store.Raw(id)
 }
 
+func (a *App) Inspect(id int64) (timeline.Inspection, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.store == nil {
+		return timeline.Inspection{}, noTimeline
+	}
+	return a.store.Inspect(id)
+}
+
 func (a *App) Mark(id int64, on bool) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()

@@ -1,0 +1,128 @@
+.inspector .tabs {
+  gap: min(1vw, 0.75rem);
+}
+.inspector .tabs button {
+  padding-inline: min(0.8vw, 0.56rem);
+}
+.evidence,
+.field-browser {
+  overflow-wrap: anywhere;
+}
+.evidence h4 {
+  font-weight: 660;
+  font-size: 1rem;
+  border-top: 1px solid var(--line);
+  padding-top: 0.9rem;
+  margin: 1rem 0 0.45rem;
+}
+.evidence h4:first-child {
+  padding-top: 0;
+  margin-top: 0;
+  border: none;
+}
+.evidence dd,
+.field-browser dl,
+.text-evidence pre {
+  user-select: text;
+  unicode-bidi: plaintext;
+  white-space: pre-wrap;
+}
+.evidence dl > div {
+  margin: 0.44rem 0;
+}
+.text-evidence {
+  margin: 0.85rem 0 0.6rem;
+}
+.text-evidence > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.65rem;
+  font-size: 0.95rem;
+}
+.text-evidence strong {
+  font-weight: 620;
+  margin-right: auto;
+}
+.text-evidence dialog {
+  width: min(980px, 94vw);
+}
+.text-evidence dialog pre {
+  max-height: 65vh;
+  font-size: 1rem;
+  padding: 1.1rem;
+  margin-top: 0.9rem;
+}
+.reader-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  color: var(--muted);
+}
+.text-evidence button.link,
+button.follow-process {
+  gap: 0.3rem;
+  font-size: 0.9rem;
+}
+.text-evidence .link svg,
+.follow-process svg {
+  width: 1rem;
+  height: 1rem;
+}
+.text-evidence pre {
+  margin: 0.4rem 0;
+  padding: 0.7rem;
+  border-left: 3px solid var(--accent);
+  white-space: pre-wrap;
+  font:
+    0.93rem/1.5 Consolas,
+    monospace;
+  max-height: 40vh;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.evidence-note,
+.evidence-warning {
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.45;
+  margin: 0.65rem 0;
+}
+.evidence-warning {
+  border-left: 3px solid #d19728;
+  padding-left: 0.65rem;
+}
+.field-browser .search {
+  margin: 0.9rem 0 0;
+  max-width: 100%;
+}
+.field-browser dl > div {
+  display: block;
+  border-top: 1px solid var(--line);
+  padding-top: 0.7rem;
+}
+.field-browser dt {
+  font-size: 0.88rem;
+}
+.field-browser dd {
+  margin-top: 0.25rem;
+  font:
+    0.93rem/1.45 Consolas,
+    monospace;
+  max-height: 50vh;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.inspector .field-browser dd {
+  white-space: pre-wrap;
+}
+
+.event-subject {
+  color: var(--muted);
+  display: block;
+  font-size: 0.86rem;
+  font-weight: 480;
+  margin-top: 0.12rem;
+  user-select: text;
+}

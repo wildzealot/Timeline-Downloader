@@ -6,6 +6,14 @@ Explore offline
 
 The app starts with synthetic sample data. Choose Import files to open related JSONL, NDJSON, CSV or TSV files together. Gzip is supported. Check Coverage for gaps and undated rows. Ctrl+F searches all event fields. Select a bar to zoom, a legend category to filter, or a red diamond to see alert evidence. Select a row to read the original JSON or add a note.
 
+Trace a process or script
+
+Select the newest sample event, msedge.exe. Check the parent and grandparent, then choose View parent event to inspect PowerShell. Back to event returns to the same selection. Press Ctrl+F and search for PowerShell script block. Select either part and expand the text to see the combined block. Check its source records. In Fields, search for ScriptBlockText to read the selected fragment. Raw JSON shows the original record. A command line or script filename alone cannot tell you what the script contained.
+
+Inspect a scheduled task
+
+Press Ctrl+F and search for scheduled task. Select the Inventory report task to see the executable, script path and arguments. Choose Raw JSON to check the source. The FIN-024 example at 23:18:56 UTC shows how the app handles missing fields. Its description is Daily sync. The event identifies the initiating process but omits the task name and action. Copy details places plain text on your clipboard. Treat arguments as sensitive.
+
 Collect from Microsoft
 
 Open Readiness for local checks, including an encrypted storage test and signature status. Check 180-day history opens the scope selection. Microsoft receives count queries only after you choose Check sources.

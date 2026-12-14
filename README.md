@@ -139,8 +139,11 @@ Check costs before querying a workspace. Even **Check sources** can incur Azure 
 | Goal | What to use |
 | --- | --- |
 | Narrow a busy timeline | Select a chart bar to zoom, a category to filter or a red diamond to see alert evidence. |
+| Trace a process | In builds after Preview 1, select a process to see the recorded parent, grandparent, PIDs and command lines. **View parent event** opens a verified match in the case. **Back to event** keeps your filters. |
+| Read a PowerShell event | In builds after Preview 1, search for `PowerShell script block` in the sample. Expand the recorded text, check the contributing records and use **Fields** to find individual values. [Explore the event details](docs/REFERENCE.md#event-details). |
 | Follow an entity | Open **Entities** to explore devices, accounts, files, network activity and processes. Use **Compare** to inspect counts before and after a UTC time. |
 | Understand an alert | **Include alert evidence** uses hunting access. [Optional Graph permissions](docs/ADMIN.md#optional-access) add alert details and linked incidents. |
+| Inspect a scheduled task | In builds after Preview 1, search for `scheduled task` and select a row. **Overview** shows the recorded name, executable, arguments, script references and working directory. [Try it with the sample](docs/REFERENCE.md#scheduled-task-details). |
 | Recover interrupted work | Open the latest snapshot in **Investigations**, reconnect with the original work account, app registration and sign-in method, then select **Resume collection** or **Retry gaps**. [Troubleshoot case access](docs/REFERENCE.md#reconnecting-to-a-case). |
 | Keep a live case current | Choose **Collect new activity** for a single update or opt into a daily schedule in **Investigations**. [How updates work](docs/REFERENCE.md#recovery-and-future-history). |
 | Share findings | **Export** can save filtered events. **Reports** covers the entire case, even with filters applied. |

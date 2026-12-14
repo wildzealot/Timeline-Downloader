@@ -20,6 +20,9 @@ type Event struct {
 	Activity, Kind, Detail, Device, Account, Source string
 	Bookmarked, Duplicate                           bool
 	SHA256, Note, AlertID                           string
+	TaskName                                        string `json:",omitempty"`
+	TaskAction                                      string `json:",omitempty"`
+	Context                                         string `json:",omitempty"`
 }
 
 type Record struct {
@@ -27,6 +30,8 @@ type Record struct {
 	Raw         string
 	ticks       int64
 	identifiers []string
+	task        *ScheduledTask
+	ref         eventRef
 }
 
 var capitals = regexp.MustCompile("([a-z0-9])([A-Z])")
@@ -110,7 +115,7 @@ func Parse(raw []byte, source string) (Record, error) {
 	var r Record
 	r.Raw = string(raw)
 	r.Source = source
-	for _, k := range []string{"actiontimeisostring", "timestamp", "timestamputc", "timegenerated", "eventtime", "eventtimeutc", "actiontime", "actiontimeutc", "time", "datetime", "datetimeutc", "date", "timeutc", "createddatetime"} {
+	for _, k := range []string{"actiontimeisostring", "timestamp", "timestamputc", "timegenerated", "eventtime", "eventtimeutc", "actiontime", "actiontimeutc", "time", "datetime", "datetimeutc", "date", "timeutc", "createddatetime", "timecreated", "utctime"} {
 		if fields[k] == "" {
 			continue
 		}
@@ -135,8 +140,29 @@ func Parse(raw []byte, source string) (Record, error) {
 	r.Device = pick("devicename", "computerdnsname", "machinename", "hostname", "device", "computername", "computer", "devicednsname", "machine", "deviceid", "machineid")
 	r.Account = pick("accountupn", "accountid", "userprincipalname", "upn", "accountname", "username", "user", "account", "initiatingprocessaccountupn", "initiatingprocessaccountname", "targetaccountupn", "targetaccountname", "accountdisplayname", "userid", "accountobjectid")
 	action := pick("actiontype", "activitytype", "eventtype", "action", "activity", "eventname", "operationname", "operation", "type", "title", "event")
+	action, r.task = taskEvent(action, fields, obj)
+	if r.task == nil && (fields["eventid"] == "4688" || fields["eventid"] == "1") {
+		f := sourceFields(obj)
+		audit := fields["eventid"] == "4688" && f.value("newprocessname") != ""
+		sysmon := fields["eventid"] == "1" && f.value("image") != "" && strings.Contains(strings.ToLower(f.value("providername", "provider", "channel")), "sysmon")
+		if audit || sysmon {
+			action = "ProcessCreated"
+			fields["filename"] = f.value("newprocessname", "image")
+			fields["parentprocessname"] = f.value("parentprocessname", "parentimage")
+			fields["processcommandline"] = f.value("commandline")
+			if sysmon && usableID(f.value("processguid")) {
+				fields["processuniqueid"] = "guid:" + strings.ToLower(f.value("processguid"))
+			}
+			if r.Account == "" {
+				r.Account = display(f.value("subjectusername", "user"))
+			}
+		}
+	}
 	if action == "" && source == "EntraIdSignInEvents" {
 		action = "Entra sign-in"
+	}
+	if action == "" && (fields["eventid"] == "4104" || fields["eventid"] == "4103") {
+		action = "Event " + fields["eventid"]
 	}
 	if action == "" && r.Time == "" && r.Device == "" && r.Account == "" {
 		return Record{}, errors.New("no recognized event fields")
@@ -167,6 +193,11 @@ func Parse(raw []byte, source string) (Record, error) {
 	if r.Detail == "" {
 		r.Detail = pick("details", "description", "activitydetails", "eventdescription", "actiondescription", "eventdetails", "filename", "application", "objectname", "initiatingprocessfilename", "remoteip", "ipaddress", "targetaccountupn", "url", "processcommandline")
 	}
+	if r.task != nil {
+		r.TaskName, r.TaskAction = r.task.preview()
+		r.Detail = display(r.TaskName + " · " + r.TaskAction)
+	}
+	r.enrichContext(obj, fields)
 	r.AlertID = pick("alertid")
 	if r.AlertID != "" {
 		r.Kind = "Alert"

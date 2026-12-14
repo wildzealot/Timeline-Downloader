@@ -2,7 +2,7 @@
 
 # Collection and file reference
 
-[Targets](#targets) · [Coverage](#what-coverage-means) · [Recovery](#recovery-and-future-history) · [File formats](#file-formats-and-data-handling) · [Build](#build-and-release)
+[Targets](#targets) · [Event details](#event-details) · [Scheduled tasks](#scheduled-task-details) · [Coverage](#what-coverage-means) · [Recovery](#recovery-and-future-history) · [File formats](#file-formats-and-data-handling) · [Build](#build-and-release)
 
 ## Targets
 
@@ -21,7 +21,41 @@ For additional context, enable **Include Graph alert details and linked incident
 
 A red diamond on the timeline marks alert evidence. The **By incident** view groups alerts with an incident ID in the source. **Surrounding activity** shows 15 minutes on either side of the selected time across devices. Time proximity alone does not establish a relationship.
 
-**Entities → Processes** links a child to a parent only when the parent's unique process ID resolves unambiguously on the same device in the displayed results. The list shows up to 1,000 matches at a time. Use search to narrow the results.
+**Entities → Processes** shows up to 1,000 matches at a time. Use search to narrow the results. Builds after Preview 1 verify parent links against the full case. Both records must be visible for the tree to indent a child under its parent.
+
+## Event details
+
+In builds after Preview 1, select a row in **Timeline**. **Overview** groups the recorded facts. **Fields** searches names, source paths and values in the selected record, including supported JSON inside `AdditionalFields` and `EventData`. **Raw JSON** shows the original event. The viewer works locally on the current case. It needs no additional Microsoft permissions.
+
+### Try the sample
+
+1. Select the newest `msedge.exe` event on WKSTN-042. Compare its command line with its parent's command line. **View parent event #2179** opens the matching PowerShell process. **Back to event** restores the original selection and filters.
+2. Press **Ctrl+F** and search for `PowerShell command`. The command and the initiating process command line describe different evidence. A script filename in either field cannot establish the content of a file.
+3. Search for `PowerShell script block` and select either part. Expand the text to read both parts together. The source record numbers follow the recorded sequence. In **Fields**, search for `ScriptBlockText` to check the selected part on its own.
+4. Search for `ViewMode` to see the previous and current registry data. Try `report.pdf` for a file event or `login.microsoftonline.com` for network endpoints, ports and protocol.
+
+### What the evidence supports
+
+| Evidence | What to check |
+| --- | --- |
+| Processes | [Defender process events](https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-deviceprocessevents-table) can include the parent, its parent, command lines, accounts and creation times. In a file or network event, the initiating process is the actor. The viewer also recognizes imported [Windows 4688](https://learn.microsoft.com/en-us/windows/security/threat-protection/auditing/event-4688) and [Sysmon process creation](https://learn.microsoft.com/en-us/sysinternals/downloads/sysmon) records with identifying fields. |
+| Parent links | The viewer requires exactly one process creation with a matching stable ID on the same device, using device ID when available or the full recorded name otherwise. Both timestamps are required. A later process or conflicting PID or image prevents a link. A PID alone is insufficient. |
+| PowerShell | Include **DeviceProcessEvents** and **DeviceEvents** when collecting device activity. Available fields vary. A script block appears only when its text is present in the case. The viewer also recognizes structured [PowerShell event 4104](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_logging_windows) records in supported imports. It does not read a device's Windows logs directly. |
+| Split scripts | The viewer combines numbered parts for the same device and script block ID only with one record per part and consistent metadata. It limits assembly to 512 parts and 2 MiB of combined text. Missing, repeated, conflicting or oversized parts leave a warning and the available fragment. A combined block represents those parts only. |
+| Files, registry and network | Look for previous names or paths, file hashes and origin, previous and current registry data, URLs, addresses and ports. **Record SHA-256** identifies the saved event data. File and process hashes appear under their own headings. |
+| Sign-ins and alerts | Check accounts, logon type, status, remote addresses and failure information. For alert evidence, check the alert and incident IDs, severity and evidence role. |
+
+Commands and scripts are displayed as plain text. **Copy** copies the recorded text to the clipboard. Treat it as sensitive and avoid pasting it into a shell. No script or command is run by the viewer.
+
+## Scheduled task details
+
+In builds after Preview 1, open **Timeline**, press **Ctrl+F** and search for `scheduled task`. You can also search for a task name, executable path or script filename. For live collection, include the device and **DeviceEvents** in your selection. The app reads fields already present in the event, including [Defender’s AdditionalFields](https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-deviceevents-table). Reopening an older encrypted case rebuilds the display from its original records.
+
+1. In the sample, select **\\Contoso\\Inventory report**. The row previews the program and script filename. **Overview** shows the full executable path, arguments with their original quoting, working directory and run-as account when present. Multiple actions appear in definition order.
+2. Select the **FIN-024** event at **23:18:56 UTC**. Its description is **Daily sync** and its initiating process is `explorer.exe`. Neither field identifies the scheduled program. The viewer marks the missing task name and action explicitly.
+3. Use **Raw JSON** to check the source fields. **Copy details** copies labeled plain text. The viewer never runs commands or opens script files. Arguments can contain sensitive data.
+
+When available, the viewer reads task XML from `TaskContent` and prefers `TaskContentNew` for updates. These fields also appear in Windows security events [4698](https://learn.microsoft.com/en-us/windows/security/threat-protection/auditing/event-4698) and [4702](https://learn.microsoft.com/en-us/windows/security/threat-protection/auditing/event-4702) imported as JSONL or CSV. If the definition is unreadable or exceeds the 1 MiB text limit, check the original record. A task creation or update describes its configuration. Confirm execution separately with process activity on the same device. A script path alone cannot establish the contents of the script.
 
 ## History sources
 

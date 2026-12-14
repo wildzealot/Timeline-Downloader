@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -58,10 +59,14 @@ func New(mode string) (*Store, error) {
 	db.SetMaxOpenConns(1)
 	_, err = db.Exec(`PRAGMA temp_store=MEMORY; CREATE TABLE events(
  id INTEGER PRIMARY KEY, stamp INTEGER, time TEXT NOT NULL, activity TEXT NOT NULL, kind TEXT NOT NULL,
- detail TEXT NOT NULL, device TEXT NOT NULL, account TEXT NOT NULL, source TEXT NOT NULL,
+ detail TEXT NOT NULL, device TEXT NOT NULL, account TEXT NOT NULL, source TEXT NOT NULL, summary TEXT NOT NULL,
  raw TEXT NOT NULL, marked INTEGER DEFAULT 0, note TEXT NOT NULL DEFAULT '', hash TEXT NOT NULL, alert TEXT NOT NULL, dupe INTEGER NOT NULL);
  CREATE INDEX byhash ON events(hash); CREATE INDEX byalert ON events(alert) WHERE alert<>'';
- CREATE INDEX bytime ON events(stamp,id);`)
+ CREATE INDEX bytime ON events(stamp,id);
+ CREATE TABLE event_refs(record_id INTEGER PRIMARY KEY,ref_kind TEXT NOT NULL, host TEXT NOT NULL, ref TEXT NOT NULL);
+ CREATE INDEX byref ON event_refs(ref_kind,host,ref);
+ CREATE TABLE scheduled_tasks(event_id INTEGER PRIMARY KEY, task_name TEXT NOT NULL,
+ task_action TEXT NOT NULL, search_text TEXT NOT NULL, definition TEXT NOT NULL);`)
 	if err != nil {
 		db.Close()
 		return nil, err
@@ -93,7 +98,7 @@ func (s *Store) Batch(ctx context.Context, fn func(Insert) error) error {
 		return err
 	}
 	defer tx.Rollback()
-	stmt, err := tx.Prepare("INSERT INTO events(stamp,time,activity,kind,detail,device,account,source,raw,marked,note,hash,alert,dupe) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,EXISTS(SELECT 1 FROM events WHERE hash=?))")
+	stmt, err := tx.Prepare("INSERT INTO events(stamp,time,activity,kind,detail,device,account,source,raw,marked,note,hash,alert,summary,dupe) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,EXISTS(SELECT 1 FROM events WHERE hash=?))")
 	if err != nil {
 		return err
 	}
@@ -108,7 +113,26 @@ func (s *Store) Batch(ctx context.Context, fn func(Insert) error) error {
 		if r.SHA256 != "" && r.SHA256 != digest {
 			return errors.New("record integrity check failed")
 		}
-		_, err := stmt.ExecContext(ctx, ts, r.Time, r.Activity, r.Kind, r.Detail, r.Device, r.Account, r.Source, r.Raw, r.Bookmarked, r.Note, digest, r.AlertID, digest)
+		result, err := stmt.ExecContext(ctx, ts, r.Time, r.Activity, r.Kind, r.Detail, r.Device, r.Account, r.Source, r.Raw, r.Bookmarked, r.Note, digest, r.AlertID, r.Context, digest)
+		if err != nil || (r.task == nil && r.ref.kind == "") {
+			return err
+		}
+		// Index facts separately. Only send full evidence for the selected event.
+		id, err := result.LastInsertId()
+		if err != nil {
+			return err
+		}
+		if r.ref.kind != "" {
+			_, err = tx.ExecContext(ctx, "INSERT INTO event_refs(record_id,ref_kind,host,ref) VALUES(?,?,?,?)", id, r.ref.kind, r.ref.host, r.ref.id)
+			if err != nil || r.task == nil {
+				return err
+			}
+		}
+		definition, err := json.Marshal(r.task)
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, "INSERT INTO scheduled_tasks(event_id,task_name,task_action,search_text,definition) VALUES(?,?,?,?,?)", id, r.TaskName, r.TaskAction, r.task.searchText(), string(definition))
 		return err
 	})
 	if err != nil {
@@ -145,8 +169,21 @@ func (f Filter) clauses() (string, []any) {
 	for _, p := range []struct{ field, value string }{{"raw", f.Search}, {"device", f.Device}, {"account", f.Account}} {
 		if v := strings.TrimSpace(p.value); v != "" {
 			if p.field == "raw" {
-				where += " AND (instr(lower(raw),lower(?))>0 OR instr(lower(activity),lower(?))>0 OR instr(lower(source),lower(?))>0)"
-				args = append(args, v, v, v)
+				where += " AND (instr(lower(raw),lower(?))>0 OR instr(lower(activity),lower(?))>0 OR instr(lower(source),lower(?))>0 OR id IN (SELECT event_id FROM scheduled_tasks WHERE instr(lower(search_text),lower(?))>0)"
+				args = append(args, v, v, v, v)
+				// Also match literal paths, script text and quotes that have
+				// been escaped once in JSON or twice in AdditionalFields.
+				for i := 0; i < 2; i++ {
+					encoded, _ := json.Marshal(v)
+					escaped := string(encoded[1 : len(encoded)-1])
+					if escaped == v {
+						break
+					}
+					where += " OR instr(lower(raw),lower(?))>0"
+					args = append(args, escaped)
+					v = escaped
+				}
+				where += ")"
 			} else {
 				where += " AND instr(lower(" + p.field + "),lower(?))>0"
 				args = append(args, v)
@@ -261,19 +298,45 @@ func (s *Store) Query(ctx context.Context, f Filter) (Page, error) {
 	size := max(1, min(100, f.Size))
 	p.Pages = max(1, (p.Total+size-1)/size)
 	p.Number = max(1, min(f.Page, p.Pages))
-	rows, err := s.db.QueryContext(ctx, "SELECT id,time,activity,kind,detail,device,account,source,marked,note,hash,alert,dupe FROM events"+where+f.order()+" LIMIT ? OFFSET ?", append(args, size, (p.Number-1)*size)...)
+	rows, err := s.db.QueryContext(ctx, `SELECT id,time,activity,kind,detail,device,account,source,marked,note,hash,alert,dupe,summary,
+		coalesce(task_name,''),coalesce(task_action,'') FROM events LEFT JOIN scheduled_tasks ON event_id=id`+where+f.order()+" LIMIT ? OFFSET ?", append(args, size, (p.Number-1)*size)...)
 	if err != nil {
 		return p, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var e Event
-		if err = rows.Scan(&e.ID, &e.Time, &e.Activity, &e.Kind, &e.Detail, &e.Device, &e.Account, &e.Source, &e.Bookmarked, &e.Note, &e.SHA256, &e.AlertID, &e.Duplicate); err != nil {
+		if err = rows.Scan(&e.ID, &e.Time, &e.Activity, &e.Kind, &e.Detail, &e.Device, &e.Account, &e.Source, &e.Bookmarked, &e.Note, &e.SHA256, &e.AlertID, &e.Duplicate, &e.Context, &e.TaskName, &e.TaskAction); err != nil {
 			return p, err
 		}
 		p.Events = append(p.Events, e)
 	}
 	return p, rows.Err()
+}
+
+type Inspection struct {
+	Fields    []SourceField
+	RelatedID int64
+	Assembly  *BlockAssembly `json:",omitempty"`
+	Raw       string
+	Task      *ScheduledTask `json:",omitempty"`
+}
+
+func (s *Store) Inspect(id int64) (Inspection, error) {
+	var result Inspection
+	var definition sql.NullString
+	var device, activity string
+	err := s.db.QueryRow("SELECT raw,definition,device,activity FROM events LEFT JOIN scheduled_tasks ON event_id=id WHERE id=?", id).Scan(&result.Raw, &definition, &device, &activity)
+	if err == nil && definition.Valid {
+		err = json.Unmarshal([]byte(definition.String), &result.Task)
+	}
+	if err == nil {
+		result.Fields, err = decodeFields(result.Raw)
+	}
+	if err == nil {
+		err = s.inspectLinks(id, device, activity, &result)
+	}
+	return result, err
 }
 
 func (s *Store) Raw(id int64) (string, error) {

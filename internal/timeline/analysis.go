@@ -89,6 +89,7 @@ func join(parts ...string) string {
 
 type Entity struct {
 	Kind, Name, Device, Account, Parent, ParentID, ProcessID, Time string
+	ParentRecord                                                   int64
 	Count                                                          int
 	ID                                                             int64
 }
@@ -132,7 +133,9 @@ func (s *Store) Analyze(ctx context.Context, kind, search string, cut int64) (An
 	}
 	q := "SELECT " + name + ",device,account,count(*),max(id) FROM events WHERE " + name + "<>''"
 	if kind == "Processes" {
-		q = "SELECT detail,device,account,1,id,time,raw FROM events WHERE kind='Process' AND detail<>''"
+		// Commands and script blocks appear in the timeline's Process
+		// category, but their text does not name a process in the tree.
+		q = "SELECT detail,device,account,1,id,time,raw,activity FROM events WHERE kind='Process' AND detail<>'' AND instr(lower(activity),'process')>0"
 	}
 	if kind == "Files" {
 		q += " AND kind='File'"
@@ -150,40 +153,47 @@ func (s *Store) Analyze(ctx context.Context, kind, search string, cut int64) (An
 		return a, err
 	}
 	defer rows.Close()
+	var refs []processReference
 	for rows.Next() {
 		if len(a.Entities) == 1000 {
 			a.Limited = true
 			break
 		}
 		e := Entity{Kind: kind}
-		var raw string
+		var raw, activity string
 		scan := []any{&e.Name, &e.Device, &e.Account, &e.Count, &e.ID}
 		if kind == "Processes" {
-			scan = append(scan, &e.Time, &raw)
+			scan = append(scan, &e.Time, &raw, &activity)
 		}
 		if err = rows.Scan(scan...); err != nil {
 			return a, err
 		}
 		if raw != "" {
-			var p struct {
-				InitiatingProcessFileName, ParentProcessName string
-				ProcessUniqueId, InitiatingProcessUniqueId   json.RawMessage
+			f, err := decodeFields(raw)
+			if err != nil {
+				return a, err
 			}
-			_ = json.Unmarshal([]byte(raw), &p)
-			e.Parent = p.InitiatingProcessFileName
-			if e.Parent == "" {
-				e.Parent = p.ParentProcessName
-			}
-			e.ProcessID = strings.Trim(string(p.ProcessUniqueId), "\"")
-			e.ParentID = strings.Trim(string(p.InitiatingProcessUniqueId), "\"")
-			if e.ParentID == "null" {
-				e.ParentID = ""
-			}
-			if e.ProcessID == "null" {
-				e.ProcessID = ""
-			}
+			ref := f.processReference(e.Device, activity)
+			e.Parent, e.ParentID = ref.image, ref.unique
+			e.ProcessID = f.value("processuniqueid", "processguid")
+			refs = append(refs, ref)
 		}
 		a.Entities = append(a.Entities, e)
 	}
-	return a, rows.Err()
+	if err = rows.Close(); err != nil {
+		return a, err
+	}
+	if err = rows.Err(); err != nil {
+		return a, err
+	}
+	for i, ref := range refs {
+		if err = ctx.Err(); err != nil {
+			return a, err
+		}
+		a.Entities[i].ParentRecord, err = s.resolveProcess(a.Entities[i].ID, ref)
+		if err != nil {
+			return a, err
+		}
+	}
+	return a, nil
 }

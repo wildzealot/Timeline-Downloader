@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { TaskPanel } from './task'
+import { EvidenceOverview, FieldBrowser } from './evidence'
 import {
   ShieldAlert,
   FilePenLine,
@@ -6,6 +8,7 @@ import {
   ArrowUp,
   Bookmark,
   Boxes,
+  CalendarClock,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -21,12 +24,14 @@ import {
 } from 'lucide-react'
 import {
   api,
+  initial,
   message,
   num,
   displayTime,
   clockISO,
   zone,
   type Entry,
+  type Inspection,
   type Page,
   type Filter,
   type Kind,
@@ -80,8 +85,8 @@ const icons = {
   'Sign-in': UserRound,
   Other: Boxes,
 }
-function Badge({ kind }: { kind: Kind }) {
-  const Icon = icons[kind]
+function Badge({ kind, task }: { kind: Kind; task?: boolean }) {
+  const Icon = task && kind !== 'Alert' ? CalendarClock : icons[kind]
   return (
     <span className="badge" data-kind={kind}>
       <Icon />
@@ -264,12 +269,21 @@ export function Events({ page, selected, pick, toggle, filter, update, filters, 
                   {e.Time && clockISO(Date.parse(e.Time)).slice(11, 23)}
                 </td>
                 <td title={e.Activity}>
-                  <div className="activity">
-                    <Badge kind={e.Kind} />
+                  <div className={e.TaskName || e.Context ? 'activity detailed-event' : 'activity'}>
+                    <Badge kind={e.Kind} task={!!e.TaskName} />
                     <span>{e.Activity}</span>
                   </div>
                 </td>
-                <td title={e.Detail}>{e.Detail || '—'}</td>
+                <td title={[e.TaskName || e.Detail, e.TaskAction || e.Context].filter(Boolean).join('\n')}>
+                  {e.TaskName || e.Context ? (
+                    <div className="event-summary">
+                      <strong>{e.TaskName || e.Detail || '—'}</strong>
+                      <span>{e.TaskAction || e.Context}</span>
+                    </div>
+                  ) : (
+                    e.Detail || '—'
+                  )}
+                </td>
                 <td title={e.Device}>{e.Device || '—'}</td>
                 <td>
                   <Star event={e} toggle={toggle} />
@@ -328,83 +342,104 @@ type InspectorProps = {
   annotate: () => void
   alert: () => void
 }
-export function Inspector({ event: e, toggle, close, error, annotate, alert }: InspectorProps) {
-  const [raw, setRaw] = useState('')
-  const [tab, setTab] = useState(false)
+export function Inspector(props: InspectorProps) {
+  return <InspectorHistory key={props.event.ID + ':' + props.event.SHA256} {...props} />
+}
+
+function InspectorHistory({ event, toggle, close, error, annotate, alert }: InspectorProps) {
+  const [path, setPath] = useState<Entry[]>([])
+  const [opening, setOpening] = useState(false)
+  const e = path.at(-1) ?? event
+  const previous = path.length ? (path.at(-2) ?? event) : null
+  const [loaded, setLoaded] = useState<{ id: number; value: Inspection }>()
+  const evidence = loaded?.id === e.ID ? loaded.value : undefined
+  const raw = evidence?.Raw ?? ''
+  const task = evidence?.Task
+  const [tab, setTab] = useState(0)
   const [copied, setCopied] = useState(false)
+  const [failure, setFailure] = useState('')
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let valid = true
-    setRaw('')
     setCopied(false)
+    setFailure('')
     api
-      .Raw(e.ID)
-      .then((data) => {
-        if (valid) setRaw(data)
+      .Inspect(e.ID)
+      .then((value) => {
+        if (valid) setLoaded({ id: e.ID, value })
       })
-      .catch((ex) => error(message(ex)))
+      .catch((ex) => {
+        if (valid) setFailure(message(ex))
+      })
     return () => {
       valid = false
     }
-  }, [e.ID, error])
-  const data = raw ? JSON.parse(raw) : {}
-  const parent = data.InitiatingProcessFileName ?? data.ParentProcessName
-  const fields: [string, unknown][] = [
-    ['Timestamp', e.Time ? displayTime(e.Time) + ' ' + zone() : 'Undated'],
-    ['Device', e.Device],
-    ['Account', e.Account],
-    ['File name', data.FileName],
-    ['Folder path', data.FolderPath],
-    [
-      'Parent process',
-      parent && String(parent) + (data.InitiatingProcessId ? ' (PID ' + data.InitiatingProcessId + ')' : ''),
-    ],
-    ['Command line', data.ProcessCommandLine],
-    ['Remote URL', data.RemoteUrl],
-    ['Remote IP', data.RemoteIP],
-    ['Remote port', data.RemotePort],
-    ['Registry key', data.RegistryKey],
-    ['Logon type', data.LogonType],
-    ['Application', data.Application],
-    [
-      'Details',
-      e.Detail &&
-        ![data.FileName, e.Account, data.RemoteUrl, data.RemoteIP, data.RegistryKey].includes(e.Detail) &&
-        e.Detail,
-    ],
-    ['Source', e.Source],
-    ['Record', '#' + e.ID + (e.Duplicate ? ' · Exact repeat' : '')],
-    ['SHA-256', e.SHA256],
-  ]
+  }, [e.ID, attempt])
+
+  const relatedID = evidence?.RelatedID
+  const canOpen = relatedID && relatedID !== event.ID && !path.some((item) => item.ID === relatedID)
+  async function openRelated() {
+    if (!canOpen || opening) return
+    setOpening(true)
+    try {
+      const row = (await api.Query({ ...initial, ID: relatedID, Size: 1 })).Events[0]
+      if (row?.ID !== relatedID) throw new Error('The related process is no longer available.')
+      setTab(0)
+      setPath([...path, row])
+    } catch (ex) {
+      error(message(ex))
+    } finally {
+      setOpening(false)
+    }
+  }
   return (
     <aside className="panel inspector" aria-label="Event details">
       <div className="line">
-        <h2>Event details</h2>
-        <Star event={e} toggle={toggle} />
+        <h2>{previous ? 'Linked process #' + e.ID : 'Event details'}</h2>
+        {!previous && <Star event={e} toggle={toggle} />}
         <button className="icon" title="Close details" aria-label="Close details" onClick={close}>
           <X />
         </button>
       </div>
       <div className="tabs">
-        {['Overview', 'Raw JSON'].map((v, i) => (
-          <button key={v} aria-pressed={tab === !!i} onClick={() => setTab(!!i)}>
+        {['Overview', 'Fields', 'Raw JSON'].map((v, i) => (
+          <button key={v} aria-pressed={tab === i} onClick={() => setTab(i)}>
             {v}
           </button>
         ))}
       </div>
-      <div className="inspect-body" key={e.ID}>
+      <div className="inspect-body" key={e.ID + ':' + tab}>
         <div className="inspector-actions">
-          <button className="link" onClick={annotate}>
-            <FilePenLine />
-            {e.Note ? 'Edit note' : 'Add note'}
-          </button>
-          {e.AlertID && (
+          {previous ? (
+            <button
+              className="link"
+              disabled={opening}
+              onClick={() => {
+                setTab(0)
+                setPath(path.slice(0, -1))
+              }}
+            >
+              <ChevronLeft /> Back to event #{previous.ID}
+            </button>
+          ) : (
+            <button className="link" onClick={annotate}>
+              <FilePenLine />
+              {e.Note ? 'Edit note' : 'Add note'}
+            </button>
+          )}
+          {!previous && e.AlertID && (
             <button className="link" onClick={alert}>
               View alert
             </button>
           )}
         </div>
         {e.Note && <p className="annotation">{e.Note}</p>}
-        {tab ? (
+        {failure ? (
+          <div role="alert">
+            <p>{failure}</p>
+            <button onClick={() => setAttempt(attempt + 1)}>Retry</button>
+          </div>
+        ) : tab === 2 ? (
           <>
             <button
               className="copy"
@@ -421,22 +456,27 @@ export function Inspector({ event: e, toggle, close, error, annotate, alert }: I
             </button>
             <pre>{pretty(raw)}</pre>
           </>
+        ) : !evidence ? (
+          <p role="status">Loading event…</p>
+        ) : tab === 1 ? (
+          <FieldBrowser fields={evidence.Fields} />
         ) : (
           <>
             <h3>
-              <Badge kind={e.Kind} />
-              {e.Activity}
+              <Badge kind={e.Kind} task={!!e.TaskName} />
+              <span>
+                {e.Activity}
+                <small className="event-subject">{[e.Account, e.Device].filter(Boolean).join(' · ')}</small>
+              </span>
             </h3>
-            <dl>
-              {fields
-                .filter(([, v]) => v !== undefined && v !== null && v !== '' && v !== false)
-                .map(([k, v]) => (
-                  <div key={k}>
-                    <dt>{k}</dt>
-                    <dd>{String(v)}</dd>
-                  </div>
-                ))}
-            </dl>
+            {task && <TaskPanel task={task} error={error} />}
+            <EvidenceOverview
+              entry={e}
+              evidence={evidence}
+              error={error}
+              onRelated={canOpen ? openRelated : undefined}
+              opening={opening}
+            />
           </>
         )}
       </div>
