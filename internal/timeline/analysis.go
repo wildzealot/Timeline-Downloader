@@ -22,18 +22,20 @@ func (s *Store) Alerts(ctx context.Context) ([]Alert, error) {
 	defer rows.Close()
 	out := []Alert{}
 	index := map[string]int{}
+	needsTitle := map[string]bool{}
 	for rows.Next() {
 		var id int64
 		var key, ts, title, device, account, raw string
 		if err = rows.Scan(&id, &key, &ts, &title, &device, &account, &raw); err != nil {
 			return nil, err
 		}
-		var r struct{ Severity, Status, IncidentId, IncidentTitle, Description, RecommendedActions, AttackTechniques, EvidenceRole, EntityType, FileName, RemoteIP string }
+		var r struct{ Title, AlertTitle, Severity, Status, IncidentId, IncidentTitle, Description, RecommendedActions, AttackTechniques, EvidenceRole, EntityType, FileName, RemoteIP string }
 		_ = json.Unmarshal([]byte(raw), &r)
 		i, ok := index[key]
 		if !ok {
 			i = len(out)
 			index[key] = i
+			needsTitle[key] = r.Title == "" && r.AlertTitle == ""
 			a := Alert{ID: key, Time: ts, Title: title, Severity: r.Severity, Status: r.Status, IncidentID: r.IncidentId, Incident: r.IncidentTitle, Description: r.Description, RecommendedActions: r.RecommendedActions}
 			if r.AttackTechniques != "" {
 				a.Techniques = []string{r.AttackTechniques}
@@ -53,8 +55,15 @@ func (s *Store) Alerts(ctx context.Context) ([]Alert, error) {
 				if json.Unmarshal(extra.Alert, &g) == nil {
 					if g.Title != "" {
 						a.Title = g.Title
+						needsTitle[key] = false
 					}
-					a.Severity, a.Status, a.IncidentID, a.Description, a.RecommendedActions = g.Severity, g.Status, g.IncidentId, g.Description, g.RecommendedActions
+					a.Severity = firstNonempty(g.Severity, a.Severity)
+					a.Status = firstNonempty(g.Status, a.Status)
+					a.Description = firstNonempty(g.Description, a.Description)
+					a.RecommendedActions = firstNonempty(g.RecommendedActions, a.RecommendedActions)
+					if g.IncidentId != "" && g.IncidentId != a.IncidentID {
+						a.IncidentID, a.Incident = g.IncidentId, ""
+					}
 					if len(g.MitreTechniques) > 0 {
 						a.Techniques = g.MitreTechniques
 					}
@@ -64,14 +73,34 @@ func (s *Store) Alerts(ctx context.Context) ([]Alert, error) {
 						}
 					}
 				}
-				var inc struct{ DisplayName, Status string }
-				if json.Unmarshal(extra.Incident, &inc) == nil {
-					a.Incident, a.IncidentStatus = inc.DisplayName, inc.Status
+				var inc struct{ ID, DisplayName, Status string }
+				if json.Unmarshal(extra.Incident, &inc) == nil && (inc.ID == "" || a.IncidentID == "" || inc.ID == a.IncidentID) {
+					a.IncidentID = firstNonempty(a.IncidentID, inc.ID)
+					a.Incident, a.IncidentStatus = firstNonempty(inc.DisplayName, a.Incident), inc.Status
 				}
 			}
 			out = append(out, a)
 		}
 		a := &out[i]
+		// Rows arrive newest first. Fill omissions from the same alert only.
+		// An incident title belongs to the incident ID on its source row.
+		if ok {
+			if needsTitle[key] && (r.Title != "" || r.AlertTitle != "") {
+				a.Title, needsTitle[key] = title, false
+			}
+			a.Severity = firstNonempty(a.Severity, r.Severity)
+			a.Status = firstNonempty(a.Status, r.Status)
+			a.Description = firstNonempty(a.Description, r.Description)
+			a.RecommendedActions = firstNonempty(a.RecommendedActions, r.RecommendedActions)
+			if a.IncidentID == "" && r.IncidentId != "" {
+				a.IncidentID, a.Incident = r.IncidentId, r.IncidentTitle
+			} else if a.IncidentID == r.IncidentId {
+				a.Incident = firstNonempty(a.Incident, r.IncidentTitle)
+			}
+			if len(a.Techniques) == 0 && r.AttackTechniques != "" {
+				a.Techniques = []string{r.AttackTechniques}
+			}
+		}
 		a.Records = append(a.Records, id)
 		a.Evidence = append(a.Evidence, join(fmt.Sprintf("#%d", id), r.EvidenceRole, r.EntityType, device, account, r.FileName, r.RemoteIP))
 	}

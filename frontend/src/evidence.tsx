@@ -110,7 +110,9 @@ export function EvidenceOverview({ entry: e, evidence, error, onRelated, opening
     const field = find(...keys)
     return field && <TextEvidence label={label} text={field.Value} source={field.Name} error={error} />
   }
-  const activity = (f('actiontype') || e.Activity).toLowerCase().replace(/[\s._-]/g, '')
+  const wrapper = f('actiontype').toLowerCase() === 'onecyber'
+  const subtype = wrapper ? f('cyberactiontypetypename') : ''
+  const activity = (subtype || f('actiontype') || e.Activity).toLowerCase().replace(/[\s._-]/g, '')
   const created = activity === 'processcreated' || e.Activity === 'Process created'
   const audit = created && f('eventid') === '4688' && !!f('newprocessname')
   const image = audit
@@ -145,6 +147,15 @@ export function EvidenceOverview({ entry: e, evidence, error, onRelated, opening
   const commandLine = f('processcommandline', 'commandline')
   return (
     <div className="evidence">
+      {wrapper && (
+        <Facts
+          rows={[
+            ['Source event', f('actiontype')],
+            ['Recorded subtype', subtype || 'Not recorded'],
+            ['Description', f('description')],
+          ]}
+        />
+      )}
       {created && (
         <Facts
           rows={[

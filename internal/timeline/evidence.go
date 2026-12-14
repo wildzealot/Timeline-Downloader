@@ -63,6 +63,8 @@ func propertyBag(k string) bool {
 // the event itself over the same name inside an extra property bag.
 func sourceFields(obj map[string]any) fieldList {
 	result := fieldList{}
+	var portal bool
+	var action string
 	var walk func(map[string]any, string, int, bool)
 	walk = func(m map[string]any, prefix string, depth int, eligible bool) {
 		names := make([]string, 0, len(m))
@@ -75,8 +77,12 @@ func sourceFields(obj map[string]any) fieldList {
 			v := m[name]
 			k := key(name)
 			path := prefix + name
+			isPortal := depth == 0 && portalObject(k)
+			if depth == 0 && !portal && (isPortal || strings.Contains(name, ".")) {
+				portal, action = true, portalAction(obj)
+			}
 			if depth < 3 {
-				if propertyBag(k) {
+				if propertyBag(k) || isPortal {
 					v = decodeExtra(v)
 				}
 				if child, ok := v.(map[string]any); ok && len(child) > 0 {
@@ -105,6 +111,15 @@ func sourceFields(obj map[string]any) fieldList {
 					if sub, ok := strings.CutPrefix(k, group); ok && sub != "" {
 						k = sub
 						break
+					}
+				}
+			}
+			if portal && strings.Contains(path, ".") && (!eligible || depth == 0) {
+				if mapped := portalFieldKey(path, action); mapped != "" {
+					switch v.(type) {
+					case string, json.Number:
+						nested = append(nested, sourceField(mapped, path, v, true))
+						continue
 					}
 				}
 			}
@@ -195,7 +210,7 @@ func (r *Record) enrichContext(obj map[string]any, fields map[string]string) {
 		fields["powershellscriptblocktext"] != "" || fields["powershellscriptblock"] != "" || fields["scriptblock"] != "":
 		f := sourceFields(obj)
 		block := f.value(scriptKeys...)
-		command := f.value("powershellcommand", "powershellcommandline", "command", "commandline", "commandinvocation")
+		command := f.value("powershellcommand", "powershellcommandline", "command", "commandline", "commandinvocation", "processcommandline")
 		provider := strings.ToLower(f.value("providername", "provider", "channel"))
 		if action == "powershellcommand" {
 			r.Activity = "PowerShell command"

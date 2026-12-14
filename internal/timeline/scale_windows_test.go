@@ -128,6 +128,20 @@ func TestLargeInvestigation(t *testing.T) {
 		}
 	}
 	mark("reopened annotations and evidence")
+	// Opening a real case also builds the full-case hunting index.
+	if err = db.AnalyzeHunts(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, tab := range []string{"process", "network", "signin"} {
+		page := db.Hunts(HuntQuery{Tab: tab, Page: n/4/25 - 1})
+		if page.Count != n/4 || len(page.Rows) != 25 {
+			t.Fatalf("%s lost rows on its last page: %d of %d", tab, len(page.Rows), page.Count)
+		}
+	}
+	if chain := db.Hunts(HuntQuery{Tab: "chain", Anchor: n}); chain.Count < 1 || chain.Anchor == nil || chain.Anchor.ID != n {
+		t.Fatal("missing chain anchor")
+	}
+	mark("whole-case hunts, final pages and activity chain")
 }
 
 func isoScale(t time.Time) string { return t.Format(time.RFC3339Nano) }

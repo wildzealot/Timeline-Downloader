@@ -2,7 +2,7 @@
 
 # Live tenant validation
 
-**Status for 0.7.0** · Local tests covered import, encrypted case reopening, category filters, and simulated Microsoft Graph throttling and recovery. A live customer retry, consent, analyst sign-in, a trusted managed installation, live scheduled collection and 180-day coverage still need independent testing.
+**Local build 0.7.1** passed the [offline checks](#what-was-tested-offline) with synthetic data. Live consent, Microsoft sign-in, actual table access, retrying a customer collection, scheduled Microsoft queries and a trusted installation on a managed laptop remain unverified. No result here establishes a tenant’s retention period.
 
 Windows Task Scheduler successfully ran a temporary task with synthetic events in a separate process. Live silent sign-in and scheduled collection from Microsoft still require an authorized pilot. See [offline checks](#what-was-tested-offline) for the exact scope.
 
@@ -105,23 +105,31 @@ A passing run applies only to the tested tenant, data sources, tables and dates.
 
 ## What was tested offline
 
-The 0.7.0 tests cover process-only recovery into guided hunts, stable process links, local rule evidence, source attribution, indicator near misses, CSV safety, saved review decisions, comparable network baselines, repeat notifications and simulated Graph responses for the query editor. The [hunting guide](HUNTING-ROADMAP.md) lists the rule thresholds and limits.
+The 0.7.1 tests cover process-only recovery into guided hunts, stable process links, local rule evidence, source attribution, indicator near misses, CSV safety, saved review decisions, comparable network baselines, repeat notifications and simulated Graph responses for the query editor. The [hunting guide](HUNTING-ROADMAP.md) lists the rule thresholds and limits.
+
+The unsigned portable executable started with WebView2 and its contents matched the ZIP. The desktop workflow ran in an instrumented build using the same compiled interface and Go application with file paths supplied by the test. It used the local Windows account for case encryption. Separate browser tests simulated the sign-in and recovery screens. The standard file pickers and the complete workflow in the unmodified EXE still need an interactive check.
 
 The following checks used synthetic data on a Windows x64 development machine. They establish local behavior only.
 
 | Check | Observed result |
 | --- | --- |
-| Variable hunting limits in earlier builds | All 180 integer limits from 1 through 180 days passed twice. One set held access fixed during collection. The second moved the cutoff before transfer and again before comparison. Each simulation checked the available events, reopened an encrypted case, retried after restoring access and accounted for all 180 saved observations without duplicates. Unavailable periods stayed distinct from count differences. |
+| Import and investigation | CSV, TSV, JSONL and NDJSON passed in plain and gzip form with UTF-8 and both UTF-16 byte orders with a byte order mark. An eight-event desktop case showed all seven categories. Reopening a damaged copy preserved the active case and unsaved edits. |
+| Event evidence | Recognized OneCyber subtypes and nested fields retained their source paths. The tests checked process links, commands, task actions, script fragments and all seven supported indicator types. Unrecognized subtypes remain visible under Other. |
+| Partial data | An incomplete alert refresh preserved known local facts. An incident reassignment did not inherit the previous incident title. CSV reimport preserved displayed task and command summaries without inventing a task definition or script block. |
+| Exports | Plain and compressed JSONL matched the source records. An independent check verified all eight record hashes, the source file hash and all six checksums in the evidence archive. Summary CSV, indicator CSV, coverage JSON and both HTML reports were checked separately. |
+| Variable hunting limits | All 180 integer limits from 1 through 180 days passed twice. One set held access fixed during collection. The second moved the cutoff before transfer and again before comparison. Each simulation checked the available events, reopened an encrypted case, retried after restoring access and accounted for all 180 saved observations without duplicates. Unavailable periods stayed distinct from count differences. |
 | Moving cutoff in earlier builds | A simulated seven-day window became partly unavailable before the count or between the count and download. Both runs kept the two accessible events. Retrying only the gap recovered the other two. A separate comparison kept two matches and reported the older saved event as unavailable. These tests use synthetic data. |
 | Simultaneous table checks | Two simulated users each checked six tables with different limits, including an empty table and a denied table. A five-minute delay and ten seconds of clock drift left all expected daily observations visible. |
 | 180-day recovery | An event per day was recovered across 27 download windows. With 90 days temporarily denied, retry filled only the gap and the reopened case had 180 events and zero duplicates. An empty older period stayed empty. |
 | Daily comparison | Two offsetting daily differences were identified despite matching overall totals. Source errors were reported separately. |
 | Reconnecting in earlier builds | Synthetic Windows and browser identities exercised the original method, directory and account checks. A mismatched account could still read saved events. The app blocked updates, schedule creation and comparison. |
-| Windows schedule in earlier builds | A real clock trigger launched the test binary as the signed-in user. The separate process added one synthetic event to an encrypted copy, preserved the original and kept the notes. Stopping the schedule removed the task and left the copy readable. Separate tests repaired stale status after an interrupted save and rejected changed targets. |
+| Windows schedule | A real clock trigger launched the test binary as the signed-in user. The separate process added one synthetic event to an encrypted copy, preserved the original and kept the notes. Stopping the schedule removed the task and left the copy readable. Separate tests repaired stale status after an interrupted save and rejected changed targets. |
 | Managed package | Windows SDK packed and unpacked two version fixtures using the same current binaries. Hashes, version ordering, publisher changes and clean extraction were checked. With simulated installation and signature metadata, the check detected a wrong MSIX digest and independent changes to each installed executable. No package was signed or installed. |
-| Two million events | In one 75.75-second run, the first histogram and page took 1.00 seconds, text search took 1.13 seconds, encrypted save took 4.33 seconds and reopen took 32.57 seconds. The copy was about 114 MiB. Peak sampled process memory was about 2.22 GiB. |
+| Two million events | An 89.30-second run included the first page and histogram in 0.94 seconds, encrypted save in 4.19 seconds, reopen in 34.06 seconds and rebuilding the hunt index, checking final pages and opening a chain in 10.89 seconds. A second run with statement coverage enabled also passed. The encrypted case was about 114 MiB. Timings vary with hardware and event size. |
 
 ### Repeat the offline checks
+
+Run `./scripts/Build.ps1` on a Windows build checkout for the portable package, frontend tests, simulated Entra setup checks, Go suite and static checks. Run `go test -count=1 ./...` to repeat the ordinary Go tests. Store policy, Task Scheduler and the two-million-event workload each need a separate test configuration. The [Store rehearsal](STORE.md) checks the package without submitting an app.
 
 On Windows, run `go test -count=1 -run '^TestSimulatedHistoryRoundTrip$' ./internal/defender` for the 360 history scenarios plus denied and empty sources. The test uses simulated service responses and local encrypted case files.
 
@@ -137,7 +145,7 @@ try {
 }
 ```
 
-The scale test uses small records over 180 days. It includes the parser, in-memory database, paging, notes, bookmark and encrypted case recovery. It excludes network, rendering and service limits. Larger records or two cases open during replacement can require much more memory. To repeat, use a Windows build checkout with enough free memory and disk space.
+The scale test uses small records over 180 days. It includes the parser, in-memory database, paging, notes, bookmark, encrypted case recovery, whole-case hunting and an activity chain. It excludes network, rendering and service limits. Larger records or two cases open during replacement can require much more memory. To repeat, use a Windows build checkout with enough free memory and disk space.
 
 ```powershell
 $env:TIMELINE_SCALE_TEST = '1'

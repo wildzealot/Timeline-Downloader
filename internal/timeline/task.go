@@ -108,7 +108,7 @@ func mergeTaskFields(fields taskFields, value any) {
 
 func taskEvent(action string, fields map[string]string, obj map[string]any) (string, *ScheduledTask) {
 	name := key(action)
-	if strings.HasPrefix(name, "scheduledtask") || strings.HasPrefix(name, "ascheduledtask") {
+	if name == "schtaskslaunch" || strings.HasPrefix(name, "scheduledtask") || strings.HasPrefix(name, "ascheduledtask") {
 		return action, readScheduledTask(obj)
 	}
 	var activity string
@@ -139,7 +139,12 @@ func taskEvent(action string, fields map[string]string, obj map[string]any) (str
 func readScheduledTask(obj map[string]any) *ScheduledTask {
 	f := normalizedTaskFields(obj)
 	t := &ScheduledTask{Actions: []TaskAction{}}
-	for _, name := range []string{"additionalfields", "eventdata"} {
+	groups := []string{"additionalfields", "eventdata"}
+	switch portalAction(obj) {
+	case "schtaskslaunch", "scheduledtaskcreated", "scheduledtaskupdated", "scheduledtaskmodified", "scheduledtaskdeleted", "scheduledtaskenabled", "scheduledtaskdisabled":
+		groups = append(groups, "typeddetails")
+	}
+	for _, name := range groups {
 		value := f[name]
 		if s, ok := value.(string); ok && len(s) > maxDefinition {
 			t.Warning = largeTask
@@ -148,6 +153,18 @@ func readScheduledTask(obj map[string]any) *ScheduledTask {
 		decoded := decodeExtra(value)
 		if s, ok := decoded.(string); ok && strings.HasPrefix(strings.TrimSpace(s), "{") {
 			t.Warning = unreadableTask
+		}
+		if name == "typeddetails" {
+			// A launch record may also describe the initiating command.
+			// Promote only fields explicitly attributed to the task.
+			typed := taskFields{}
+			mergeTaskFields(typed, decoded)
+			for k, v := range typed {
+				if (strings.HasPrefix(k, "task") || strings.HasPrefix(k, "scheduledtask")) && f.get(k) == nil {
+					f[k] = v
+				}
+			}
+			continue
 		}
 		mergeTaskFields(f, decoded)
 	}

@@ -1,4 +1,4 @@
-Timeline Downloader 0.7.0 | Windows x64
+Timeline Downloader 0.7.1 | Windows x64
 
 Check the release notes and Readiness for installation details. For a Store installation, look for Microsoft Store under Package origin. Use a build permitted by your organization. Timeline Downloader requires Microsoft Edge WebView2. The service integrations were tested with simulated responses. Live Microsoft verification is pending.
 

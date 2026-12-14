@@ -157,12 +157,25 @@ func Parse(raw []byte, source string) (Record, error) {
 		return Record{}, errors.New("expected a JSON event object")
 	}
 	fields := map[string]string{}
+	var portal bool
 	for k, v := range obj {
+		name := key(k)
+		if portalObject(name) || strings.Contains(k, ".") {
+			portal = true
+		}
 		switch x := v.(type) {
 		case string:
-			fields[key(k)] = strings.TrimSpace(x)
+			fields[name] = strings.TrimSpace(x)
 		case json.Number:
-			fields[key(k)] = x.String()
+			fields[name] = x.String()
+		}
+	}
+	if portal {
+		for _, field := range sourceFields(obj) {
+			if field.Key != "" && fields[field.Key] == "" && strings.Contains(field.Name, ".") &&
+				portalObject(key(strings.SplitN(field.Name, ".", 2)[0])) {
+				fields[field.Key] = strings.TrimSpace(field.Value)
+			}
 		}
 	}
 	pick := func(names ...string) string {
@@ -201,6 +214,16 @@ func Parse(raw []byte, source string) (Record, error) {
 	r.Device = pick("devicename", "computerdnsname", "machinename", "hostname", "device", "computername", "computer", "devicednsname", "machine", "deviceid", "machineid")
 	r.Account = pick("accountupn", "accountid", "userprincipalname", "upn", "accountname", "username", "user", "account", "initiatingprocessaccountupn", "initiatingprocessaccountname", "targetaccountupn", "targetaccountname", "accountdisplayname", "userid", "accountobjectid")
 	action := pick("actiontype", "activitytype", "eventtype", "action", "activity", "eventname", "operationname", "operation", "type", "title", "event")
+	// Our spreadsheet contains display text only. A readable label such as
+	// "Scheduled task created" is not a task definition or a command line.
+	if len(obj) == 8 && action != "" && tableKind(source) == "" && categoryNames[key(fields["category"])] != "" && isSpreadsheetSummary(fields) {
+		r.Activity, r.Kind, r.Detail = action, categoryNames[key(fields["category"])], pick("details")
+		return r, nil
+	}
+	wrapped := key(action) == "onecyber"
+	if wrapped && fields["cyberactiontypetypename"] != "" {
+		action = pick("cyberactiontypetypename")
+	}
 	action, r.task = taskEvent(action, fields, obj)
 	if r.task == nil && (fields["eventid"] == "4688" || fields["eventid"] == "1") {
 		f := sourceFields(obj)
@@ -232,6 +255,9 @@ func Parse(raw []byte, source string) (Record, error) {
 		action = "Unspecified event"
 	}
 	r.Kind = eventKind(action, source, fields)
+	if wrapped && tableKind(source) == "" && categoryNames[key(fields["category"])] == "" {
+		r.Kind = portalCategory(action)
+	}
 	r.Activity = action
 	if !strings.Contains(action, " ") && !strings.ContainsAny(action, "._-") {
 		words := []rune(strings.ToLower(capitals.ReplaceAllString(action, "$1 $2")))
@@ -265,4 +291,13 @@ func Parse(raw []byte, source string) (Record, error) {
 		r.Detail = pick("severity", "evidencerole", "entitytype")
 	}
 	return r, nil
+}
+
+func isSpreadsheetSummary(fields map[string]string) bool {
+	for _, k := range []string{"timestamp", "actiontype", "category", "details", "devicename", "accountname", "source", "bookmarked"} {
+		if _, ok := fields[k]; !ok {
+			return false
+		}
+	}
+	return true
 }
