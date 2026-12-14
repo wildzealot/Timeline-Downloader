@@ -324,27 +324,48 @@ h3 {
 }
 .legend {
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   margin-left: auto;
-  gap: clamp(10px, 1.6vw, 28px);
+  gap: 0 clamp(9px, 1.25vw, 22px);
 }
 .legend button {
   color: #1d2842;
-  font-weight: 440;
-  font-size: 0.97rem;
-  min-height: 1.6rem;
+  font-weight: 510;
+  font-size: 0.93rem;
+  gap: 0.35rem;
+  min-height: 1.9rem;
+  border-radius: 3px;
 }
 .legend button[aria-pressed='true'] {
   font-weight: 680;
-  color: var(--fg);
+  color: var(--fg, var(--accent));
+  box-shadow: inset 0 -2px var(--color, var(--accent));
 }
-.legend button.muted {
-  opacity: 0.56;
+.legend .category-name {
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: center;
 }
-.legend i {
+.legend button span:last-child {
+  font-size: 0.9em;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.legend i,
+.category-summary i {
+  display: inline-block;
   border-radius: 50%;
-  height: 0.95rem;
-  width: 0.95rem;
+  height: 0.72rem;
+  width: 0.72rem;
   background: var(--color);
+}
+@media (min-width: 731px) and (max-width: 1260px) {
+  .legend button {
+    flex-direction: column;
+    row-gap: 0;
+    padding-bottom: 0.2rem;
+  }
 }
 .plot {
   position: relative;
@@ -672,6 +693,17 @@ td:first-child {
   flex-direction: column;
   gap: 0.6rem;
   padding: 2rem;
+}
+.event-empty {
+  max-width: 42rem;
+  text-align: center;
+  line-height: 1.45;
+  padding: 1.25rem;
+}
+.event-empty .line {
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 1rem;
 }
 .inspector {
   width: 31%;

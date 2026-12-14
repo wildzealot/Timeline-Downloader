@@ -1,14 +1,16 @@
 import { useState } from 'react'
-import { categories, clockISO, zone, date, eventsLabel, time, type Filter, type Page } from './api'
+import { categories, clockISO, zone, date, eventsLabel, num, time, type Filter, type Page } from './api'
 import { RotateCcw } from 'lucide-react'
 
 type Props = { page: Page; filter: Filter; update: (patch: Partial<Filter>) => void }
 const clock = (n: number, step: number) =>
   step >= 60000 ? time(n) : clockISO(n).slice(11, step >= 1000 ? 19 : 23)
+const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 })
 
 export function Chart({ page, filter, update }: Props) {
   const [hover, setHover] = useState<number | null>(null)
   const { Step: step, Start: start, End: end, Bins: bins } = page
+  const total = categories.reduce((sum, k) => sum + (page.CategoryCounts[k] ?? 0), 0)
   const counts = bins.map((b) => Object.values(b).reduce((x, y) => x + y, 0))
   const first = counts.findIndex(Boolean)
   const highest = Math.max(1, ...counts)
@@ -37,19 +39,27 @@ export function Chart({ page, filter, update }: Props) {
             Reset time
           </button>
         )}
-        <div className="legend">
-          {categories.map((k) => (
-            <button
-              key={k}
-              data-kind={k}
-              aria-pressed={filter.Kind === k}
-              className={filter.Kind && filter.Kind !== k ? 'muted' : ''}
-              onClick={() => update({ Kind: filter.Kind === k ? '' : k })}
-            >
-              <i />
-              {k}
-            </button>
-          ))}
+        <div className="legend" role="group" aria-label="Categories matching the other filters">
+          {(['', ...categories] as const).map((k) => {
+            const n = k ? (page.CategoryCounts[k] ?? 0) : total
+            const label = (k || 'All categories') + ' · ' + eventsLabel(n)
+            return (
+              <button
+                key={k}
+                data-kind={k}
+                aria-pressed={filter.Kind === k}
+                aria-label={label}
+                title={label + ' matching the other filters'}
+                onClick={() => update({ Kind: filter.Kind === k ? '' : k })}
+              >
+                <span className="category-name">
+                  {k && <i />}
+                  {k || 'All'}
+                </span>
+                <span>{n >= 10000 ? compact.format(n) : num(n)}</span>
+              </button>
+            )
+          })}
         </div>
       </div>
       {counts.some(Boolean) && end - start === 1 ? (
@@ -60,11 +70,7 @@ export function Chart({ page, filter, update }: Props) {
         <div className="plot">
           {Array.from({ length: ticks + 1 }, (_, i) => (
             <div key={i} className="gridline" style={{ bottom: (i * 100) / ticks + '%' }}>
-              <span>
-                {Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(
-                  i * spacing,
-                )}
-              </span>
+              <span>{compact.format(i * spacing)}</span>
             </div>
           ))}
           <div className="bars" onMouseLeave={() => setHover(null)}>

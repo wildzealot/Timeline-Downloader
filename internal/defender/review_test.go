@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 	"timeline-downloader/internal/winlogin"
 )
@@ -44,6 +45,10 @@ func counts(req *http.Request, status int) (*http.Response, error) {
 }
 
 func TestAvailableHistoryAndRetry(t *testing.T) {
+	synctest.Test(t, checkAvailableHistoryAndRetry)
+}
+
+func checkAvailableHistoryAndRetry(t *testing.T) {
 	session := &reviewSession{prep: winlogin.ErrSignIn}
 	c, s := reviewFixture(t, session)
 	s.Archive, s.Workspace, s.ArchiveAfter = "logs", "00000000-0000-0000-0000-000000000002", 30
@@ -88,6 +93,10 @@ func TestAvailableHistoryAndRetry(t *testing.T) {
 // A single provider serves two adjacent periods, but only the newer one is
 // available. A seven-day transfer window straddles their shared boundary.
 func TestReviewedPartialArchiveBoundary(t *testing.T) {
+	synctest.Test(t, checkReviewedPartialArchiveBoundary)
+}
+
+func checkReviewedPartialArchiveBoundary(t *testing.T) {
 	session := &reviewSession{}
 	c, s := reviewFixture(t, session)
 	s.Archive, s.Workspace, s.ArchiveAfter = "logs", "00000000-0000-0000-0000-000000000002", 30
@@ -151,6 +160,10 @@ func TestReviewedPartialArchiveBoundary(t *testing.T) {
 }
 
 func TestReviewBoundsAndPartialTable(t *testing.T) {
+	synctest.Test(t, checkReviewBoundsAndPartialTable)
+}
+
+func checkReviewBoundsAndPartialTable(t *testing.T) {
 	session := &reviewSession{}
 	c, s := reviewFixture(t, session)
 	s.Tables = append(s.Tables, "DeviceFileEvents")

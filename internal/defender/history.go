@@ -288,12 +288,13 @@ func (c *Client) Preflight(ctx context.Context, s Scope, progress timeline.Progr
 		return p, archiveErr
 	}
 	parts := s.checks(p, now)
+	graph := &huntingSession{client: c, notify: progress}
 	done := 0
 	// Multiple history bands can share one provider. Do not send a fresh
 	// set of requests after throttling or loss of that session.
 	stopped := map[string]error{}
 	for _, part := range parts {
-		var r Reader = c
+		var r Reader = graph
 		stop := stopped[part.provider]
 		if part.provider != hunting {
 			r = archive
@@ -305,7 +306,7 @@ func (c *Client) Preflight(ctx context.Context, s Scope, progress timeline.Progr
 			if ctx.Err() != nil {
 				return p, ctx.Err()
 			}
-			progress(t, done, len(p.Tables)*len(parts), 0)
+			graph.progress(t, done, len(p.Tables)*len(parts), 0)
 			done++
 			// Only split explicit Graph date errors. Never multiply requests
 			// on permission denials, throttling, workspace errors or zeros.

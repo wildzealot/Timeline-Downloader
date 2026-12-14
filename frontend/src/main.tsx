@@ -32,6 +32,7 @@ import {
   type Report,
 } from './api'
 import { Chart } from './chart'
+import { onlyCategory } from './coverage'
 import { Events, Inspector } from './events'
 import { Collection } from './collection'
 import { Readiness } from './readiness'
@@ -51,6 +52,8 @@ const titles = {
   coverage: 'Coverage',
   export: 'Export events',
   collection: 'New collection',
+  recheck: 'Review full device collection',
+  recover: 'Connect and retry gaps',
   filters: 'Filter events',
   help: 'Help & about',
   replace: 'Replace timeline?',
@@ -111,9 +114,11 @@ function App() {
   const [progress, setProgress] = useState<Progress | null>(null)
   const [task, setTask] = useState('')
   const [replacement, setReplacement] = useState('import')
+  const [draftDevices, setDraftDevices] = useState('')
   const [refresh, reload] = useState(0)
   const last = useRef(0)
   const open = useCallback((name?: Dialog) => {
+    if (name !== 'recheck') setDraftDevices('')
     checkHistory(false)
     error('')
     setDialog(name)
@@ -178,6 +183,9 @@ function App() {
     if (action === 'sample') load('Opening sample data', () => api.Sample())
     else if (action === 'import') load('Importing files', () => api.ImportFiles())
     else load('Opening investigation', () => api.OpenCase(action.slice(5)))
+  }
+  function retryGaps() {
+    load('Resuming collection', () => api.Resume(false))
   }
   function confirm(action: string) {
     if (report?.Mode === 'Sample data' && !dirty) {
@@ -317,6 +325,7 @@ function App() {
     }
   }
   const warn = !!(
+    (report && onlyCategory(report)) ||
     report?.Paused ||
     (report?.Warnings?.length || 0) > 1 ||
     report?.Issues ||
@@ -326,6 +335,8 @@ function App() {
     report?.Skipped ||
     report?.Unmatched?.length
   )
+  const reconnecting = dialog === 'connect' || dialog === 'recover'
+  const collecting = dialog === 'collection' || dialog === 'recheck' || reconnecting
   return (
     <>
       <header>
@@ -498,6 +509,8 @@ function App() {
               <div className={'workspace ' + (selected ? 'split' : '')}>
                 <Events
                   page={page}
+                  report={report}
+                  coverage={() => open('coverage')}
                   selected={selected}
                   pick={(e) => {
                     choose(e.ID)
@@ -536,7 +549,7 @@ function App() {
             dialog === 'busy'
               ? undefined
               : () => {
-                  if (dialog === 'collection' || dialog === 'connect') void api.Cancel()
+                  if (collecting) void api.Cancel()
                   close()
                 }
           }
@@ -605,14 +618,16 @@ function App() {
               </footer>
             </>
           )}
-          {(dialog === 'collection' || dialog === 'connect') && report && (
+          {collecting && report && (
             <Collection
+              draftDevices={dialog === 'recheck' ? draftDevices : undefined}
               connected={connected}
               details={details}
               setDetails={setDetails}
-              signOnly={dialog === 'connect'}
-              caseMethod={dialog === 'connect' ? book.CaseMethod : ''}
-              preferred={dialog === 'connect' && book.Details}
+              signOnly={reconnecting}
+              afterConnect={dialog === 'recover' ? retryGaps : undefined}
+              caseMethod={reconnecting ? book.CaseMethod : ''}
+              preferred={reconnecting && book.Details}
               setConnected={(user) => {
                 api.Notebook().then(setBook).catch(fail)
                 assess(undefined)
@@ -629,6 +644,26 @@ function App() {
           {dialog === 'coverage' && report && (
             <Coverage
               report={report}
+              details={details}
+              retry={() => (connected ? retryGaps() : open('recover'))}
+              investigate={() => {
+                close()
+                navigate('Investigations')
+              }}
+              prepare={() =>
+                void run(
+                  'Checking imported devices',
+                  () => api.ImportedDevices(),
+                  (devices) => {
+                    setDraftDevices(devices.join('\n'))
+                    open('recheck')
+                  },
+                )
+              }
+              showCategory={(Kind) => {
+                close()
+                go({ Kind })
+              }}
               alerts={alerts}
               save={() => save('json', true)}
               connected={!!connected}

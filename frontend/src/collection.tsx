@@ -10,6 +10,7 @@ import {
   type SetupPage,
 } from './registration'
 import { HistoryByTable } from './history'
+import { importedRange, matchingSource } from './coverage'
 import { useState, useEffect } from 'react'
 import { ArrowLeft, ArrowRight, ChevronDown, Download, Info, LoaderCircle } from 'lucide-react'
 import {
@@ -27,6 +28,7 @@ import {
 } from './api'
 
 type Props = {
+  draftDevices?: string
   connected: string
   setConnected: (v: string) => void
   error: (s: string) => void
@@ -36,6 +38,7 @@ type Props = {
   details: boolean
   setDetails: (v: boolean) => void
   signOnly: boolean
+  afterConnect?: () => void
   caseMethod: 'windows' | 'browser' | ''
   preferred: boolean
   longHistory: boolean
@@ -94,6 +97,7 @@ function HistoryReview({ plan }: { plan: Plan }) {
 }
 
 export function Collection({
+  draftDevices,
   connected,
   setConnected,
   error,
@@ -103,6 +107,7 @@ export function Collection({
   details,
   setDetails,
   signOnly,
+  afterConnect,
   caseMethod,
   preferred,
   longHistory,
@@ -197,7 +202,8 @@ export function Collection({
     },
     wantDetails,
   }
-  const [devices, setDevices] = useState('')
+  const fromImport = draftDevices !== undefined
+  const [devices, setDevices] = useState(draftDevices ?? '')
   const [users, setUsers] = useState('')
   const tables = [
     ...(devices.trim()
@@ -221,11 +227,14 @@ export function Collection({
         ]
       : []),
   ]
-  const [preset, setPeriod] = useState(longHistory ? 180 : 1)
+  const selectedTables = tables.filter((t) => !excluded.includes(t))
+  const [preset, setPeriod] = useState(fromImport ? 0 : longHistory ? 180 : 1)
   const period = customDays ? days : preset
-  const [from, setFrom] = useState(() => localISO(Date.now() - day))
-  const [to, setTo] = useState(() => localISO(Date.now()))
+  const [draft] = useState(() => (fromImport ? importedRange(report, Date.now()) : undefined))
+  const [from, setFrom] = useState(() => draft?.from ?? localISO(Date.now() - day))
+  const [to, setTo] = useState(() => draft?.to ?? localISO(Date.now()))
   const [review, setReview] = useState<{ scope: Scope; plan: Plan }>()
+  const onlySource = review && matchingSource(review.plan)
   useEffect(() => {
     const dialog = document.querySelector('dialog')
     dialog?.scrollTo(0, 0)
@@ -276,13 +285,13 @@ export function Collection({
         }
         if (signOnly) {
           close()
+          afterConnect?.()
           return
         }
         move(1)
       } else if (step === 1) {
         const until = period ? Math.floor(Date.now() / 1000) * 1000 : inputDate(to)
-        const selected = tables.filter((t) => !excluded.includes(t))
-        if (!selected.length) {
+        if (!selectedTables.length) {
           error('Enter a device or user and include at least one activity table.')
           return
         }
@@ -294,7 +303,7 @@ export function Collection({
           Alerts: alerts,
           Details: details && alerts,
           Extended: true,
-          Tables: selected,
+          Tables: selectedTables,
           Boundary: 0,
           Devices: split(devices),
           Accounts: split(users),
@@ -530,6 +539,15 @@ export function Collection({
         <>
           <fieldset disabled={signing}>
             <h3>Choose what to collect</h3>
+            {fromImport && (
+              <p className="notice">
+                Review the targets and UTC range before selecting <b>Check sources</b>.{' '}
+                {!draftDevices && 'No device names were found. Enter the intended devices. '}
+                {draft?.from
+                  ? 'The dates cover the first through last observed minutes. Widen the range if the export was filtered.'
+                  : 'Enter a date range. The import has missing or future dates.'}
+              </p>
+            )}
             <p>
               Signed in as {connected}. Enter up to 100 devices or users, separated by commas or new lines.
             </p>
@@ -595,7 +613,13 @@ export function Collection({
                 </label>
                 <label>
                   Until (exclusive)
-                  <input required type="datetime-local" value={to} onChange={(e) => setTo(e.target.value)} />
+                  <input
+                    required
+                    type="datetime-local"
+                    step="any"
+                    value={to}
+                    onChange={(e) => setTo(e.target.value)}
+                  />
                 </label>
               </div>
             )}
@@ -671,7 +695,7 @@ export function Collection({
               <details>
                 <summary>
                   <ChevronDown />
-                  Activity tables · {tables.filter((t) => !excluded.includes(t)).length} selected
+                  Activity tables · {selectedTables.length} of {tables.length} selected
                 </summary>
                 {tables.map((t) => (
                   <label className="check" key={t}>
@@ -686,6 +710,23 @@ export function Collection({
                   </label>
                 ))}
               </details>
+            )}
+            {tables.length > 0 && (selectedTables.length !== tables.length || !alerts) && (
+              <p className="notice">
+                {selectedTables.length === 1 && selectedTables[0] === 'DeviceProcessEvents'
+                  ? 'Only process activity is selected' + (alerts ? ' plus alert evidence.' : '.')
+                  : 'Some sources are excluded.'}{' '}
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => {
+                    exclude([])
+                    includeAlerts(true)
+                  }}
+                >
+                  Include all tables and alert evidence
+                </button>
+              </p>
             )}
             {signing && (
               <p role="status">{progress || 'Checking access. Complete any Microsoft sign-in prompt.'}</p>
@@ -749,6 +790,13 @@ export function Collection({
             </>
           )}
           <h3>Source checks · {num(review.plan.Checks.reduce((sum, c) => sum + c.Rows, 0))} matches</h3>
+          {onlySource && (
+            <p className="notice">
+              <b>Only {onlySource} returned matches.</b>{' '}
+              {onlySource === 'DeviceProcessEvents' && 'Expect a process-only timeline. '}
+              Check the table results below or go back to change the selection and dates.
+            </p>
+          )}
           {review.plan.Checks.reduce((sum, c) => sum + c.Rows, 0) > 250000 && (
             <p className="notice">
               This is a large in-memory investigation. Consider fewer tables or devices to reduce memory use.

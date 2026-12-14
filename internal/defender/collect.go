@@ -1,6 +1,7 @@
 package defender
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -38,6 +39,10 @@ var deviceName = regexp.MustCompile("^[a-zA-Z0-9_][a-zA-Z0-9._-]{0,252}$")
 var username = regexp.MustCompile("^[a-zA-Z0-9_.+#~-]{1,128}@[a-zA-Z0-9.-]{1,253}$")
 var deviceID = regexp.MustCompile("(?i)^[a-f0-9]{40}$")
 
+func ValidDevice(name string) bool {
+	return deviceName.MatchString(name) && !strings.Contains(name, "..") && !strings.HasSuffix(name, ".")
+}
+
 const chunk = 7 * 24 * time.Hour
 const maxBatch = 5000
 
@@ -53,7 +58,7 @@ func (s Scope) Validate(now time.Time) (Plan, error) {
 		return plan, errors.New("choose 1 to 100 devices or accounts")
 	}
 	for _, d := range s.Devices {
-		if !deviceName.MatchString(d) || strings.Contains(d, "..") || strings.HasSuffix(d, ".") {
+		if !ValidDevice(d) {
 			return plan, errors.New("enter device names, full DNS names or Defender device IDs without wildcards")
 		}
 	}
@@ -175,7 +180,8 @@ func (c *Client) download(ctx context.Context, s Scope, store *timeline.Store, p
 	store.Info.Tenant, store.Info.Workspace = c.Tenant, s.Workspace
 	s.Boundary = p.Boundary
 	store.Work.Request, _ = json.Marshal(s)
-	if err = runAvailable(ctx, s, c, archive, store, progress, checkpoint, review); err != nil {
+	graph := &huntingSession{client: c, notify: progress}
+	if err = runAvailable(ctx, s, graph, archive, store, graph.progress, checkpoint, review); err != nil {
 		return err
 	}
 	if s.Alerts && s.Details {
@@ -241,7 +247,16 @@ func runAvailable(ctx context.Context, s Scope, c, archive Reader, store *timeli
 		}
 		stopped := stoppedByProvider[part.provider]
 		windows := worker.SplitTimeRange(part.from, part.to, chunk)
-		for _, table := range plan.Tables {
+		tables := plan.Tables
+		if review != nil && part.provider == hunting {
+			// Finish smaller sources before a high-volume table can consume
+			// the request budget. Never trust preflight counts as evidence.
+			tables = slices.Clone(tables)
+			slices.SortStableFunc(tables, func(a, b string) int {
+				return cmp.Compare(review.rows[a], review.rows[b])
+			})
+		}
+		for _, table := range tables {
 			var blocked error
 			for _, w := range windows {
 				for _, u := range pending(w, table, part.provider, exclude) {

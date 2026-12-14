@@ -1,6 +1,7 @@
 import { AccessHelp, guideFor, issueSummary, WorkAccess } from './access'
 import { fromCoverage, HistoryByTable } from './history'
 import { CompareCoverage } from './comparison'
+import { graphThrottled, onlyCategory, scopeAdvice } from './coverage'
 import notices from './notices.txt?raw'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AlertCircle, ArrowRight, Check, ChevronDown, Download, LoaderCircle, X } from 'lucide-react'
@@ -167,6 +168,11 @@ export function FilterForm({ filter, apply }: { filter: Filter; apply: (arg: Par
 
 export function Coverage({
   report: r,
+  showCategory,
+  prepare,
+  retry,
+  investigate,
+  details,
   book,
   alerts,
   save,
@@ -174,12 +180,21 @@ export function Coverage({
   compare,
 }: {
   report: Report
+  showCategory: (kind: string) => void
+  prepare: () => void
+  retry: () => void
+  investigate: () => void
+  details: boolean
   book: Book
   alerts: Alert[]
   save: () => void
   connected: boolean
   compare: () => void
 }) {
+  const only = onlyCategory(r)
+  const throttled = graphThrottled(r)
+  const recoverable = book.CanResume && (r.Paused || r.Issues > 0)
+  const reconnect = connected && (book.LiveIssue || (book.Details && !details))
   return (
     <>
       <h3>
@@ -187,6 +202,70 @@ export function Coverage({
       </h3>
       <p>{range(r.Start, r.End)}</p>
       {r.Scope && <p>{r.Scope}</p>}
+      <section aria-label="Events by category">
+        <h3>Events by category</h3>
+        <p>Entire timeline, including undated events. Select a count to view it with filters cleared.</p>
+        <div className="category-summary">
+          {(['', ...categories] as const).map((k) => (
+            <button key={k} data-kind={k} onClick={() => showCategory(k)}>
+              <span>
+                {k && <i />}
+                {k || 'All'}
+              </span>
+              <b>{num(k ? (r.CategoryCounts?.[k] ?? 0) : r.Rows)}</b>
+            </button>
+          ))}
+        </div>
+        {throttled && (
+          <p className="notice" role="status">
+            <b>Microsoft Graph limited the collection.</b> {only && 'Only ' + only + ' events were saved. '}
+            Failed and unqueried intervals have unknown counts. Retry gaps keeps the verified records and
+            waits automatically if Graph limits requests again.
+          </p>
+        )}
+        {only && !throttled && (
+          <p className="notice">
+            <b>Only {only} events were found.</b> {scopeAdvice(r)}
+          </p>
+        )}
+        {recoverable && (
+          <div className="coverage-retry">
+            {reconnect ? (
+              <button onClick={investigate}>
+                Review case connection <ArrowRight />
+              </button>
+            ) : (
+              <button className="primary" onClick={retry}>
+                {!connected ? 'Connect and retry gaps' : r.Paused ? 'Resume collection' : 'Retry gaps'}
+                <ArrowRight />
+              </button>
+            )}
+            <p>
+              Use the original work account. Only missing intervals are requested.{' '}
+              {r.Sources.some((s) => s.Provider && s.Provider !== 'Graph hunting' && s.Issue) &&
+                'Workspace queries may incur charges.'}
+            </p>
+          </div>
+        )}
+        {r.Mode === 'Imported files' && (
+          <>
+            <p>
+              Imported files appear below by filename. A zero means the import has no events in that category.
+            </p>
+            {categories.some((k) => !r.CategoryCounts?.[k]) && (
+              <>
+                <button onClick={prepare}>
+                  Prepare full device collection <ArrowRight />
+                </button>
+                <p>
+                  Review the imported devices and dates before checking Defender. Save your work first.
+                  Collection opens a new timeline and leaves the original files unchanged.
+                </p>
+              </>
+            )}
+          </>
+        )}
+      </section>
       {r.Paused && (
         <p className="notice">Paused · Some intervals are still pending. Resume in Investigations.</p>
       )}
@@ -199,25 +278,35 @@ export function Coverage({
       {r.Duplicates > 0 && <p>{num(r.Duplicates)} exact repeats preserved. Hide them under Filters.</p>}
       <p className={r.Skipped || r.Undated || r.Issues ? 'notice' : ''}>
         {num(r.Skipped)} skipped · {num(r.Undated)} undated · {num(r.Issues)}{' '}
-        {r.Issues === 1 ? 'source' : 'sources'} incomplete
+        {r.Mode === 'Microsoft Graph'
+          ? r.Issues === 1
+            ? 'interval'
+            : 'intervals'
+          : r.Issues === 1
+            ? 'source'
+            : 'sources'}{' '}
+        incomplete
       </p>
       {!!r.Unmatched?.length && (
         <p className="notice">
-          <b>No matching records</b>
+          <b>{r.Issues || r.Paused ? 'Targets without verified matches yet' : 'No matching records'}</b>
           <br />
           {r.Unmatched.join(', ')}
           <br />
-          Check spelling, date range and access for these targets.
+          {r.Issues || r.Paused
+            ? 'Finish checking incomplete intervals before ruling out activity.'
+            : 'Check spelling, date range and access for these targets.'}
         </p>
       )}
       <CompareCoverage report={r} book={book} connected={connected} run={compare} />
       <HistoryByTable checks={fromCoverage(r)} end={r.End} />
+      <h3>{r.Mode === 'Imported files' ? 'Imported files' : 'Sources'}</h3>
       <div className="sources">
         {r.Sources.map((s, i) => (
           <div key={i}>
             <div className="line">
               <b>{s.Name}</b>
-              <span>{eventsLabel(s.Rows)}</span>
+              <span>{s.Issue && s.Provider ? 'Count unknown' : eventsLabel(s.Rows)}</span>
             </div>
             {s.Provider && <small>{s.Provider}</small>}
             {s.SHA256 && <small>SHA-256 · {s.SHA256}</small>}
@@ -284,6 +373,12 @@ export function ExportForm({
           <option value="all">Entire timeline ({num(report.Rows)})</option>
         </select>
       </label>
+      {!all && count < report.Rows && (
+        <p className="notice" role="status">
+          The current filters exclude {eventsLabel(report.Rows - count)}. Choose <b>Entire timeline</b> above
+          to include all categories and dates.
+        </p>
+      )}
       <label>
         File format
         <select value={format} onChange={(e) => setFormat(e.target.value)}>
@@ -405,8 +500,8 @@ export function Help({
           About Timeline Downloader
         </summary>
         <p>
-          Windows preview 0.6.0. Based on Timeline Downloader by Matthieu Gras, MIT license. This independent
-          application is not affiliated with Microsoft.
+          Windows 0.6.0 Preview 3. Based on Timeline Downloader by Matthieu Gras, MIT license. This
+          independent application is not affiliated with Microsoft.
         </p>
         <details>
           <summary>

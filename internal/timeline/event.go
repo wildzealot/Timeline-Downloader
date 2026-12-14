@@ -61,6 +61,9 @@ func stamp(s string) (time.Time, bool) {
 
 func classify(name string) string {
 	s := key(name)
+	if s == "alert" || s == "alertevidence" || s == "alertinfo" {
+		return "Alert"
+	}
 	for _, cat := range []struct {
 		name string
 		keys []string
@@ -75,6 +78,64 @@ func classify(name string) string {
 			if strings.Contains(s, part) {
 				return cat.name
 			}
+		}
+	}
+	return "Other"
+}
+
+// Only single-purpose tables identify a category. DeviceEvents and other
+// mixed sources still need the per-event action.
+func tableKind(table string) string {
+	switch key(table) {
+	case "deviceprocessevents":
+		return "Process"
+	case "devicenetworkevents":
+		return "Network"
+	case "devicefileevents", "deviceimageloadevents":
+		return "File"
+	case "devicelogonevents", "identitylogonevents", "entraidsigninevents":
+		return "Sign-in"
+	case "deviceregistryevents":
+		return "Registry"
+	case "alertevidence", "alertinfo":
+		return "Alert"
+	}
+	return ""
+}
+
+var categoryNames = map[string]string{
+	"process": "Process", "network": "Network", "file": "File", "signin": "Sign-in",
+	"registry": "Registry", "other": "Other", "alert": "Alert",
+}
+
+func eventKind(action, source string, fields map[string]string) string {
+	// A direct collection supplies its table independently of the record.
+	// Imported spreadsheets instead carry our explicit Category column.
+	if !strings.Contains(source, ".") {
+		if kind := tableKind(source); kind != "" {
+			return kind
+		}
+	} else {
+		if kind := categoryNames[key(fields["category"])]; kind != "" {
+			return kind
+		}
+		for _, column := range []string{"$table", "tablename", "sourcetable", "table", "type", "source", "category"} {
+			if v := fields[column]; v != "" {
+				if kind := tableKind(v); kind != "" {
+					return kind
+				}
+			}
+		}
+	}
+	if kind := classify(action); kind != "Other" {
+		return kind
+	}
+	// A filename is a weak hint. Match only a complete table name, and
+	// never let it override a recognized action in a mixed export.
+	name := strings.TrimSuffix(strings.ToLower(source), ".gz")
+	if base, ext, ok := strings.Cut(name, "."); ok && !strings.Contains(ext, ".") {
+		if kind := tableKind(base); kind != "" {
+			return kind
 		}
 	}
 	return "Other"
@@ -170,10 +231,7 @@ func Parse(raw []byte, source string) (Record, error) {
 	if action == "" {
 		action = "Unspecified event"
 	}
-	r.Kind = classify(action)
-	if r.Kind == "Other" && !strings.Contains(source, ".") {
-		r.Kind = classify(source)
-	}
+	r.Kind = eventKind(action, source, fields)
 	r.Activity = action
 	if !strings.Contains(action, " ") && !strings.ContainsAny(action, "._-") {
 		words := []rune(strings.ToLower(capitals.ReplaceAllString(action, "$1 $2")))

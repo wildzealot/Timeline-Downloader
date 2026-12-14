@@ -2,7 +2,7 @@
 
 # Live tenant validation
 
-**Status for 0.6.0 Preview 2** — The Windows app launched with the registered public client ID. Local tests covered the setup screens and simulated approval, denial, cancellation and sign-in. Live customer consent, analyst sign-in, a trusted managed installation, live scheduled collection and 180-day coverage remain unverified.
+**Status for 0.6.0 Preview 3** · Local tests covered import, encrypted case reopening, category filters, and simulated Microsoft Graph throttling and recovery. A live customer retry, consent, analyst sign-in, a trusted managed installation, live scheduled collection and 180-day coverage still need independent testing.
 
 **After Preview 1**, Windows Task Scheduler successfully ran a temporary task with synthetic events in a separate process. Live silent sign-in and scheduled collection from Microsoft still require an authorized pilot. See [offline checks](#what-was-tested-offline) for the exact scope.
 
@@ -12,7 +12,7 @@ Use this checklist on an authorized Windows workstation. You can complete it wit
 
 Use the [five work account checks](CHECK-ACCESS.md) to separate what you can verify yourself from what needs an owner’s approval.
 
-- [ ] For a managed deployment, verify the approved package signer, version and hash against IT's internal record. Check the ID fields are replaced by an organization-managed notice. For the public download, verify that your organization approves the [unsigned preview](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.6.0-preview.2) and its sign-in component. Compare the executable with the [published checksum](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.6.0-preview.2/SHA256SUMS.txt). Leave normal browser and sign-in policies in place.
+- [ ] For a managed deployment, verify the approved package signer, version and hash against IT's internal record. Check the ID fields are replaced by an organization-managed notice. For the public download, verify that your organization approves the [unsigned preview](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.6.0-preview.3) and its sign-in component. Compare the executable with the [published checksum](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.6.0-preview.3/SHA256SUMS.txt). Leave normal browser and sign-in policies in place.
 - [ ] For a [shared registration](PUBLISHER.md), confirm **Readiness → Built in** and no ID fields. In an authorized pilot directory verify the pre-approval experience, the scoped IT request and the consent screen in **Set up my organization**. Only an authorized administrator should approve. Verify the expected enterprise app, permissions and user assignment in Entra. Then sign in separately as an analyst. Verify denial and revocation in a dedicated test environment without disturbing production grants. Repeat in a second authorized organization.
 - [ ] For an organization-owned build, confirm that the [desktop registration and delegated consent](ADMIN.md#configure-windows-sign-in) already exist. If prompted, enter the two IDs locally. If these are missing, use the [internal request](ADMIN.md#request-for-it).
 - [ ] Choose one authorized test device or account. Find one event in a table you can independently read in Defender, preferably within the past 24 hours. Record its UTC time, action and target in your approved internal notes.
@@ -22,11 +22,18 @@ Use the [five work account checks](CHECK-ACCESS.md) to separate what you can ver
 
 1. Open **New collection → Windows sign-in**. Enter the two public IDs if prompted. Leave **Include Graph alert details and linked incidents** off. Choose **Continue with Windows**. Complete any Microsoft prompts yourself.
 2. Confirm that **Choose what to collect** appears and **Signed in as** shows the intended account. Verify you used the approved directory. This establishes sign-in only.
-3. Under **Devices** or **User accounts**, enter just the approved target. Choose **Last 24 hours**, clear **Include alert evidence**, and select only the known table under **Activity tables**. Select **Check sources**.
+3. For this limited access test, enter just the approved target under **Devices** or **User accounts**. Choose **Last 24 hours**, clear **Include alert evidence**, and select only the known table under **Activity tables**. This deliberately excludes the remaining activity. Select **Check sources**.
 4. Confirm the scope, then **Start collection**. Check **Coverage**. Find the known event and compare its UTC time, target and action with the independent source. This verifies read access for that table and target.
 5. Use **Help & about → Disconnect**. Reopen **New collection**, select **Choose a different work account** and open the Microsoft account picker. Cancel the picker and confirm that your investigation remains intact. Reconnect with the approved account.
 
 If approval is requested or access is denied, record which step stopped. Review the [setup guide](ADMIN.md) before continuing. Use only normal Microsoft sign-in prompts.
+
+## Verify incomplete collection recovery
+
+1. Keep the original case. Reopen a previously throttled case on the same Windows profile. Check the initial saved count, unresolved intervals, a bookmark or note and one original record hash.
+2. In **Coverage**, select **Connect and retry gaps** or **Retry gaps**. Use the original Microsoft account, directory, registration and sign-in method. Check the UTC retry message if Graph limits the request again.
+3. Confirm the original record hash and note still match. Verify the process count stays unchanged if that table was complete. Inspect every required table for failed, unqueried and empty intervals. Missing access and expired history must remain visible.
+4. When no gaps remain, run **Compare with source** if authorized. Compare known events in at least two tables. A zero count is acceptable where the source itself has no matching records.
 
 ## Verify 180 days without file transfers
 

@@ -142,7 +142,7 @@ func TestImportFailureIsolationAndCancellation(t *testing.T) {
 	if err := s.Import(t.Context(), []string{one, bad}, sink); err != nil {
 		t.Fatal(err)
 	}
-	if s.Info.Rows != 1 || s.Info.Issues != 1 || s.Info.Sources[1].Rows != 0 {
+	if s.Info.Rows != 1 || s.Info.Issues != 1 || s.Info.Sources[1].Rows != 0 || s.Info.CategoryCounts["File"] != 1 {
 		t.Fatal(s.Info)
 	}
 	p, err := s.Query(t.Context(), Filter{})

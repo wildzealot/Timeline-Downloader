@@ -156,7 +156,7 @@ var scriptKeys = []string{"scriptblocktext", "scriptblock", "powershellscriptblo
 func (r *Record) enrichContext(obj map[string]any, fields map[string]string) {
 	action := key(r.Activity)
 	host := eventHost(fields["deviceid"], r.Device)
-	if action == "processcreated" && host != "" && usableID(fields["processuniqueid"]) {
+	if r.Kind == "Process" && action == "processcreated" && host != "" && usableID(fields["processuniqueid"]) {
 		r.ref = eventRef{"process", host, fields["processuniqueid"]}
 	}
 	if r.task != nil {
@@ -164,6 +164,18 @@ func (r *Record) enrichContext(obj map[string]any, fields map[string]string) {
 	}
 	initiator := fields["initiatingprocessfilename"]
 	switch {
+	// Process and script fields can describe the initiator of a different
+	// activity. Keep that activity's category and event-specific context.
+	case r.Kind == "Registry":
+		r.Context = join(fields["registryvaluename"], fields["registryvaluedata"], initiator)
+	case r.Kind == "Network":
+		r.Context = join(fields["protocol"], fields["remoteport"], initiator)
+	case r.Kind == "Sign-in":
+		r.Context = join(fields["logontype"], fields["remoteip"], fields["failurereason"])
+	case r.Kind == "File":
+		r.Context = join(initiator, fields["folderpath"])
+	case r.Kind == "Alert" || (r.Kind == "Other" && key(fields["category"]) == "other"):
+		r.Context = initiator
 	case action == "processcreated":
 		if initiator == "" {
 			initiator = fields["parentprocessname"]
@@ -216,14 +228,6 @@ func (r *Record) enrichContext(obj map[string]any, fields map[string]string) {
 			}
 			r.Context = join(r.Context, initiator)
 		}
-	case r.Kind == "Registry":
-		r.Context = join(fields["registryvaluename"], fields["registryvaluedata"], initiator)
-	case r.Kind == "Network":
-		r.Context = join(fields["protocol"], fields["remoteport"], initiator)
-	case r.Kind == "Sign-in":
-		r.Context = join(fields["logontype"], fields["remoteip"], fields["failurereason"])
-	case r.Kind == "File":
-		r.Context = join(initiator, fields["folderpath"])
 	default:
 		if initiator != r.Detail {
 			r.Context = initiator

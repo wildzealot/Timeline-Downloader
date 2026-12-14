@@ -27,7 +27,7 @@ If you see the ID fields immediately, use **Setup options and IT help** to retur
 2. Review and copy the request to your internal support channel. The app sends nothing. Ask IT to confirm which sign-in method is approved.
 3. Open **I have the two IDs**. Paste the two labeled lines supplied by IT into either field or enter each value individually. Compare both IDs with the approved registration. Keep passwords, cookies, tokens and client secrets out of the app. A correct format alone cannot prove approval.
 4. Select **Continue with Windows** or use the approved browser option. The app remembers the two IDs after successful sign-in if you leave that option enabled. Use **Display & privacy → Forget saved IDs** to clear them.
-5. Select one authorized device, **Last 24 hours** and one table with known activity. Turn off **Include alert evidence** for the test. Select **Check sources** and review the result before starting a collection. See [troubleshooting](#troubleshooting) if blocked.
+5. Select one authorized device and **Last 24 hours**. For a full device timeline, keep all seven device tables and **Include alert evidence** selected. A single-table access test will omit the other tables. Select **Check sources** and review the result before starting a collection. See [troubleshooting](#troubleshooting) if blocked.
 
 ## Automated setup for administrators
 

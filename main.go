@@ -246,6 +246,26 @@ func (a *App) Collect(scope defender.Scope, chooseDestination bool) (timeline.Re
 	return a.download(ctx, client, scope, nil, destination, false)
 }
 
+// This draft never queries Defender. Validate each original value before
+// displaying it in an editable list where separators would add targets.
+func (a *App) ImportedDevices() ([]string, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.store == nil {
+		return nil, noTimeline
+	}
+	devices, err := a.store.ImportedDevices(a.ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, device := range devices {
+		if !defender.ValidDevice(device) {
+			return nil, errors.New("this import contains an invalid device name. Use New collection to enter the intended targets")
+		}
+	}
+	return devices, nil
+}
+
 func (a *App) ImportFiles() (timeline.Report, error) {
 	ctx, finish, err := a.begin()
 	if err != nil {

@@ -39,6 +39,7 @@ type Source struct {
 
 type Report struct {
 	Comparison                     *Reconciliation `json:",omitempty"`
+	CategoryCounts                 map[string]int
 	Mode                           string
 	Captured, Tenant, Workspace    string
 	Warnings                       []string
@@ -103,6 +104,7 @@ func (s *Store) Batch(ctx context.Context, fn func(Insert) error) error {
 		return err
 	}
 	defer stmt.Close()
+	counts := make(map[string]int)
 	err = fn(func(r Record) error {
 		var ts any
 		if r.Time != "" {
@@ -114,8 +116,12 @@ func (s *Store) Batch(ctx context.Context, fn func(Insert) error) error {
 			return errors.New("record integrity check failed")
 		}
 		result, err := stmt.ExecContext(ctx, ts, r.Time, r.Activity, r.Kind, r.Detail, r.Device, r.Account, r.Source, r.Raw, r.Bookmarked, r.Note, digest, r.AlertID, r.Context, digest)
-		if err != nil || (r.task == nil && r.ref.kind == "") {
+		if err != nil {
 			return err
+		}
+		counts[r.Kind]++
+		if r.task == nil && r.ref.kind == "" {
+			return nil
 		}
 		// Index facts separately. Only send full evidence for the selected event.
 		id, err := result.LastInsertId()
@@ -138,8 +144,18 @@ func (s *Store) Batch(ctx context.Context, fn func(Insert) error) error {
 	if err != nil {
 		return err
 	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	// A corrupt file or canceled window must never contribute to Coverage.
+	if s.Info.CategoryCounts == nil {
+		s.Info.CategoryCounts = make(map[string]int)
+	}
+	for kind, count := range counts {
+		s.Info.CategoryCounts[kind] += count
+	}
 	s.last = nil
-	return tx.Commit()
+	return nil
 }
 
 func (s *Store) SetBounds() error {
@@ -228,16 +244,21 @@ func (f Filter) order() string {
 type Page struct {
 	Events               []Event
 	Total, Number, Pages int
+	CategoryCounts       map[string]int
 	Start, End, Step     int64
 	Bins                 []map[string]int
 }
 
 func (s *Store) histogram(ctx context.Context, f Filter) (Page, error) {
 	f.Page, f.Size, f.Ascending = 0, 0, false
+	// One aggregate supplies all category buttons for this search, time
+	// range and set of filters, including records without a timestamp.
+	f.Kind = ""
 	if s.last != nil && s.last.filter == f {
 		return s.last.page, nil
 	}
 	p := Page{Events: []Event{}, Bins: []map[string]int{}, Start: s.Info.Start, End: s.Info.End}
+	p.CategoryCounts = make(map[string]int)
 	if f.From > 0 {
 		p.Start = f.From
 	}
@@ -272,6 +293,7 @@ func (s *Store) histogram(ctx context.Context, f Filter) (Page, error) {
 			p.Bins[b.Int64][k] = count
 		}
 		p.Total += count
+		p.CategoryCounts[k] += count
 	}
 	if err = bins.Err(); err != nil {
 		return p, err
@@ -289,10 +311,51 @@ func (s *Store) Count(ctx context.Context, f Filter) (int, error) {
 	return n, err
 }
 
+// ImportedDevices returns a draft for local review only. Never silently
+// truncate to a subset of the devices or use the currently filtered page.
+func (s *Store) ImportedDevices(ctx context.Context) ([]string, error) {
+	if s.Info.Mode != "Imported files" {
+		return nil, errors.New("open an imported timeline first")
+	}
+	rows, err := s.db.QueryContext(ctx, "SELECT DISTINCT device COLLATE NOCASE FROM events WHERE device<>'' ORDER BY 1 LIMIT 101")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	devices := []string{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		devices = append(devices, name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(devices) > 100 {
+		return nil, errors.New("more than 100 devices in this import. Use New collection to choose up to 100 targets")
+	}
+	return devices, nil
+}
+
 func (s *Store) Query(ctx context.Context, f Filter) (Page, error) {
 	p, err := s.histogram(ctx, f)
 	if err != nil {
 		return Page{}, err
+	}
+	if f.Kind != "" {
+		// Keep the chart and pagination scoped to the selected category.
+		// Never mutate bins shared with the cached all-category histogram.
+		p.Total = p.CategoryCounts[f.Kind]
+		visible := make([]map[string]int, len(p.Bins))
+		for i, bin := range p.Bins {
+			visible[i] = map[string]int{}
+			if n := bin[f.Kind]; n > 0 {
+				visible[i][f.Kind] = n
+			}
+		}
+		p.Bins = visible
 	}
 	where, args := f.clauses()
 	size := max(1, min(100, f.Size))

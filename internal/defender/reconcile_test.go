@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"timeline-downloader/internal/timeline"
@@ -158,6 +159,12 @@ func TestVariableHistoryProbe(t *testing.T) {
 // The server clock is slightly ahead, and the request was selected five
 // minutes before the analyst ran the check.
 func TestDifferentHuntingAccessByTable(t *testing.T) {
+	// Exercise real request pacing without sleeping through every synthetic
+	// date probe. The server and client share the virtual clock.
+	synctest.Test(t, checkDifferentHuntingAccessByTable)
+}
+
+func checkDifferentHuntingAccessByTable(t *testing.T) {
 	for _, days := range [][]int{{3, -1, 17, 0, 122, 180}, {90, 62, 0, 43, -1, 15}} {
 		session := &reviewSession{}
 		client, s := reviewFixture(t, session)

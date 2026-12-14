@@ -1,10 +1,22 @@
-Timeline Downloader 0.6.0 | Windows x64 preview
+Timeline Downloader 0.6.0 Preview 3 | Windows x64
 
 Check the release notes and Readiness for installation details. For a Store installation, look for Microsoft Store under Package origin. Use a build permitted by your organization. Timeline Downloader requires Microsoft Edge WebView2. The service integrations were tested with simulated responses. Live Microsoft verification is pending.
 
 Explore offline
 
 The app starts with synthetic sample data. Choose Import files to open related JSONL, NDJSON, CSV or TSV files together. Gzip is supported. Check Coverage for gaps and undated rows. Ctrl+F searches all event fields. Select a bar to zoom, a legend category to filter, or a red diamond to see alert evidence. Select a row to read the original JSON or add a note.
+
+When Microsoft Graph limits collection
+
+Open the existing case. If Coverage reports a Microsoft Graph rate limit, choose Connect and retry gaps or Retry gaps. Use the original account and sign-in method. The app keeps verified events, waits through temporary rate limits and retries missing intervals. Count unknown means those intervals still need data. A new collection is only needed for a different scope. You can pause during a wait and resume from Investigations.
+
+If the timeline shows only Process
+
+Open Coverage next to Export. Events by category counts the entire case, including undated records. Select a count to clear other filters and see those rows. If you opened a saved case, this version recalculates the categories when it loads the records.
+
+If only Process has a count, check the filenames, skipped rows and source errors. A filtered export may contain only process rows. You can import multiple related files together. When exporting, choose Entire timeline to keep all categories.
+
+To check Defender for a device from an import, save the case and choose Coverage, then Prepare full device collection. Review the proposed device names and UTC dates. Choose Check sources to see which tables have data. Start collection opens a new timeline. For an existing live case, use Investigations to retry failed intervals. A new collection is needed for tables that were never selected.
 
 Trace a process or script
 

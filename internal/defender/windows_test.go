@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -35,6 +36,10 @@ func TestWindowsEnforcesTenant(t *testing.T) {
 }
 
 func TestWindowsThreePeriodPreflightAndCollection(t *testing.T) {
+	synctest.Test(t, checkWindowsThreePeriodPreflightAndCollection)
+}
+
+func checkWindowsThreePeriodPreflightAndCollection(t *testing.T) {
 	for _, after := range []int{30, 90} {
 		s := scopeFor(180 * 24 * time.Hour)
 		s.Tables = []string{"DeviceEvents"}

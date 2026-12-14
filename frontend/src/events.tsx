@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { TaskPanel } from './task'
 import { EvidenceOverview, FieldBrowser } from './evidence'
+import { missingCategory } from './coverage'
 import {
   ShieldAlert,
   FilePenLine,
@@ -24,6 +25,7 @@ import {
 } from 'lucide-react'
 import {
   api,
+  categories,
   initial,
   message,
   num,
@@ -35,6 +37,7 @@ import {
   type Page,
   type Filter,
   type Kind,
+  type Report,
 } from './api'
 
 function PageJump({ page, go }: { page: Page; go: (index: number) => void }) {
@@ -113,6 +116,8 @@ function Star({ event, toggle }: { event: Entry; toggle: (e: Entry) => void }) {
 
 type Props = {
   page: Page
+  report: Report
+  coverage: () => void
   selected: Entry | undefined
   pick: (e: Entry) => void
   toggle: (e: Entry) => void
@@ -121,7 +126,18 @@ type Props = {
   filters: () => void
   reset: () => void
 }
-export function Events({ page, selected, pick, toggle, filter, update, filters, reset }: Props) {
+export function Events({
+  page,
+  report,
+  coverage,
+  selected,
+  pick,
+  toggle,
+  filter,
+  update,
+  filters,
+  reset,
+}: Props) {
   const [q, setQ] = useState(filter.Search)
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -153,6 +169,8 @@ export function Events({ page, selected, pick, toggle, filter, update, filters, 
     filter.Noted ||
     filter.ID
   )
+  const kind = categories.find((k) => k === filter.Kind)
+  const available = kind ? (report.CategoryCounts?.[kind] ?? 0) : report.Rows
   return (
     <section className="panel events">
       <div className="tools line">
@@ -293,11 +311,32 @@ export function Events({ page, selected, pick, toggle, filter, update, filters, 
           </tbody>
         </table>
         {!page.Events.length && (
-          <div className="empty">
-            <Search />
-            <b>No matching events</b>
-            <span>Try a wider time range or review coverage.</span>
-            <button onClick={reset}>Reset view</button>
+          <div className="empty event-empty" role="status">
+            <b>
+              {kind && !available
+                ? 'No ' + kind + ' events in this timeline'
+                : 'No events match these filters'}
+            </b>
+            <span>
+              {kind && !available
+                ? missingCategory(report, kind)
+                : available
+                  ? 'The current filters hide ' +
+                    num(available) +
+                    (kind ? ' ' + kind : '') +
+                    (available === 1 ? ' event.' : ' events.')
+                  : 'Review the sources, targets and time range in Coverage.'}
+            </span>
+            <div className="line">
+              {kind && available > 0 ? (
+                <button onClick={() => update({ ...initial, Kind: kind })}>Show all {kind} events</button>
+              ) : report.Rows > 0 ? (
+                <button onClick={reset}>Show entire timeline</button>
+              ) : null}
+              <button className="link" onClick={coverage}>
+                Review coverage
+              </button>
+            </div>
           </div>
         )}
       </div>

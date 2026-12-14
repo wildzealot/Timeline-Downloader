@@ -8,12 +8,16 @@ Build a timeline of Microsoft Defender XDR activity on Windows. Follow a device 
 
 A [Microsoft Store MSIX build](docs/STORE.md) is in preparation. There is no certified Store release yet. The GitHub preview below remains unsigned.
 
-**[Download Preview 2 for Windows x64 · ZIP with quick start](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.6.0-preview.2/Timeline-Downloader-windows-x64.zip)** · [Standalone EXE](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.6.0-preview.2/Timeline-Downloader.exe) · [SHA-256 checksums](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.6.0-preview.2/SHA256SUMS.txt) · [Release notes](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.6.0-preview.2)
+**[Download Preview 3 for Windows x64 · ZIP with quick start](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.6.0-preview.3/Timeline-Downloader-windows-x64.zip)** · [Standalone EXE](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.6.0-preview.3/Timeline-Downloader.exe) · [SHA-256 checksums](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.6.0-preview.3/SHA256SUMS.txt) · [Release notes](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.6.0-preview.3)
 
 > [!IMPORTANT]
-> **0.6.0 Preview 2 is unsigned.** Use it only if your organization permits it. If Windows blocks the app, give IT the [release notes and checksums](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.6.0-preview.2). If signing is required, see the [managed installation guide](docs/ADMIN.md#build-a-signed-managed-installer). Live customer approval, sign-in, scheduled runs and 180-day coverage still need [tenant validation](docs/VALIDATION.md).
+> **0.6.0 Preview 3 is unsigned.** Use it only if your organization permits it. If Windows blocks the app, give IT the [release notes and checksums](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.6.0-preview.3). If signing is required, see the [managed installation guide](docs/ADMIN.md#build-a-signed-managed-installer). Live customer approval, sign-in, scheduled runs and 180-day coverage still need [tenant validation](docs/VALIDATION.md).
 
-**Testing the new Entra setup?** Extract the ZIP, launch `Timeline-Downloader.exe` and choose **New collection → Continue with Windows**. If you need approval, choose **Ask IT for access**. [See the walkthrough](docs/PUBLISHER.md#analysts).
+**Only Process events?** Reopen your case and check **Coverage**. If Microsoft Graph limited the collection, choose **Connect and retry gaps** or **Retry gaps**. [Recover an incomplete timeline](#seeing-only-process-events)
+
+[Next builds · Threat hunting roadmap](docs/HUNTING-ROADMAP.md) tracks the ten planned upgrades and the checks for each.
+
+**Testing the Entra setup?** Extract the ZIP, launch `Timeline-Downloader.exe` and choose **New collection → Continue with Windows**. If you need approval, choose **Ask IT for access**. [See the walkthrough](docs/PUBLISHER.md#analysts).
 
 | What would you like to do? | Start here |
 | --- | --- |
@@ -42,6 +46,20 @@ Return to the example anytime with **Help & about → Open sample data**. Save y
 ## Open existing files
 
 Select **Import files** and choose related JSONL, NDJSON, CSV or TSV files together. Gzip is supported. This runs locally and replaces the active timeline. Open **Coverage** to check for skipped rows, missing timestamps and duplicate records. Keep the original files. See [formats and evidence handling](docs/REFERENCE.md#file-formats-and-data-handling).
+
+### Seeing only Process events?
+
+Open the original file or reopen the saved case in Preview 3. The app recalculates all seven categories from the stored records. Select **Coverage** next to **Export** and check **Events by category**.
+
+| What you see | What to do |
+| --- | --- |
+| Microsoft Graph limited the collection | Choose **Connect and retry gaps** or **Retry gaps** in Coverage. Use the same account and sign-in method. The app keeps verified records, requests missing intervals and displays the next automatic retry time if Graph asks it to wait. |
+| Coverage shows Network or File events but the timeline shows zero | Select that count in **Coverage**. This clears searches, record selections and date filters and opens that category. |
+| Only Process has records in an import | Check for skipped rows and excluded files. If the export was filtered, choose **Export → Entire timeline** in the original case or import related files together. |
+| You want to check Defender for missing activity | Save your case and choose **Coverage → Prepare full device collection**. Review the device names and UTC range, then choose **Check sources**. All seven device tables and alert evidence start selected. Starting collection opens a separate timeline. |
+| You reopened a live collection | Under **Coverage → Observed history by table**, check `DeviceNetworkEvents` and `DeviceFileEvents`. **Count unknown** means there was no successful count. Review failed and unqueried intervals. For tables omitted from the original request, use **New collection**. |
+
+Imported files appear by filename. A zero count describes the records in the case. It cannot establish whether other activity occurred. [How categories and source counts work](docs/REFERENCE.md#what-coverage-means)
 
 ## Check readiness
 
@@ -77,14 +95,14 @@ Your organization must allow the desktop app and its sign-in component, approve 
 | The app asks for two IDs | You're using the older public preview or an organization-owned build. Follow [organization-owned setup](docs/ENTRA.md). Use an existing approved registration if available. |
 | An organization-managed notice | Your IT team configured the app. Use your work account. |
 
-**Version check** · Preview 1 and Preview 2 share the Windows file version 0.6.0.0. In the public Preview 2 download, **Readiness → Entra registration** shows **Built in**. Microsoft has yet to verify the Entra publisher. Keep the original build and registration available for live updates to existing cases.
+**Version check** · Open **Help & about** and look for **Windows 0.6.0 Preview 3**. Windows file properties show 0.6.0.0 across these previews. In the public build, **Readiness → Entra registration** shows **Built in**. Microsoft has yet to verify the Entra publisher. Keep the original build and registration available for live updates to existing cases.
 
 Use one authorized test device with a known recent event. Save your current case first. The app connects to the Microsoft public cloud without private browsing, cookie copying or file transfers.
 
 1. Choose **New collection → Windows sign-in**. Enter the two IDs locally if prompted. Leave **Include Graph alert details and linked incidents** off for this first check.
 2. Select **Continue with Windows** and complete any Microsoft prompts. Check the account shown. If needed, disconnect and select **Choose a different work account**. Never paste passwords, cookies, tokens or client secrets into Timeline Downloader.
-3. Under **Devices**, enter the device's full DNS name or Defender device ID. Choose **Last 24 hours**. Clear **Include alert evidence**. Under **Activity tables**, select only a table with known activity, such as `DeviceProcessEvents`.
-4. Choose **Check sources**. Check the target, UTC interval, counts and observed dates. If they look right, select **Start collection**.
+3. Under **Devices**, enter the device's full DNS name or Defender device ID. Choose **Last 24 hours**. For a full device timeline, leave **Activity tables · 7 of 7 selected** and **Include alert evidence** on. If you select only `DeviceProcessEvents` for a limited access test, expect only process activity.
+4. Choose **Check sources**. Check the target, UTC interval, counts and observed dates. If just one table returned matches, the app flags it before collection. Review failed checks separately. If the results look right, select **Start collection**.
 5. Open **Coverage** and compare a known event with the same table and UTC interval in Defender. Use **Help & about → Disconnect** when finished.
 
 For user activity, enter a sign-in name or Entra object ID under **User accounts**. See [supported targets and tables](docs/REFERENCE.md#targets). If your organization approved **Default browser** sign-in, you can use a normal browser window with its [registered redirect](docs/ADMIN.md#configure-windows-sign-in).

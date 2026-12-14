@@ -34,6 +34,7 @@ type Client struct {
 	archive      *workspaceReader
 	native       windowsSession
 	review       *reviewedPlan
+	pace         huntingPace
 }
 
 type windowsSession interface {
@@ -181,7 +182,7 @@ func (c *Client) Query(ctx context.Context, kql string, from, to time.Time) ([][
 		case 413, 504:
 			return nil, errLimit
 		case 429:
-			return nil, errThrottled
+			return nil, &rateLimit{retryAfter: response.Header.Get("Retry-After")}
 		case 400:
 			var body struct{ Error struct{ Message string } }
 			_ = json.NewDecoder(response.Body).Decode(&body)

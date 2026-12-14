@@ -15,6 +15,7 @@ type reviewedPlan struct {
 	fingerprint           [32]byte
 	available, useArchive bool
 	gaps                  []timeline.Source
+	rows                  map[string]int
 }
 
 func fingerprint(s Scope) [32]byte {
@@ -23,11 +24,14 @@ func fingerprint(s Scope) [32]byte {
 }
 
 func rememberPlan(s Scope, p Plan) *reviewedPlan {
-	r := &reviewedPlan{fingerprint: fingerprint(s)}
+	r := &reviewedPlan{fingerprint: fingerprint(s), rows: make(map[string]int)}
 	for _, v := range p.Checks {
 		if v.Issue == "" {
 			r.available = true
 			r.useArchive = r.useArchive || v.Provider != hunting
+			if v.Provider == hunting {
+				r.rows[v.Table] += v.Rows
+			}
 		} else {
 			r.gaps = append(r.gaps, timeline.Source{Name: v.Table, Provider: v.Provider,
 				From: v.From, To: v.To, Issue: "Not run · " + v.Issue})

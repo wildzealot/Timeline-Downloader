@@ -1,5 +1,6 @@
 export const categories = ['Process', 'Network', 'File', 'Sign-in', 'Registry', 'Other', 'Alert'] as const
 export type Kind = (typeof categories)[number]
+type CategoryCounts = Partial<Record<Kind, number>>
 export type Entry = {
   ID: number
   Time: string
@@ -47,6 +48,7 @@ export type Inspection = {
   Assembly?: { Text: string; Notice: string; Records: number[] | null }
 }
 export type Report = {
+  CategoryCounts: CategoryCounts | null
   Comparison?: {
     Checked: string
     Matched: number
@@ -122,6 +124,7 @@ export const initial: Filter = {
   Size: 8,
 }
 export type Page = {
+  CategoryCounts: CategoryCounts
   Start: number
   End: number
   Step: number
@@ -269,6 +272,7 @@ interface Desktop {
   Plan(scope: Scope): Promise<Plan>
   Collect(scope: Scope, chooseDestination: boolean): Promise<Report>
   ImportFiles(): Promise<Report>
+  ImportedDevices(): Promise<string[]>
   Query(filter: Filter): Promise<Page>
   Raw(id: number): Promise<string>
   Inspect(id: number): Promise<Inspection>

@@ -47,13 +47,16 @@ export function HistoryByTable({
           return Number.isFinite(time) && time <= end ? Math.min(min, time) : min
         }, Infinity)
         const days = Math.floor((end - oldest) / day)
-        const failed = intervals.length - ok.length
+        const pending = intervals.filter((v) => v.Issue?.startsWith('Not run')).length
+        const failed = intervals.length - ok.length - pending
         const empty = ok.length - withRows.length
         const labels = (
           <>
             <span>
               {table}
-              <small>{num(withRows.reduce((n, i) => n + i.Rows, 0))} matches</small>
+              <small>
+                {ok.length ? num(withRows.reduce((n, i) => n + i.Rows, 0)) + ' matches' : 'Count unknown'}
+              </small>
             </span>
             <span>
               {Number.isFinite(oldest) ? (
@@ -75,6 +78,7 @@ export function HistoryByTable({
               <b>{withRows.length} with data</b>
               {empty > 0 && <small>{empty} empty</small>}
               {failed > 0 && <small className="bad">{failed} failed</small>}
+              {pending > 0 && <small className="bad">{pending} not run</small>}
             </span>
           </>
         )

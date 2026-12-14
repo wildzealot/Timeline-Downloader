@@ -89,7 +89,8 @@ func (c *Client) Reconcile(ctx context.Context, db *timeline.Store, progress tim
 			break
 		}
 	}
-	return compareCounts(ctx, scope, db, parts, c, archive, progress)
+	graph := &huntingSession{client: c, notify: progress}
+	return compareCounts(ctx, scope, db, parts, graph, archive, graph.progress)
 }
 
 func serviceCounts(ctx context.Context, reader Reader, s Scope, p comparisonPart) (map[int64]int, error) {

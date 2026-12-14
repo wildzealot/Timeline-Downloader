@@ -121,6 +121,9 @@ func (s *Store) Load(ctx context.Context, path string) error {
 		})
 	})
 	if err == nil {
+		// Rebuild counts from the verified records even for older cases
+		// with missing or outdated classifications in their headers.
+		h.Info.CategoryCounts = s.Info.CategoryCounts
 		s.Info, s.Work = h.Info, h.Work
 		if s.Work.Searches == nil {
 			s.Work.Searches = map[string]Filter{}

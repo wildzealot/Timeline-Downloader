@@ -62,12 +62,12 @@ Microsoft requires [administrator consent for this delegated permission](https:/
 
 1. Check your internal software policy and approved application catalog. If your organization uses [Intune Company Portal](https://learn.microsoft.com/en-us/intune/intune-service/user-help/install-apps-cpapp-windows), open **Company Portal → Apps** and search for Timeline Downloader.
 2. If signed software is required, ask for a [managed installer](ADMIN.md#build-a-signed-managed-installer). For the public download, confirm that approval covers this **unsigned preview**, including `Timeline-Downloader.exe` and the bundled `Timeline.SignIn.exe`. Approval for a managed version may be limited to that version.
-3. If a download is authorized, compare its SHA-256 with the [release checksums](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.6.0-preview.2/SHA256SUMS.txt) using the [verification instructions](ADMIN.md#configure-windows-sign-in). Checking the file does not require launching it.
+3. If a download is authorized, compare its SHA-256 with the [release checksums](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.6.0-preview.3/SHA256SUMS.txt) using the [verification instructions](ADMIN.md#configure-windows-sign-in). Checking the file does not require launching it.
 4. If policy is unclear or Windows blocks either file, ask endpoint support. Keep the controls enabled. A missing catalog entry alone does not prove a ban. A successful launch alone does not prove approval.
 
 ## Understand an access message
 
-For an approved pilot, leave optional Graph alert details off. Use **New collection → Windows sign-in → Last 24 hours**, select one known table and clear **Include alert evidence**. Choose **Check sources**. Confirm the test target and scope before collecting.
+For a limited access test, leave optional Graph alert details off. Use **New collection → Windows sign-in → Last 24 hours**, select one known table and clear **Include alert evidence**. Choose **Check sources**. Confirm the test target and scope before collecting. This test omits every other table. For a full device timeline, keep all seven device tables and alert evidence selected.
 
 ![Simulated Windows sign-in approval message with required access, checks and a copyable IT request](images/access-guidance.png)
 

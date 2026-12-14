@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -26,6 +27,12 @@ func TestSimulatedHistoryRoundTrip(t *testing.T) {
 }
 
 func testHistory(t *testing.T, variant string, days int) {
+	// Each simulated customer has an independent clock. Advance through
+	// paced requests without real-world waits for 362 history scenarios.
+	synctest.Test(t, func(t *testing.T) { checkHistory(t, variant, days) })
+}
+
+func checkHistory(t *testing.T, variant string, days int) {
 	// One observation per day. The clock moves between scope selection
 	// and review, so an exact whole-day check can initially be rejected.
 	m := &reviewSession{}
