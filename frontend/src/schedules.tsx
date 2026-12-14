@@ -108,6 +108,12 @@ export function Schedules({ report, book, connected, details, open, foreground, 
               {item.State === 'Scheduled' ? ' · ' + num(item.Added) + ' events added' : ''}
             </small>
           )}
+          {item.State === 'Scheduled' && item.Last > 0 && (
+            <p>
+              {num(item.NewFindings)} new {item.NewFindings === 1 ? 'finding' : 'findings'} in the last
+              update. Open the latest case and select Threat Hunting to review.
+            </p>
+          )}
           {item.Message && (
             <>
               <p className="bad">{issueSummary(item.Message)}</p>
@@ -184,8 +190,9 @@ export function Schedules({ report, book, connected, details, open, foreground, 
             ingestion. Very late events may be missed.
           </p>
           <p>
-            Later edits to your open investigation stay separate. Stop the schedule before moving the
-            executable or upgrading the installation.
+            Each successful update checks for new findings. Choose notification categories in Threat Hunting
+            before scheduling. Later edits to your open investigation stay separate. Stop the schedule before
+            moving the executable or upgrading the installation.
           </p>
           <div className="actions">
             <button type="button" onClick={() => setPlan(false)}>

@@ -57,7 +57,7 @@
     },
     "Windows component": {
       "need": "An interactive Windows desktop where both Timeline-Downloader.exe and the bundled Timeline.SignIn.exe are permitted.",
-      "check": "Verify that the complete preview is approved for this computer. Keep organizational security settings in place.",
+      "check": "Verify that the complete application is approved for this computer. Keep organizational security settings in place.",
       "ask": "Ask endpoint support to review both executables and Windows Web Account Manager availability."
     },
     "Local files": {

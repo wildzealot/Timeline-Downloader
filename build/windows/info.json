@@ -1,6 +1,5 @@
 {
 	"fixed": {
-		"flags": "Prerelease",
 		"file_version": "{{.Info.ProductVersion}}.0",
 		"product_version": "{{.Info.ProductVersion}}.0"
 	},

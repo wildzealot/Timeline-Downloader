@@ -1,55 +1,105 @@
-[Timeline Downloader](../README.md) / Build plan
+[Timeline Downloader](../README.md) / Threat Hunting
 
-# Threat hunting build plan
+# Investigate a case with Threat Hunting
 
-Coverage comes first. A hunt that relies on missing network events must explain the gap before an analyst interprets an empty result. The ten upgrades below are planned work. Preview 3 focuses on collecting, recovering and inspecting the underlying data.
+Open **Threat Hunting** after collecting, importing or reopening a case. Local analysis runs automatically, including after recovered intervals are added. It uses the entire case even when Timeline has an active filter. A finding is a reason to investigate. A quiet list can mean the required data was unavailable.
 
-## First verify collection recovery
+## Try it with the built-in sample
 
-- [x] Retry the exact Graph hunting request after a rate limit. Display the retry time, support cancellation and preserve verified intervals.
-- [x] Distinguish skipped windows, failed queries, empty results and category filters. Recalculate categories when reopening cases.
-- [x] Exercise a process-only case with a simulated interruption, recover missing tables and retain the original analyst note without collecting verified processes again.
-- [ ] [Verify recovery in an authorized live case](VALIDATION.md#verify-incomplete-collection-recovery). Record the before and after totals, unresolved intervals and source comparison. Keep customer records out of public issues.
+1. Choose **Findings → New task action changed**. Open the two numbered events and compare the arguments in **Event details**. Return through **Threat Hunting**.
+2. Open **Indicators** and paste `portal.example.test`. Choose **Add and match**, then open event **#808**.
+3. Choose **Trace activity**. Follow the recorded process link to **#807**. Select **Connections** to restrict the network view to that process.
+4. Mark a finding **Expected**. Switch the status filter to **Expected** and restore it. **Save case** keeps review decisions and indicators in the encrypted case.
 
-## Next build
+## Start with coverage
 
-These four tasks can run against local cases. They require no new Microsoft permissions for existing evidence.
+If a saved live case contains only Process, open **Coverage**. Choose **Connect and retry gaps** or **Retry gaps** when offered. Use the original account, sign-in method and Windows profile. Verified intervals stay in place while the collector retries missing ones. The app waits through temporary rate limits and can be paused. A table never selected for collection needs a new collection. A file import contains only the records in the supplied files.
 
-### 1. Guided hunting playbooks
+After recovery, compare the categories, UTC dates, targets and unresolved intervals against the authorized source. [Live recovery checklist](VALIDATION.md#verify-incomplete-collection-recovery)
 
-- [ ] Add a **Threat Hunting** workspace with a small library of read-only investigations. Start with process ancestry, scheduled task changes, sign-in activity and network activity associated with a selected process.
-- [ ] Show the required sources, available time ranges, missing fields and affected devices before running. Link each result to the original timeline record.
-- [ ] Test the same playbook with complete data, a filter hiding records, and a missing table. Only the first two can support a complete assessment.
+## 1. Guided hunts
 
-### 2. Bulk indicator matching
+Open **Guided hunts**. Review the required tables and fields, the dates actually observed, affected device count, example devices and source gaps. Open a hunt to filter its results and inspect any numbered event.
 
-- [ ] Accept a pasted list or a local CSV of IP addresses, hostnames, URLs and file hashes. Normalize and validate each entry, retain its source and explain rejected values.
-- [ ] Match typed fields across the whole case, including records outside the visible page. Separate a file hash from the digest of the evidence record itself.
-- [ ] Verify exact matches and near misses, duplicate indicators, absent fields and reloaded cases. Export matched records with indicator, device, account and time.
+| Hunt | Check |
+| --- | --- |
+| Process ancestry | Inspect the image, parent and verified links. Select **Connections** for a single process. |
+| Scheduled task changes | Open the task name and action, then inspect the complete command, script and run-as account where recorded. |
+| Sign-in activity | Review explicit outcomes, device, account and available sign-in details. Missing outcomes remain unknown. |
+| Process connections | Review destinations and follow verified initiating processes. Missing stable identifiers can prevent a link even when connection records exist. |
 
-### 3. Automated suspicious behavior detection
+## 2. Bulk indicator matching
 
-- [ ] Run versioned, explainable rules after import, collection and recovery. Start with combinations of recorded activities, including new scheduled tasks and changes in process ancestry.
-- [ ] Show the supporting event IDs, conditions and any missing evidence. Let analysts dismiss expected activity and review why a rule matched.
-- [ ] Test known benign and suspicious synthetic cases. Reprocessing a case should preserve analyst decisions and avoid duplicate findings.
+Paste one entry per line or use **Open CSV**. Accepted values include IPv4, IPv6, fully qualified hostnames, HTTP(S) URLs and hexadecimal MD5, SHA1 and SHA256 file hashes. Use ASCII or punycode hostnames. Each upload can contain up to 2 MiB. A case can hold 10,000 source entries.
 
-### 4. Risk-based prioritization
+The matcher checks typed fields in every category. It canonicalizes addresses and hostnames, normalizes default URL ports, preserves path and query case and compares complete values. It can match the host of a URL. It ignores substrings in descriptions, the evidence integrity digest and exact repeats within a category.
 
-- [ ] Group related findings and sort them using visible factors such as Defender severity, indicator reliability and corroborating evidence. Show confidence separately.
-- [ ] Include a reason for the priority, source coverage and the next suggested check. Keep analyst dispositions in the encrypted case.
-- [ ] Verify stable ordering and make sure missing data cannot produce a clean verdict.
+Check the rejected entry count and line explanations. Use **Sources** to inspect the original value and provenance. **Export all matches** writes a plain CSV with a row for each match and source, including the event ID, time, field, device and account. Protect this file like the original evidence.
 
-## Then add context and automation
+## 3. Automatic behavior rules
 
-| Order | Upgrade | First deliverable and acceptance check |
-| --- | --- | --- |
-| 5 | MITRE ATT&CK mapping | The app already displays techniques supplied with alerts. Add reviewed technique IDs to local rules using a versioned [ATT&CK dataset](https://attack.mitre.org/resources/attack-data-and-tools/). Show whether Microsoft or a local rule supplied each mapping. |
-| 6 | Automated attack chain reconstruction | Link events by supported process, device, account and alert identifiers. Keep time-only associations visually distinct. Test reused process IDs, missing parents, unrelated concurrent activity and incomplete intervals. |
-| 7 | Statistical anomaly detection | Compare rates and first-seen activity against a relevant device or account history. Require comparable coverage and enough observations. Show the baseline or explain why one is unavailable. |
-| 8 | Scheduled hunting with notifications | Reuse encrypted Windows schedules to run selected hunts after successful updates. Notify locally about new findings and incomplete runs. Test repeated updates, sign-in expiration and duplicate suppression. External delivery requires approved integration settings. |
-| 9 | Threat intelligence enrichment | Start with local, dated indicator feeds. Show provenance, freshness and conflicting assessments. Online providers are optional and require explicit configuration and an explanation of what leaves the device. |
-| 10 | Custom KQL editor | Add a separate expert view for authorized, read-only [Graph hunting queries](https://learn.microsoft.com/en-us/graph/api/security-security-runhuntingquery?view=graph-rest-1.0). Preview the query, time range and scope. Preserve the query and returned schema separately from normal collection coverage. Test denied tables, partial results, cancellation and rate limits. |
+| Rule | Required observation |
+| --- | --- |
+| SIGNIN-01 v1 | Three failures followed by a success for the same known account and device within ten minutes. |
+| TASK-01 v1 | A new named task has a different recorded action on the same device within 24 hours. |
+| PARENT-01 v1 | Two launches of the same image name on one device have different recorded parent names within 24 hours. This can be routine. |
 
-## Definition of done for every hunt
+A repeated record cannot create a new sequence. Missing records can hide an intervening action. Compare timestamps, command lines and change records before deciding.
 
-An analyst can reproduce a finding from the saved case, inspect the underlying events and distinguish direct evidence from inference. Every result states the scope, relevant gaps and rule version. An unavailable source must never be presented as evidence of no activity.
+## 4. Priority and analyst review
+
+Priority is a triage score. High starts at 70, medium at 40. **Why this priority** shows the factors. Defender severity contributes to alert priority. Exact indicator type and local assessments affect match priority. Multiple event sources add 10 points. Confidence describes the strength of the match, independently of intent.
+
+Alerts group by alert ID. Indicator hits group by value and device. Numbered evidence buttons show up to 25 supporting records per finding. Use **Indicators** or **Alerts & incidents** for larger groups. Choose **Investigate**, **Mark expected** or **Restore finding**. Save the case to keep your changes. A new rule version can produce a new review decision.
+
+## 5. ATT&CK references
+
+Microsoft-supplied alert techniques carry the **Microsoft** label. Local rules reference a reviewed subset of [Enterprise ATT&CK v19.2](https://attack.mitre.org/resources/versions/). The task rule points to [T1053.005 Scheduled Task](https://attack.mitre.org/techniques/T1053/005/). A sign-in sequence can prompt review of [T1078 Valid Accounts](https://attack.mitre.org/techniques/T1078/). Neither mapping establishes malicious intent. Other rules omit technique IDs when the observation is too general.
+
+## 6. Activity chains
+
+Choose **Trace activity** in Event details, Findings or a guided hunt. Solid lines mark recorded process or alert links. Process links require a stable ID and matching device, an unambiguous process record, consistent available PID and image, and compatible timestamps. Reused numeric PIDs cannot establish a link.
+
+Dashed rows show context. The same device and account within 15 minutes is a candidate association. Other activity within one minute on the same device is labeled **Time only**. Context never creates the next link in a chain. Missing sources can leave a chain incomplete.
+
+## 7. Network baseline
+
+NET-01 v1 uses the latest eight complete UTC days ending at the case's last midnight. The network table must have continuous verified windows from one provider. A device needs at least five observations on each of the preceding seven days and activity on the comparison day. Imports cannot establish continuous collection.
+
+The rule compares daily counts and destinations. It flags volume at least twice the historical mean and at least three standard deviations above it, or five or more contacts with a destination absent during the seven reference days. The finding includes the counts, comparison day and example evidence. The workspace explains unavailable baselines.
+
+## 8. Scheduled hunts and notices
+
+Choose **Schedules** in Threat Hunting. Select the finding categories for local notices, then choose **Manage Windows schedules**. Create a schedule from a complete live case with Windows sign-in. The encrypted scheduled copy keeps its own indicators and decisions. Recreate the schedule to apply later edits.
+
+Successful updates compare findings against the previous snapshot. Expected and previously seen findings in that comparison are excluded. A failed update preserves the previous snapshot and pauses the schedule. Notices appear inside the app when it is next active. Review **Investigations → Open latest** for details. No external notification service is required.
+
+## 9. Local threat intelligence
+
+A dated feed can use these CSV columns. Only the indicator is required.
+
+```csv
+Indicator,Source,Date,Assessment
+portal.example.test,Training feed,2026-06-18,suspicious
+portal.example.test,Approved services,2026-06-18,benign
+```
+
+Use a UTC date in YYYY-MM-DD format and an assessment of `malicious`, `suspicious`, `benign` or `unknown`. The app retains differing source entries, flags conflicting benign and adverse assessments and labels feeds older than 30 days. Repeated imports of the same normalized entry, source, date and assessment are deduplicated. No indicator is sent to an online reputation provider.
+
+## 10. Expert KQL
+
+Open a Microsoft Graph case. **Expert KQL** uses the [read-only Microsoft Graph hunting endpoint](https://learn.microsoft.com/en-us/graph/api/security-security-runhuntingquery?view=graph-rest-1.0) with the case's approved targets and the connected account. Select up to seven days inside the case, in UTC. Pick one collected table and enter a query such as
+
+```kusto
+DeviceProcessEvents
+| summarize count() by FileName
+| order by count_ desc
+```
+
+The editor supports simple field comparisons with literal values, projection, count summaries, sorting and take. It excludes additional tables, unrelated operations and multiple statements. **Review query** shows the exact target and time filters. Only **Run on Microsoft Graph** sends the reviewed query. Check that all entered values are permitted to leave the PC.
+
+The app retains the last successful query, returned schema and up to 100 rows, subject to a 2 MiB result limit. A 101st row triggers a visible limit warning. A service-reported partial response, missing schema, denial or cancellation leaves the previous result in place. Expert output is kept separate from the original evidence, coverage counts and recovery. Save the encrypted case to retain it.
+
+## Verification status
+
+These ten capabilities are implemented in 0.7.0. Local checks use synthetic records and simulated service responses. [Authorized tenant validation](VALIDATION.md) covers live sign-in, permissions, actual retention, service responses, recovery and Windows deployment. The public executable is unsigned.

@@ -10,7 +10,7 @@ Use **Automatic · Microsoft Graph** with your own approved work sign-in. Start 
 
 An analyst who sees 43 days of process activity and 14 days of sign-ins has evidence of those events. The app cannot infer either table's retention policy from that result. Run a fresh check when changing account, device, table or dates. You can use the app without creating an Azure destination.
 
-In builds after Preview 1, a moving cutoff can split a download or comparison during the run. For example, if the oldest two days of a seven-day request have become inaccessible, the app tries to keep the newer five days. Check the exact times under **Coverage**. The app leaves any unresolved part of the boundary minute in the gap. **Retry gaps** skips dates already saved successfully. [How the app checks the cutoff](REFERENCE.md#what-coverage-means).
+A moving cutoff can split a download or comparison during the run. For example, if the oldest two days of a seven-day request have become inaccessible, the app tries to keep the newer five days. Check the exact times under **Coverage**. The app leaves any unresolved part of the boundary minute in the gap. **Retry gaps** skips dates already saved successfully. [How the app checks the cutoff](REFERENCE.md#what-coverage-means).
 
 ## What to verify in Defender
 
@@ -27,7 +27,7 @@ Use a work account with existing read access. Keep your organization’s targets
 | --- | --- |
 | Device timeline in the portal | [Defender retention](https://learn.microsoft.com/en-us/defender-xdr/data-privacy) can extend to 180 days. The [published endpoint API list](https://learn.microsoft.com/en-us/defender-endpoint/api/exposed-apis-list) does not document an equivalent full device timeline download. |
 | Advanced hunting | [Microsoft documents](https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-overview) a usual 30-day range and up to 90 days for eligible data. Timeline Downloader checks the selected dates using [Microsoft Graph](https://learn.microsoft.com/en-us/graph/api/security-security-runhuntingquery?view=graph-rest-1.0). |
-| Existing stream and retained archive | Defender can send selected events directly to Azure Storage or Event Hubs without Sentinel. This preview has no direct reader for those destinations. A future connector would need approved read access, validated event mappings and agreement on costs. |
+| Existing stream and retained archive | Defender can send selected events directly to Azure Storage or Event Hubs without Sentinel. This release has no direct reader for those destinations. A future connector would need approved read access, validated event mappings and agreement on costs. |
 | Local snapshots | Earlier automatic collections can retain historical events for later investigation under the original Windows account. The app cannot recreate an event it never collected after all accessible sources have lost it. |
 
 Microsoft describes streaming new events to a destination. Its documentation does not promise a retroactive copy of the previous 180 days. A new stream should be treated as future collection. Provisioning or changing destinations requires organizational approval and can incur charges.

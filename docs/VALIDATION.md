@@ -2,9 +2,9 @@
 
 # Live tenant validation
 
-**Status for 0.6.0 Preview 3** · Local tests covered import, encrypted case reopening, category filters, and simulated Microsoft Graph throttling and recovery. A live customer retry, consent, analyst sign-in, a trusted managed installation, live scheduled collection and 180-day coverage still need independent testing.
+**Status for 0.7.0** · Local tests covered import, encrypted case reopening, category filters, and simulated Microsoft Graph throttling and recovery. A live customer retry, consent, analyst sign-in, a trusted managed installation, live scheduled collection and 180-day coverage still need independent testing.
 
-**After Preview 1**, Windows Task Scheduler successfully ran a temporary task with synthetic events in a separate process. Live silent sign-in and scheduled collection from Microsoft still require an authorized pilot. See [offline checks](#what-was-tested-offline) for the exact scope.
+Windows Task Scheduler successfully ran a temporary task with synthetic events in a separate process. Live silent sign-in and scheduled collection from Microsoft still require an authorized pilot. See [offline checks](#what-was-tested-offline) for the exact scope.
 
 Use this checklist on an authorized Windows workstation. You can complete it without sending the project maintainers tenant access, identifiers or raw data. Check sign-in, read access and historical coverage separately.
 
@@ -12,7 +12,7 @@ Use this checklist on an authorized Windows workstation. You can complete it wit
 
 Use the [five work account checks](CHECK-ACCESS.md) to separate what you can verify yourself from what needs an owner’s approval.
 
-- [ ] For a managed deployment, verify the approved package signer, version and hash against IT's internal record. Check the ID fields are replaced by an organization-managed notice. For the public download, verify that your organization approves the [unsigned preview](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.6.0-preview.3) and its sign-in component. Compare the executable with the [published checksum](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.6.0-preview.3/SHA256SUMS.txt). Leave normal browser and sign-in policies in place.
+- [ ] For a managed deployment, verify the approved package signer, version and hash against IT's internal record. Check the ID fields are replaced by an organization-managed notice. For the public download, verify that your organization approves the [unsigned release](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.7.0) and its sign-in component. Compare the executable with the [published checksum](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.7.0/SHA256SUMS.txt). Leave normal browser and sign-in policies in place.
 - [ ] For a [shared registration](PUBLISHER.md), confirm **Readiness → Built in** and no ID fields. In an authorized pilot directory verify the pre-approval experience, the scoped IT request and the consent screen in **Set up my organization**. Only an authorized administrator should approve. Verify the expected enterprise app, permissions and user assignment in Entra. Then sign in separately as an analyst. Verify denial and revocation in a dedicated test environment without disturbing production grants. Repeat in a second authorized organization.
 - [ ] For an organization-owned build, confirm that the [desktop registration and delegated consent](ADMIN.md#configure-windows-sign-in) already exist. If prompted, enter the two IDs locally. If these are missing, use the [internal request](ADMIN.md#request-for-it).
 - [ ] Choose one authorized test device or account. Find one event in a table you can independently read in Defender, preferably within the past 24 hours. Record its UTC time, action and target in your approved internal notes.
@@ -96,19 +96,28 @@ Sanitized error code, if any
 
 A passing run applies only to the tested tenant, data sources, tables and dates. It cannot establish parity with every event visible in the Defender portal.
 
+## Validate the hunting workspace
+
+1. Open the same recovered case on the original Windows profile. Check **Threat Hunting → Guided hunts** against Coverage. Confirm network links only for events with matching stable process identifiers. Check at least one file or network record that was absent before recovery.
+2. Compare a known local indicator with an authorized Defender record. Verify its field, time and source. Mark one finding expected, save the encrypted case, reopen it and restore the finding.
+3. If permitted, use **Expert KQL** on a selected table for one hour. Review the generated target filter. Compare the count with the same query and dates in Microsoft. Confirm that the result leaves the case event count unchanged.
+4. For a Windows schedule, observe the next update, the new finding count and the message on reopening. Verify scheduled access with the approved account. Do not assume the test account has access to all sources.
+
 ## What was tested offline
+
+The 0.7.0 tests cover process-only recovery into guided hunts, stable process links, local rule evidence, source attribution, indicator near misses, CSV safety, saved review decisions, comparable network baselines, repeat notifications and simulated Graph responses for the query editor. The [hunting guide](HUNTING-ROADMAP.md) lists the rule thresholds and limits.
 
 The following checks used synthetic data on a Windows x64 development machine. They establish local behavior only.
 
 | Check | Observed result |
 | --- | --- |
-| Variable hunting limits after Preview 1 | All 180 integer limits from 1 through 180 days passed twice. One set held access fixed during collection. The second moved the cutoff before transfer and again before comparison. Each simulation checked the available events, reopened an encrypted case, retried after restoring access and accounted for all 180 saved observations without duplicates. Unavailable periods stayed distinct from count differences. |
-| Moving cutoff after Preview 1 | A simulated seven-day window became partly unavailable before the count or between the count and download. Both runs kept the two accessible events. Retrying only the gap recovered the other two. A separate comparison kept two matches and reported the older saved event as unavailable. These tests use synthetic data. |
+| Variable hunting limits in earlier builds | All 180 integer limits from 1 through 180 days passed twice. One set held access fixed during collection. The second moved the cutoff before transfer and again before comparison. Each simulation checked the available events, reopened an encrypted case, retried after restoring access and accounted for all 180 saved observations without duplicates. Unavailable periods stayed distinct from count differences. |
+| Moving cutoff in earlier builds | A simulated seven-day window became partly unavailable before the count or between the count and download. Both runs kept the two accessible events. Retrying only the gap recovered the other two. A separate comparison kept two matches and reported the older saved event as unavailable. These tests use synthetic data. |
 | Simultaneous table checks | Two simulated users each checked six tables with different limits, including an empty table and a denied table. A five-minute delay and ten seconds of clock drift left all expected daily observations visible. |
 | 180-day recovery | An event per day was recovered across 27 download windows. With 90 days temporarily denied, retry filled only the gap and the reopened case had 180 events and zero duplicates. An empty older period stayed empty. |
 | Daily comparison | Two offsetting daily differences were identified despite matching overall totals. Source errors were reported separately. |
-| Reconnecting after Preview 1 | Synthetic Windows and browser identities exercised the original method, directory and account checks. A mismatched account could still read saved events. The app blocked updates, schedule creation and comparison. |
-| Windows schedule after Preview 1 | A real clock trigger launched the test binary as the signed-in user. The separate process added one synthetic event to an encrypted copy, preserved the original and kept the notes. Stopping the schedule removed the task and left the copy readable. Separate tests repaired stale status after an interrupted save and rejected changed targets. |
+| Reconnecting in earlier builds | Synthetic Windows and browser identities exercised the original method, directory and account checks. A mismatched account could still read saved events. The app blocked updates, schedule creation and comparison. |
+| Windows schedule in earlier builds | A real clock trigger launched the test binary as the signed-in user. The separate process added one synthetic event to an encrypted copy, preserved the original and kept the notes. Stopping the schedule removed the task and left the copy readable. Separate tests repaired stale status after an interrupted save and rejected changed targets. |
 | Managed package | Windows SDK packed and unpacked two version fixtures using the same current binaries. Hashes, version ordering, publisher changes and clean extraction were checked. With simulated installation and signature metadata, the check detected a wrong MSIX digest and independent changes to each installed executable. No package was signed or installed. |
 | Two million events | In one 75.75-second run, the first histogram and page took 1.00 seconds, text search took 1.13 seconds, encrypted save took 4.33 seconds and reopen took 32.57 seconds. The copy was about 114 MiB. Peak sampled process memory was about 2.22 GiB. |
 

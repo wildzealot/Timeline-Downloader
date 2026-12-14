@@ -19,7 +19,7 @@ The steps below apply to organizations using their own registration. To build th
 | Authority to manage Entra applications | **New collection → Register Timeline Downloader** or [automated setup](#automated-setup-for-administrators) |
 | An organization-managed installation | Confirm the account and continue. IT supplies the registration. |
 
-If you see the ID fields immediately, use **Setup options and IT help** to return to the choices. In **0.6.0 Preview 1**, the guided screen is unavailable. Use the [request for IT](ADMIN.md#request-for-it) and enter the two IDs separately.
+If you see the ID fields immediately, use **Setup options and IT help** to return to the choices. On older versions without guided setup, use the [request for IT](ADMIN.md#request-for-it) and enter the two IDs separately.
 
 ### For analysts
 

@@ -2,7 +2,7 @@
 
 # Sign in with a work account across organizations
 
-**[Download 0.6.0 Preview 3 for Windows](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.6.0-preview.3)** · This unsigned pilot includes the shared application ID. Look for **Built in** under **Readiness → Entra registration**. Preview 1 uses the [organization-owned setup](ENTRA.md).
+**[Download 0.7.0 for Windows](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.7.0)** · This unsigned pilot includes the shared application ID. Look for **Built in** under **Readiness → Entra registration**. For private registrations, use the [organization-owned setup](ENTRA.md).
 
 The publisher registered Timeline Downloader once. When an authorized administrator approves access in a customer directory, Microsoft creates the local enterprise application if needed. Your organization controls permissions and assignment. [How multitenant consent works](https://learn.microsoft.com/en-us/entra/identity-platform/howto-convert-app-to-be-multi-tenant).
 

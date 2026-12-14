@@ -25,6 +25,8 @@ type DailyStatus struct {
 	ID, Name, At, State, Message string
 	Through, Last                int64
 	Added                        int
+	NewFindings                  int
+	TotalFindings                int
 }
 type dailyJob struct {
 	DailyStatus
@@ -336,6 +338,7 @@ func (j dailyJob) matchesIncrement(req defender.Scope) bool {
 }
 
 func (j *dailyJob) advance(dir string, through int64, added int) error {
+	j.TotalFindings += j.NewFindings
 	j.Added, j.Through, j.Last, j.Message = added, through, through+ingestionDelay.Milliseconds(), ""
 	return j.save(dir)
 }
@@ -412,6 +415,7 @@ func executeJob(dir, id string, now time.Time, update updateFn) error {
 		if err != nil {
 			return stop("Could not verify the last saved interval. Review the encrypted case.")
 		}
+		j.NewFindings = db.Work.LastHuntCount
 		if err := j.advance(dir, req.To, added); err != nil {
 			return err
 		}
@@ -427,6 +431,10 @@ func executeJob(dir, id string, now time.Time, update updateFn) error {
 	if j.paused(dir) {
 		return nil
 	}
+	if err = db.AnalyzeHunts(ctx); err != nil {
+		return stop("Could not analyze the saved snapshot. The previous snapshot was kept.")
+	}
+	before := db.HuntKeys()
 	if err = update(ctx, j.Identity, next, db); err != nil {
 		if ctx.Err() != nil {
 			return stop("The update stopped before completion. The previous snapshot was kept.")
@@ -445,8 +453,28 @@ func executeJob(dir, id string, now time.Time, update updateFn) error {
 	if j.paused(dir) || ctx.Err() != nil {
 		return nil
 	}
+	if err = db.AnalyzeHunts(ctx); err != nil {
+		return stop("Could not finish the scheduled hunts. The previous snapshot was kept.")
+	}
+	db.Work.LastHuntCount = newHuntCount(before, db.HuntKeys())
 	if db.Save(ctx, path) != nil {
 		return stop("Could not save the update. Check free space and Windows profile access.")
 	}
+	j.NewFindings = db.Work.LastHuntCount
 	return j.advance(dir, next.To, db.Info.Rows-previous)
+}
+
+func newHuntCount(before, after []string) int {
+	known := make(map[string]bool, len(before))
+	for _, id := range before {
+		known[id] = true
+	}
+	n := 0
+	for _, id := range after {
+		if !known[id] {
+			n++
+			known[id] = true
+		}
+	}
+	return n
 }

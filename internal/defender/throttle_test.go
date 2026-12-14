@@ -136,6 +136,13 @@ func TestHuntingRetryGapsFromProcessOnlyCase(t *testing.T) {
 		if db.Info.Issues != 13 {
 			t.Fatal(db.Info.Issues)
 		}
+		if err := db.AnalyzeHunts(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		initial := db.Hunts(timeline.HuntQuery{Tab: "network"})
+		if initial.Count != 0 || initial.Books[3].Issues != 2 {
+			t.Fatal("missing hunt gaps", initial.Books)
+		}
 		sent := map[string]int{}
 		session.transport = func(req *http.Request) (*http.Response, error) {
 			var body map[string]string
@@ -164,6 +171,13 @@ func TestHuntingRetryGapsFromProcessOnlyCase(t *testing.T) {
 		}
 		if db.Info.Issues != 0 || db.Info.Rows != 13 || len(sent) != 12 || sent["DeviceNetworkEvents"] != 3 || db.Info.Paused || len(db.Info.CategoryCounts) != 7 {
 			t.Fatal(sent, db.Info)
+		}
+		if err := db.AnalyzeHunts(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		recovered := db.Hunts(timeline.HuntQuery{Tab: "network"})
+		if recovered.Count != 1 || recovered.Books[3].Issues != 0 || recovered.Books[2].Count == 0 {
+			t.Fatal("hunt lost recovered tables", recovered.Books)
 		}
 		p, err := db.Query(t.Context(), timeline.Filter{Kind: "Process", Size: 2})
 		if err != nil || p.Total != 1 || p.Events[0].Note != "analyst note" {

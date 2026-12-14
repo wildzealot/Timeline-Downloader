@@ -21,11 +21,11 @@ For additional context, enable **Include Graph alert details and linked incident
 
 A red diamond on the timeline marks alert evidence. The **By incident** view groups alerts with an incident ID in the source. **Surrounding activity** shows 15 minutes on either side of the selected time across devices. Time proximity alone does not establish a relationship.
 
-**Entities → Processes** shows up to 1,000 matches at a time. Use search to narrow the results. Builds after Preview 1 verify parent links against the full case. Both records must be visible for the tree to indent a child under its parent.
+**Entities → Processes** shows up to 1,000 matches at a time. Use search to narrow the results. The app verifies parent links against the full case. Both records must be visible for the tree to indent a child under its parent.
 
 ## Event details
 
-In builds after Preview 1, select a row in **Timeline**. **Overview** groups the recorded facts. **Fields** searches names, source paths and values in the selected record, including supported JSON inside `AdditionalFields` and `EventData`. **Raw JSON** shows the original event. The viewer works locally on the current case. It needs no additional Microsoft permissions.
+Select a row in **Timeline**. **Overview** groups the recorded facts. **Fields** searches names, source paths and values in the selected record, including supported JSON inside `AdditionalFields` and `EventData`. **Raw JSON** shows the original event. The viewer works locally on the current case. It needs no additional Microsoft permissions.
 
 ### Try the sample
 
@@ -49,7 +49,7 @@ Commands and scripts are displayed as plain text. **Copy** copies the recorded t
 
 ## Scheduled task details
 
-In builds after Preview 1, open **Timeline**, press **Ctrl+F** and search for `scheduled task`. You can also search for a task name, executable path or script filename. For live collection, include the device and **DeviceEvents** in your selection. The app reads fields already present in the event, including [Defender’s AdditionalFields](https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-deviceevents-table). Reopening an older encrypted case rebuilds the display from its original records.
+Open **Timeline**, press **Ctrl+F** and search for `scheduled task`. You can also search for a task name, executable path or script filename. For live collection, include the device and **DeviceEvents** in your selection. The app reads fields already present in the event, including [Defender’s AdditionalFields](https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-deviceevents-table). Reopening an older encrypted case rebuilds the display from its original records.
 
 1. In the sample, select **\\Contoso\\Inventory report**. The row previews the program and script filename. **Overview** shows the full executable path, arguments with their original quoting, working directory and run-as account when present. Multiple actions appear in definition order.
 2. Select the **FIN-024** event at **23:18:56 UTC**. Its description is **Daily sync** and its initiating process is `explorer.exe`. Neither field identifies the scheduled program. The viewer marks the missing task name and action explicitly.
@@ -85,7 +85,7 @@ The desktop edition uses the [Microsoft Graph v1.0 hunting API](https://learn.mi
 
 A **Custom range** or **Choose number of days** request can span up to 180 days. An explicit workspace handoff can be set to 1–179 days. Without a workspace, the app uses Graph.
 
-**Rolling history in builds after Preview 1.** Graph can reject a period during review, download, retry or comparison as older records expire. If Graph explicitly rejects the dates, the app checks one-minute counts within the same table, targets and dates. It checks the newest minute first. If both ends can be queried, it tries shorter intervals. If only the newer end succeeds, it narrows the boundary to within one minute and retries the newer interval. Anything still unresolved stays visible, including the uncertain minute. There are at most eight subdivisions per original interval. Only the final, separate intervals contribute to totals.
+**Rolling history.** Graph can reject a period during review, download, retry or comparison as older records expire. If Graph explicitly rejects the dates, the app checks one-minute counts within the same table, targets and dates. It checks the newest minute first. If both ends can be queried, it tries shorter intervals. If only the newer end succeeds, it narrows the boundary to within one minute and retries the newer interval. Anything still unresolved stays visible, including the uncertain minute. There are at most eight subdivisions per original interval. Only the final, separate intervals contribute to totals.
 
 ### Recovering from a Microsoft Graph rate limit
 
@@ -107,7 +107,7 @@ A query from `09:00` to `10:00` UTC includes an event at `09:00`. An event at ex
 
 Reopen your encrypted case on the original PC under the same Windows profile. You can read and annotate saved events offline. For a live update, retry or comparison, use the same Microsoft work account, directory, app registration and sign-in method used to collect the case.
 
-In builds after Preview 1, **Investigations** and **Coverage** explain a sign-in mismatch before a new query starts.
+**Investigations** and **Coverage** explain a sign-in mismatch before a new query starts.
 
 1. In **Investigations**, select **Disconnect** if a different account is active. Disconnecting also pauses Windows schedules for that account.
 2. Select **Connect Microsoft**. When the case records its original method, the app selects **Windows sign-in** or **Default browser** for you. If Windows selects the wrong account, check **Choose a different work account**. Use the approved original registration.
@@ -127,7 +127,7 @@ For a completed, recent case, use **Investigations → Collect new activity dail
 
 A scheduled run checks for new Graph activity from the last successful end time until 30 minutes before the run. The task requests catch-up after missed runs. It can update only while the user is signed in to Windows. If a required prompt, access failure, partial result or gap over 28 days prevents an update, check the last saved copy and the schedule status. Reconnect and check the missing dates manually. An incomplete run leaves the last successful case in place. Silent sign-in restrictions and changing source visibility can still cause gaps. A schedule cannot retrieve expired data.
 
-In builds after Preview 1, if Windows saves an update just before an interruption, the next scheduled run can recover the last successful date and added event count from the encrypted copy. It checks the account, targets and next interval before continuing. If the case has changed unexpectedly, check the paused schedule and review the saved case.
+If Windows saves an update just before an interruption, the next scheduled run can recover the last successful date and added event count from the encrypted copy. It checks the account, targets and next interval before continuing. If the case has changed unexpectedly, check the paused schedule and review the saved case.
 
 There is no always-on service. For continuous future retention independent of this PC, a tenant administrator can separately configure [Defender streaming](https://learn.microsoft.com/en-us/defender-xdr/streaming-api) or Sentinel retention. Review access, coverage and costs first. The desktop app makes no tenant configuration changes.
 
@@ -160,12 +160,12 @@ pwsh -File ./scripts/Build.ps1
 
 The script restores locked dependencies and builds a self-contained Windows sign-in component. It checks the native library and fixed service routes offline, builds the React interface, runs Go tests and static checks, and embeds both components in a Wails executable. End users need no separate .NET installation. The `release` directory contains the executable, ZIP, notices, quick start and checksums. To compare a downloaded file with the published SHA-256 digest, use `Get-FileHash .\Timeline-Downloader.exe -Algorithm SHA256`.
 
-For the [organization-owned setup wizard](ENTRA.md) run `./scripts/Build.ps1 -OrganizationSetup`. The original 0.6.0 Preview 1 also uses an organization's own IDs. Portable builds can supply editable defaults using `-PublicClientId` and `-DirectoryId` with the organization's approved public identifiers. For a registered, consented [multitenant application](https://learn.microsoft.com/en-us/entra/identity-platform/howto-convert-app-to-be-multi-tenant), the directory may be `organizations`. The app binds each session to the directory Microsoft returns. Build defaults are visible in the executable. Never supply secrets.
+For the [organization-owned setup wizard](ENTRA.md) run `./scripts/Build.ps1 -OrganizationSetup`. Portable builds can supply editable defaults using `-PublicClientId` and `-DirectoryId` with the organization's approved public identifiers. For a registered, consented [multitenant application](https://learn.microsoft.com/en-us/entra/identity-platform/howto-convert-app-to-be-multi-tenant), the directory may be `organizations`. The app binds each session to the directory Microsoft returns. Build defaults are visible in the executable. Never supply secrets.
 
-Optional signing uses `-SigningThumbprint` and `-TimestampServer` with a trusted current-user Windows code signing certificate. The script signs the Windows component and the main executable and checks signatures and timestamps before packaging. The public preview is unsigned.
+Optional signing uses `-SigningThumbprint` and `-TimestampServer` with a trusted current-user Windows code signing certificate. The script signs the Windows component and the main executable and checks signatures and timestamps before packaging. The public release is unsigned.
 
 The [managed build](ADMIN.md#build-a-signed-managed-installer) locks tenant and client IDs, requires signing and packages both executables together. Windows SDK validation checks the package layout and the payload hashes without installing a package.
 
-Use the [Microsoft Store build guide](STORE.md) for a public MSIX. The Store workflow can rehearse the build without an account. Only a maintainer with the reserved identity can prepare the final upload. The **Windows preview** workflow creates unsigned test artifacts and can create an unsigned draft. The [SignPath workflow](SIGNING.md) is inactive. See the [code signing policy](CODE_SIGNING.md).
+Use the [Microsoft Store build guide](STORE.md) for a public MSIX. The Store workflow can rehearse the build without an account. Only a maintainer with the reserved identity can prepare the final upload. The **Windows release build** workflow creates unsigned test artifacts and can create an unsigned draft. The [SignPath workflow](SIGNING.md) is inactive. See the [code signing policy](CODE_SIGNING.md).
 
 [Back to the user guide](../README.md) · [Administrator guide](ADMIN.md) · [Live validation](VALIDATION.md)

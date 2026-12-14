@@ -1,10 +1,16 @@
-Timeline Downloader 0.6.0 Preview 3 | Windows x64
+Timeline Downloader 0.7.0 | Windows x64
 
 Check the release notes and Readiness for installation details. For a Store installation, look for Microsoft Store under Package origin. Use a build permitted by your organization. Timeline Downloader requires Microsoft Edge WebView2. The service integrations were tested with simulated responses. Live Microsoft verification is pending.
 
 Explore offline
 
 The app starts with synthetic sample data. Choose Import files to open related JSONL, NDJSON, CSV or TSV files together. Gzip is supported. Check Coverage for gaps and undated rows. Ctrl+F searches all event fields. Select a bar to zoom, a legend category to filter, or a red diamond to see alert evidence. Select a row to read the original JSON or add a note.
+
+Review findings
+
+Select Threat Hunting. Findings cover the whole case, including events hidden by Timeline filters. Select a finding and open a numbered event to inspect the evidence. Trace activity follows recorded links and labels nearby events separately. Select Guided hunts to see which fields and sources are available.
+
+In the sample, open Indicators and paste portal.example.test. Choose Add and match. Open record #808 and use Trace activity to find the associated process. Check why an entry matched before acting on it. Save the case to keep the indicator list and your decisions.
 
 When Microsoft Graph limits collection
 

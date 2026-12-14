@@ -6,11 +6,15 @@ Timeline Downloader is a Windows investigation tool maintained by [wildzealot](h
 
 ## What stays on your PC
 
+Threat Hunting reads local evidence, including the pasted lists and CSV feeds you choose to add. It never looks up indicators online. The encrypted case can contain these indicators, feed filenames, assessments, review decisions and the last completed expert query with its result. Match exports are ordinary CSV files. Protect these exports like the original evidence.
+
+Scheduled hunt notifications appear inside the app. WebView2 stores the generated schedule reference, cumulative notice count, time and state of the last notice to avoid repeating it. The notification marker omits event details, account names and indicator values.
+
 The sample uses synthetic records. Opening a local file or searching a case processes the records on the PC. The application has no developer-operated collection server, analytics service or telemetry upload. It does not send investigations to the project maintainer, GitHub or SignPath.
 
 During a live investigation, records can contain account and device names, addresses, process details, file paths, alert evidence and other sensitive information. The working database runs in memory. Saved cases, live checkpoints and schedule settings use encryption tied to the Windows profile. The app keeps display preferences and optionally the public application and directory identifiers in local WebView2 storage.
 
-New live cases keep a hashed reference to the Microsoft account, directory and application in encrypted case data. Windows schedules also keep this reference in their encrypted settings. Builds after Preview 1 extend the check to new browser cases. This lets the app check the sign-in before resuming a case. The reference cannot sign you in. The app leaves it out of reports, event exports and the support message.
+New live cases keep a hashed reference to the Microsoft account, directory and application in encrypted case data. Windows schedules also keep this reference in their encrypted settings. This check also applies to new browser cases. This lets the app check the sign-in before resuming a case. The reference cannot sign you in. The app leaves it out of reports, event exports and the support message.
 
 **Treat exports as sensitive.** Reports, CSV, JSON, evidence ZIPs and clipboard content are unencrypted. Your choice of storage location, backups, sync tools and sharing settings affects who can read them.
 
@@ -24,6 +28,7 @@ New live cases keep a hashed reference to the Microsoft account, directory and a
 
 - Starting a connection uses Windows sign-in or the browser option you choose. Microsoft handles authentication. The app does not ask you to provide a password, a session cookie or a bearer token.
 - Source checks, collection, retries, updates and daily comparisons send the selected targets, tables, dates and query filters to Microsoft services. Optional alert and incident lookups use their identifiers. Choosing a workspace can send a query and workspace identifier to the selected Microsoft service.
+- **Expert KQL → Run on Microsoft Graph** sends the displayed query, including any values you entered, plus its time range to Microsoft Graph. Reviewing a query is local.
 - A Windows schedule is optional. It continues requesting new activity under the same account while the desktop app is closed and you remain signed in to Windows. The Windows task exposes a generated reference and the program location. It keeps a separate encrypted case. Use **Investigations → Stop schedule → Stop and keep case** to end it.
 - Your organization and Microsoft may retain sign-in and query logs under their policies. Windows, WebView2 and certificate verification can independently contact Microsoft or certificate providers. Review the [Microsoft privacy statement](https://www.microsoft.com/en-us/privacy/privacystatement) and your organization's policies.
 

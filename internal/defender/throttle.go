@@ -42,6 +42,7 @@ const maxHuntingWait = 65 * time.Minute
 const maxHuntingRetries = 7
 
 type huntingSession struct {
+	schema            *[]timeline.ExpertColumn
 	client            *Client
 	notify            timeline.Progress
 	name              string
@@ -99,7 +100,7 @@ func (h *huntingSession) Query(ctx context.Context, q string, from, to time.Time
 			pace.next = floor
 		}
 		pace.next = pace.next.Add(2 * time.Second)
-		rows, err := h.client.Query(ctx, q, from, to)
+		rows, err := h.client.querySchema(ctx, q, from, to, h.schema)
 		var limited *rateLimit
 		if !errors.As(err, &limited) {
 			return rows, err

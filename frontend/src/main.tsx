@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ChartGantt,
+  Crosshair,
   BookOpen,
   CalendarRange,
   FileText,
@@ -42,6 +43,7 @@ import './dialogs.css'
 import './work.css'
 import './readiness.css'
 import { Investigations, Alerts, Entities, Reports, Editor } from './views'
+import { Hunting, useHuntNotices } from './hunts'
 
 const titles = {
   settings: 'Display & privacy',
@@ -66,11 +68,12 @@ const sections = [
   'Collect',
   'Timeline',
   'Alerts & incidents',
+  'Threat Hunting',
   'Entities',
   'Reports',
   'Readiness',
 ]
-const icons = [BookOpen, Plus, CalendarRange, ShieldAlert, Waypoints, FileText, ListChecks]
+const icons = [BookOpen, Plus, CalendarRange, ShieldAlert, Crosshair, Waypoints, FileText, ListChecks]
 function App() {
   const [view, navigate] = useState('Timeline')
   const [alerts, setAlerts] = useState<Alert[]>([])
@@ -109,6 +112,9 @@ function App() {
   const [dialog, setDialog] = useState<Dialog>()
   const [problem, error] = useState('')
   const [toast, notify] = useState('')
+  const [huntJump, jump] = useState<{ Tab: string; Anchor: number }>()
+  const [huntCount, setHuntCount] = useState(0)
+  useHuntNotices(notify)
   const [nextUpdate, schedule] = useState(0)
   const [connected, connection] = useState('')
   const [progress, setProgress] = useState<Progress | null>(null)
@@ -163,6 +169,7 @@ function App() {
       if (!r.Mode) return
       last.current++
       setPage(undefined)
+      jump(undefined)
       setReport(r)
       schedule(
         daily && !r.Issues && !r.Paused && Date.now() - r.End <= 28 * 86400000 ? Date.now() + 86400000 : 0,
@@ -210,6 +217,7 @@ function App() {
   }
   function go(f: Partial<Filter>) {
     update({ ...initial, ...f })
+    if (f.ID) choose(f.ID)
     show(true)
     navigate('Timeline')
   }
@@ -388,6 +396,7 @@ function App() {
               <Icon />
               {name}
               {i === 3 && alerts.length > 0 && <span>{alerts.length}</span>}
+              {name === 'Threat Hunting' && huntCount > 0 && <span>{huntCount}</span>}
             </button>
           )
         })}
@@ -500,6 +509,21 @@ function App() {
             />
           )}
           {view === 'Entities' && <Entities go={go} fail={fail} report={report} />}
+          <Hunting
+            visible={view === 'Threat Hunting'}
+            jump={huntJump}
+            report={report}
+            connected={!!connected}
+            go={(id) => go({ ID: id })}
+            fail={fail}
+            edited={() => change(true)}
+            run={run}
+            count={setHuntCount}
+            exportMatches={() => save('matches', true)}
+            connect={() => open('connect')}
+            schedules={() => navigate('Investigations')}
+            coverage={() => open('coverage')}
+          />
           {view === 'Reports' && (
             <Reports book={book} save={documentFile} edit={() => open('assessment')} report={report} />
           )}
@@ -524,6 +548,10 @@ function App() {
                 />
                 {selected && (
                   <Inspector
+                    hunt={(Tab, Anchor) => {
+                      jump({ Tab, Anchor })
+                      navigate('Threat Hunting')
+                    }}
                     annotate={() => open('note')}
                     alert={() => {
                       selectAlert(selected.AlertID)

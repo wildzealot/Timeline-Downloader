@@ -6,22 +6,22 @@ For a build with a **Built in** registration, use [customer administrator consen
 
 See [one-time Entra setup](ENTRA.md) for the guided portal steps, optional administrator-run PowerShell helper and analyst instructions. The helper checks the current tenant and searches for an existing registration by default. Registration creation requires explicit approval. Consent remains a separate administrative decision.
 
-The app connects to the Microsoft public cloud using the signed-in analyst's work account. Preview 1 ships without a tenant or application ID. Current standard builds embed the shared public application ID. An approved desktop registration, delegated consent and the analyst's own data access are separate prerequisites.
+The app connects to the Microsoft public cloud using the signed-in analyst's work account. Current standard builds embed the shared public application ID. An approved desktop registration, delegated consent and the analyst's own data access are separate prerequisites.
 
 ## Request for IT
 
-Copy this message into your internal request system. Include the [preview release](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.6.0-preview.3) for review.
+Copy this message into your internal request system. Include the [release](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.7.0) for review.
 
 ```text
 Could you check whether our organization has approved Timeline Downloader
-0.6.0 Preview 3 for a read-only pilot? I want to test Windows sign-in and
+0.7.0 for a read-only pilot? I want to test Windows sign-in and
 one day of Defender activity for an authorized test device.
 
 Please confirm the approved deployment path for the desktop app and
 sign-in helper. If signing is required, can the packaging team provide a
 signed, managed installation?
 
-Preview 3 includes a shared Entra application. Please verify its public
+0.7.0 includes a shared Entra application. Please verify its public
 client ID against the approved release and check the publisher, delegated
 Microsoft Graph ThreatHunting.Read.All consent and any user assignment.
 An authorized administrator can use New collection → Set up my organization
@@ -48,7 +48,7 @@ An analyst who already meets these conditions can [test the existing configurati
 
 ## Configure Windows sign-in
 
-1. Review both files in the [release](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.6.0-preview.3). The preview includes an unsigned Windows x64 desktop application and a bundled, self-contained Microsoft Authentication Library (MSAL) component. Confirm endpoint policy permits both. Compare the downloaded executable with the [published SHA-256 digest](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.6.0-preview.3/SHA256SUMS.txt).
+1. Review both files in the [release](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.7.0). The release includes an unsigned Windows x64 desktop application and a bundled, self-contained Microsoft Authentication Library (MSAL) component. Confirm endpoint policy permits both. Compare the downloaded executable with the [published SHA-256 digest](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.7.0/SHA256SUMS.txt).
 
    ```powershell
    Get-FileHash .\Timeline-Downloader.exe -Algorithm SHA256
@@ -123,7 +123,7 @@ Use an approved test PC and the same Windows profile throughout the test.
 
 ```powershell
 ./scripts/Test-ManagedInstallation.ps1 `
-    -ExpectedVersion 0.6.0.0 `
+    -ExpectedVersion 0.7.0.0 `
     -SigningThumbprint $env:TD_SIGNER_THUMBPRINT `
     -ApprovedPackage $env:TD_APPROVED_MSIX_PATH `
     -PackageSHA256 $env:TD_APPROVED_MSIX_SHA256

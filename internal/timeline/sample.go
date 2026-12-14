@@ -143,6 +143,34 @@ func (s *Store) Sample(ctx context.Context) error {
 					item["Severity"] = "High"
 				}
 			}
+			// A small, isolated synthetic sequence for the guided hunts.
+			if i >= 800 && i <= 807 {
+				item = map[string]any{"Sample": true, "Timestamp": start.Add(time.Duration(600+i-800) * time.Minute).Format(time.RFC3339), "DeviceName": "DEMO-017", "AccountName": "demo.analyst", "ReportId": i + 1, "ActionType": "LogonFailed"}
+				switch i {
+				case 803:
+					item["ActionType"] = "LogonSuccess"
+				case 804, 805:
+					item["ActionType"] = "ScheduledTaskCreated"
+					item["TaskName"] = "Daily summary"
+					item["TaskCommand"] = "report.exe"
+					item["TaskArguments"] = "--summary"
+					if i == 805 {
+						item["ActionType"] = "ScheduledTaskUpdated"
+						item["TaskArguments"] = "--details"
+					}
+				case 806:
+					item["ActionType"] = "ProcessCreated"
+					item["FileName"] = "report.exe"
+					item["ProcessUniqueId"] = "demo-report-1"
+					item["InitiatingProcessFileName"] = "scheduler.exe"
+				case 807:
+					item["ActionType"] = "ConnectionSuccess"
+					item["RemoteUrl"] = "https://portal.example.test/reports"
+					item["RemoteIP"] = "198.51.100.24"
+					item["InitiatingProcessUniqueId"] = "demo-report-1"
+					item["InitiatingProcessFileName"] = "report.exe"
+				}
+			}
 			raw, err := json.Marshal(item)
 			if err != nil {
 				return err

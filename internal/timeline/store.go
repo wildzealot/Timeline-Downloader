@@ -22,7 +22,8 @@ type Store struct {
 	Work Work
 	// Query and Mark are serialized by the desktop app. Reuse an immutable
 	// aggregate when only sort direction or the requested page changes.
-	last *aggregate
+	last  *aggregate
+	hunts *HuntIndex
 }
 
 type aggregate struct {
@@ -155,6 +156,7 @@ func (s *Store) Batch(ctx context.Context, fn func(Insert) error) error {
 		s.Info.CategoryCounts[kind] += count
 	}
 	s.last = nil
+	s.hunts = nil
 	return nil
 }
 

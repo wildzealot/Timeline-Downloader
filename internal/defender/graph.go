@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 	"timeline-downloader/internal/access"
+	"timeline-downloader/internal/timeline"
 	"timeline-downloader/internal/winlogin"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
@@ -97,7 +98,7 @@ func fromWindows(s windowsSession, user, tid, tenant, app string, details bool) 
 	if user == "" {
 		user = "Connected work account"
 	}
-	p := runtime.NewPipeline("timeline-downloader", "v0.6.0", runtime.PipelineOptions{}, &policy.ClientOptions{
+	p := runtime.NewPipeline("timeline-downloader", "v0.7.0", runtime.PipelineOptions{}, &policy.ClientOptions{
 		Transport: s, Retry: retryOptions(),
 	})
 	return &Client{pipe: p, native: s, User: user, Tenant: tid, app: app, Details: details}, nil
@@ -141,7 +142,7 @@ func SignIn(ctx context.Context, tenant, app string, details bool) (*Client, err
 	return &Client{pipe: pipeline(cred, scopes), User: user, Tenant: record.TenantID, cred: cred, app: app, account: record.HomeAccountID, Details: details}, nil
 }
 func pipeline(cred azcore.TokenCredential, scopes []string) runtime.Pipeline {
-	return runtime.NewPipeline("timeline-downloader", "v0.6.0", runtime.PipelineOptions{
+	return runtime.NewPipeline("timeline-downloader", "v0.7.0", runtime.PipelineOptions{
 		PerRetry: []policy.Policy{runtime.NewBearerTokenPolicy(cred, scopes, nil)},
 	}, &policy.ClientOptions{
 		Transport: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
@@ -159,6 +160,10 @@ func authIssue(err error) bool {
 	return errors.Is(err, winlogin.ErrAuth) || errors.Is(err, winlogin.ErrEnded)
 }
 func (c *Client) Query(ctx context.Context, kql string, from, to time.Time) ([][]byte, error) {
+	return c.querySchema(ctx, kql, from, to, nil)
+}
+
+func (c *Client) querySchema(ctx context.Context, kql string, from, to time.Time, schema *[]timeline.ExpertColumn) ([][]byte, error) {
 	req, err := runtime.NewRequest(ctx, http.MethodPost, endpoint)
 	if err != nil {
 		return nil, err
@@ -197,11 +202,15 @@ func (c *Client) Query(ctx context.Context, kql string, from, to time.Time) ([][
 		}
 		return nil, fmt.Errorf("Microsoft Graph returned HTTP %d", response.StatusCode)
 	}
-	return decode(response)
+	return decodeGraph(response, schema)
 }
 
 func decode(resp *http.Response) ([][]byte, error) {
+	return decodeGraph(resp, nil)
+}
+func decodeGraph(resp *http.Response, schema *[]timeline.ExpertColumn) ([][]byte, error) {
 	var body struct {
+		Schema  []timeline.ExpertColumn
 		Results []json.RawMessage
 		Error   *json.RawMessage
 		Next    string `json:"@odata.nextLink"`
@@ -212,6 +221,12 @@ func decode(resp *http.Response) ([][]byte, error) {
 	}
 	if body.Next != "" || body.Partial {
 		return nil, errLimit
+	}
+	if schema != nil {
+		if len(body.Schema) == 0 {
+			return nil, errors.New("Graph did not return a result schema. The last completed query was kept")
+		}
+		*schema = body.Schema
 	}
 	rows := make([][]byte, len(body.Results))
 	for i, r := range body.Results {

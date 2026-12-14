@@ -17,6 +17,11 @@ type Work struct {
 	Searches       map[string]Filter
 	Request        json.RawMessage
 	Enrichment     map[string]Detail
+	Indicators     []Indicator       `json:",omitempty"`
+	Dispositions   map[string]string `json:",omitempty"`
+	Expert         *ExpertRun        `json:",omitempty"`
+	HuntSelection  []string          `json:",omitempty"`
+	LastHuntCount  int               `json:",omitempty"`
 }
 type Detail struct {
 	Alert, Incident json.RawMessage

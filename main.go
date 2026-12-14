@@ -193,6 +193,9 @@ func (a *App) replace(ctx context.Context, mode string, fill func(*timeline.Stor
 	if err = fill(next); err == nil {
 		err = next.Summarize()
 	}
+	if err == nil {
+		err = next.AnalyzeHunts(ctx)
+	}
 	if err != nil {
 		next.Close()
 		return empty, access.Local(err)
@@ -339,7 +342,11 @@ func (a *App) Export(format string, f timeline.Filter) (string, error) {
 	if store == nil {
 		return "", noTimeline
 	}
-	desc := map[string]string{"csv": "Event summary", "jsonl": "Timeline", "jsonl.gz": "Compressed timeline", "json": "Coverage report"}[format]
+	desc := map[string]string{"matches": "Indicator matches", "csv": "Event summary", "jsonl": "Timeline", "jsonl.gz": "Compressed timeline", "json": "Coverage report"}[format]
+	extension := format
+	if format == "matches" {
+		extension = "csv"
+	}
 	if desc == "" {
 		return "", errors.New("choose an export format")
 	}
@@ -348,8 +355,8 @@ func (a *App) Export(format string, f timeline.Filter) (string, error) {
 		name = "sample-" + name
 	}
 	path, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
-		Title: "Save " + strings.ToLower(desc), DefaultFilename: name + "-" + time.Now().UTC().Format("20060102-150405") + "." + format,
-		Filters: []runtime.FileFilter{{DisplayName: desc, Pattern: "*." + format}},
+		Title: "Save " + strings.ToLower(desc), DefaultFilename: name + "-" + time.Now().UTC().Format("20060102-150405") + "." + extension,
+		Filters: []runtime.FileFilter{{DisplayName: desc, Pattern: "*." + extension}},
 	})
 	if path == "" || err != nil {
 		return "", err
@@ -360,6 +367,9 @@ func (a *App) Export(format string, f timeline.Filter) (string, error) {
 	}
 	if format == "json" {
 		return "Saved " + filepath.Base(path), nil
+	}
+	if format == "matches" {
+		return fmt.Sprintf("Saved %d match and source rows to %s", count, filepath.Base(path)), nil
 	}
 	if count == 1 {
 		return "Saved 1 event to " + filepath.Base(path), nil

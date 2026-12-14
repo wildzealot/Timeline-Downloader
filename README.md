@@ -6,16 +6,16 @@ Build a timeline of Microsoft Defender XDR activity on Windows. Follow a device 
 
 [All releases](https://github.com/wildzealot/Timeline-Downloader/releases) · [Code signing policy](docs/CODE_SIGNING.md) · [Privacy policy](docs/PRIVACY.md)
 
-A [Microsoft Store MSIX build](docs/STORE.md) is in preparation. There is no certified Store release yet. The GitHub preview below remains unsigned.
+A [Microsoft Store MSIX build](docs/STORE.md) is in preparation. There is no certified Store release yet. The GitHub release below remains unsigned.
 
-**[Download Preview 3 for Windows x64 · ZIP with quick start](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.6.0-preview.3/Timeline-Downloader-windows-x64.zip)** · [Standalone EXE](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.6.0-preview.3/Timeline-Downloader.exe) · [SHA-256 checksums](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.6.0-preview.3/SHA256SUMS.txt) · [Release notes](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.6.0-preview.3)
+**[Download 0.7.0 for Windows x64 · ZIP with quick start](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.7.0/Timeline-Downloader-windows-x64.zip)** · [Standalone EXE](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.7.0/Timeline-Downloader.exe) · [SHA-256 checksums](https://github.com/wildzealot/Timeline-Downloader/releases/download/v0.7.0/SHA256SUMS.txt) · [Release notes](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.7.0)
 
 > [!IMPORTANT]
-> **0.6.0 Preview 3 is unsigned.** Use it only if your organization permits it. If Windows blocks the app, give IT the [release notes and checksums](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.6.0-preview.3). If signing is required, see the [managed installation guide](docs/ADMIN.md#build-a-signed-managed-installer). Live customer approval, sign-in, scheduled runs and 180-day coverage still need [tenant validation](docs/VALIDATION.md).
+> **0.7.0 is unsigned.** Use it only if your organization permits it. If Windows blocks the app, give IT the [release notes and checksums](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.7.0). If signing is required, see the [managed installation guide](docs/ADMIN.md#build-a-signed-managed-installer). Live customer approval, sign-in, scheduled runs and 180-day coverage still need [tenant validation](docs/VALIDATION.md).
 
 **Only Process events?** Reopen your case and check **Coverage**. If Microsoft Graph limited the collection, choose **Connect and retry gaps** or **Retry gaps**. [Recover an incomplete timeline](#seeing-only-process-events)
 
-[Next builds · Threat hunting roadmap](docs/HUNTING-ROADMAP.md) tracks the ten planned upgrades and the checks for each.
+**New in 0.7.0** · Open [Threat Hunting](docs/HUNTING-ROADMAP.md) to review prioritized findings, trace an event, check a local indicator list, compare network baselines or run a scoped KQL query.
 
 **Testing the Entra setup?** Extract the ZIP, launch `Timeline-Downloader.exe` and choose **New collection → Continue with Windows**. If you need approval, choose **Ask IT for access**. [See the walkthrough](docs/PUBLISHER.md#analysts).
 
@@ -28,6 +28,7 @@ A [Microsoft Store MSIX build](docs/STORE.md) is in preparation. There is no cer
 | Collect activity with your work account | [Connect](#connect-to-microsoft-defender) |
 | Check local setup and access | [Readiness](#check-readiness) |
 | Investigate older activity | [Request up to 180 days](#request-up-to-180-days) · [Options without Sentinel](docs/HISTORY.md) |
+| Review findings or check indicators | [Threat Hunting](docs/HUNTING-ROADMAP.md) · [Try the sample hunt](#review-a-finding) |
 | Get help from IT or set up a team | [Copy an IT request](docs/ADMIN.md#request-for-it) · [Administrator guide](docs/ADMIN.md) |
 
 ![Sample timeline with an activity chart, searchable event list and selected process details](docs/images/timeline.png)
@@ -47,9 +48,15 @@ Return to the example anytime with **Help & about → Open sample data**. Save y
 
 Select **Import files** and choose related JSONL, NDJSON, CSV or TSV files together. Gzip is supported. This runs locally and replaces the active timeline. Open **Coverage** to check for skipped rows, missing timestamps and duplicate records. Keep the original files. See [formats and evidence handling](docs/REFERENCE.md#file-formats-and-data-handling).
 
+### Review a finding
+
+Select **Threat Hunting → New task action changed** in the sample. Open records **#805** and **#806** and compare the arguments. Choose **Trace activity** to separate supported links from nearby events. To practice matching, paste `portal.example.test` into **Indicators** and choose **Add and match**. The result links to network event **#808** and process **#807**.
+
+![Sample Threat Hunting workspace showing the changed task, priority, recorded evidence and next check](docs/images/hunting.png)
+
 ### Seeing only Process events?
 
-Open the original file or reopen the saved case in Preview 3. The app recalculates all seven categories from the stored records. Select **Coverage** next to **Export** and check **Events by category**.
+Open the original file or reopen the saved case in 0.7.0. The app recalculates all seven categories from the stored records. Select **Coverage** next to **Export** and check **Events by category**.
 
 | What you see | What to do |
 | --- | --- |
@@ -73,7 +80,7 @@ After software approval, open **Readiness**. It checks the Windows sign-in compo
 <details>
 <summary>See the local checks before sign-in</summary>
 
-![Readiness showing encrypted storage verification and a warning for the unsigned public preview](docs/images/readiness.png)
+![Readiness showing encrypted storage verification and a warning for the unsigned public release](docs/images/readiness.png)
 
 </details>
 
@@ -92,10 +99,10 @@ Your organization must allow the desktop app and its sign-in component, approve 
 | **Continue with Windows** and **Set up my organization** | Sign in with your work account. Microsoft identifies your organization. No registration IDs are needed. |
 | Microsoft asks for approval | Use **Request approval** if Microsoft offers it. Otherwise select **Ask IT for access → Copy request for IT** and send it through your help desk. Try signing in again after approval. |
 | You're the Entra administrator | Use **Set up my organization** on your own approved PC. [Check the public app ID](docs/PUBLISHER.md#customer-administrators) and permissions, then choose **Review in Microsoft**. If you approve, Microsoft adds the enterprise application for your team. |
-| The app asks for two IDs | You're using the older public preview or an organization-owned build. Follow [organization-owned setup](docs/ENTRA.md). Use an existing approved registration if available. |
+| The app asks for two IDs | You're using the older public release or an organization-owned build. Follow [organization-owned setup](docs/ENTRA.md). Use an existing approved registration if available. |
 | An organization-managed notice | Your IT team configured the app. Use your work account. |
 
-**Version check** · Open **Help & about** and look for **Windows 0.6.0 Preview 3**. Windows file properties show 0.6.0.0 across these previews. In the public build, **Readiness → Entra registration** shows **Built in**. Microsoft has yet to verify the Entra publisher. Keep the original build and registration available for live updates to existing cases.
+**Version check** · Open **Help & about** and look for **Windows 0.7.0**. Windows file properties show 0.7.0.0. In the public build, **Readiness → Entra registration** shows **Built in**. Microsoft has yet to verify the Entra publisher. Keep the original build and registration available for live updates to existing cases.
 
 Use one authorized test device with a known recent event. Save your current case first. The app connects to the Microsoft public cloud without private browsing, cookie copying or file transfers.
 
@@ -107,16 +114,7 @@ Use one authorized test device with a known recent event. Save your current case
 
 For user activity, enter a sign-in name or Entra object ID under **User accounts**. See [supported targets and tables](docs/REFERENCE.md#targets). If your organization approved **Default browser** sign-in, you can use a normal browser window with its [registered redirect](docs/ADMIN.md#configure-windows-sign-in).
 
-<details>
-<summary>Compare the new Windows sign-in form and Preview 1</summary>
-
-![Current build with Windows sign-in, IT request and administrator setup](docs/images/shared-connection.png)
-
-**Preview 1**
-
-![Windows sign-in with account selection, tenant ID and client ID fields](docs/images/windows-sign-in.png)
-
-</details>
+![Windows sign-in, IT request and administrator setup](docs/images/shared-connection.png)
 
 ## Request up to 180 days
 
@@ -170,11 +168,11 @@ Check costs before querying a workspace. Even **Check sources** can incur Azure 
 | Goal | What to use |
 | --- | --- |
 | Narrow a busy timeline | Select a chart bar to zoom, a category to filter or a red diamond to see alert evidence. |
-| Trace a process | In builds after Preview 1, select a process to see the recorded parent, grandparent, PIDs and command lines. **View parent event** opens a verified match in the case. **Back to event** keeps your filters. |
-| Read a PowerShell event | In builds after Preview 1, search for `PowerShell script block` in the sample. Expand the recorded text, check the contributing records and use **Fields** to find individual values. [Explore the event details](docs/REFERENCE.md#event-details). |
+| Trace a process | Select a process to see the recorded parent, grandparent, PIDs and command lines. **View parent event** opens a verified match in the case. **Back to event** keeps your filters. |
+| Read a PowerShell event | Search for `PowerShell script block` in the sample. Expand the recorded text, check the contributing records and use **Fields** to find individual values. [Explore the event details](docs/REFERENCE.md#event-details). |
 | Follow an entity | Open **Entities** to explore devices, accounts, files, network activity and processes. Use **Compare** to inspect counts before and after a UTC time. |
 | Understand an alert | **Include alert evidence** uses hunting access. [Optional Graph permissions](docs/ADMIN.md#optional-access) add alert details and linked incidents. |
-| Inspect a scheduled task | In builds after Preview 1, search for `scheduled task` and select a row. **Overview** shows the recorded name, executable, arguments, script references and working directory. [Try it with the sample](docs/REFERENCE.md#scheduled-task-details). |
+| Inspect a scheduled task | Search for `scheduled task` and select a row. **Overview** shows the recorded name, executable, arguments, script references and working directory. [Try it with the sample](docs/REFERENCE.md#scheduled-task-details). |
 | Recover interrupted work | Open the latest snapshot in **Investigations**, reconnect with the original work account, app registration and sign-in method, then select **Resume collection** or **Retry gaps**. [Troubleshoot case access](docs/REFERENCE.md#reconnecting-to-a-case). |
 | Keep a live case current | Choose **Collect new activity** for a single update or opt into a daily schedule in **Investigations**. [How updates work](docs/REFERENCE.md#recovery-and-future-history). |
 | Share findings | **Export** can save filtered events. **Reports** covers the entire case, even with filters applied. |

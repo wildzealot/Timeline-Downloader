@@ -2,7 +2,7 @@
 
 # Code signing policy
 
-**[0.6.0 Preview 3](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.6.0-preview.3) is unsigned.** A Microsoft Store submission is in preparation. No Store release has been certified. Existing GitHub downloads retain their original signatures and checksums.
+**[0.7.0](https://github.com/wildzealot/Timeline-Downloader/releases/tag/v0.7.0) is unsigned.** A Microsoft Store submission is in preparation. No Store release has been certified. Existing GitHub downloads retain their original signatures and checksums.
 
 ## Pick the right distribution channel
 
@@ -10,7 +10,7 @@
 | --- | --- |
 | Microsoft Store | After publication, install from the listing approved by your organization. Under **Readiness → Package origin**, look for **Microsoft Store**. If Windows cannot confirm the origin, check with IT before using work data. |
 | Managed installation | Your organization signs both executables and the MSIX. Follow its [deployment and verification instructions](ADMIN.md#build-a-signed-managed-installer). |
-| GitHub preview | Use the checks below and follow your organization's policy on unsigned programs. |
+| GitHub release | Use the checks below and follow your organization's policy on unsigned programs. |
 
 Microsoft [signs a Store MSIX after certification](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options). A local rehearsal report, the upload file and the public GitHub executable do not establish Store origin. Store approval does not grant permission to run software on managed machines or access Microsoft Defender data.
 

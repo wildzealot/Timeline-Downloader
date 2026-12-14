@@ -33,8 +33,12 @@ func safeCell(s string) string {
 
 // Write beside the destination and replace it only after a successful close.
 func (s *Store) Export(ctx context.Context, path, format string, f Filter) (int, error) {
-	if !strings.HasSuffix(strings.ToLower(path), "."+format) {
-		return 0, errors.New("choose a filename ending in ." + format)
+	extension := format
+	if format == "matches" {
+		extension = "csv"
+	}
+	if !strings.HasSuffix(strings.ToLower(path), "."+extension) {
+		return 0, errors.New("choose a filename ending in ." + extension)
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".timeline-*.tmp")
 	if err != nil {
@@ -52,6 +56,11 @@ func (s *Store) Export(ctx context.Context, path, format string, f Filter) (int,
 			return 0, err
 		}
 		if err = os.WriteFile(name, b, 0600); err != nil {
+			return 0, err
+		}
+	} else if format == "matches" {
+		count, err = s.writeMatches(ctx, name)
+		if err != nil {
 			return 0, err
 		}
 	} else {

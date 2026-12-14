@@ -379,13 +379,14 @@ type InspectorProps = {
   close: () => void
   error: (s: string) => void
   annotate: () => void
+  hunt: (tab: string, id: number) => void
   alert: () => void
 }
 export function Inspector(props: InspectorProps) {
   return <InspectorHistory key={props.event.ID + ':' + props.event.SHA256} {...props} />
 }
 
-function InspectorHistory({ event, toggle, close, error, annotate, alert }: InspectorProps) {
+function InspectorHistory({ event, toggle, close, error, annotate, alert, hunt }: InspectorProps) {
   const [path, setPath] = useState<Entry[]>([])
   const [opening, setOpening] = useState(false)
   const e = path.at(-1) ?? event
@@ -469,6 +470,16 @@ function InspectorHistory({ event, toggle, close, error, annotate, alert }: Insp
           {!previous && e.AlertID && (
             <button className="link" onClick={alert}>
               View alert
+            </button>
+          )}
+        </div>
+        <div className="hunt-pivots">
+          <button className="link" onClick={() => hunt('chain', e.ID)}>
+            Trace activity
+          </button>
+          {e.Kind === 'Process' && (
+            <button className="link" onClick={() => hunt('network', e.ID)}>
+              Connections
             </button>
           )}
         </div>

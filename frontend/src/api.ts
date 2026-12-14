@@ -183,6 +183,8 @@ export type DailyStatus = {
   Through: number
   Last: number
   Added: number
+  NewFindings: number
+  TotalFindings: number
 }
 export type Local = { ID: string; Time: string; Bytes: number }
 export type Alert = {
@@ -251,7 +253,9 @@ interface Desktop {
   Connect(tenant: string, client: string, details: boolean, method: string): Promise<string>
   Registration(): Promise<string[]>
   OpenSetupPage(page: 'entra' | 'guide' | 'publisher'): Promise<void>
-  ReviewOrganization(details: boolean): Promise<'returned' | 'declined' | 'incomplete' | 'timeout' | 'cancelled'>
+  ReviewOrganization(
+    details: boolean,
+  ): Promise<'returned' | 'declined' | 'incomplete' | 'timeout' | 'cancelled'>
   Notebook(): Promise<Book>
   Note(id: number, note: string): Promise<void>
   Assess(title: string, findings: string): Promise<void>
@@ -260,6 +264,12 @@ interface Desktop {
   Analyze(kind: string, q: string, cut: number): Promise<Analysis>
   Library(): Promise<Local[]>
   Schedules(): Promise<DailyStatus[]>
+  Hunts(q: import('./hunts').HuntQuery): Promise<import('./hunts').HuntPage>
+  ReviewFinding(id: string, state: string): Promise<void>
+  SelectHunts(families: string[]): Promise<void>
+  Indicators(input: string, action: string): Promise<import('./hunts').FeedResult>
+  PreviewQuery(input: string, from: number, to: number): Promise<import('./hunts').ExpertRun>
+  RunQuery(input: string, from: number, to: number, reviewed: string): Promise<import('./hunts').ExpertRun>
   StartDaily(name: string, at: string): Promise<DailyStatus>
   StopDaily(id: string): Promise<void>
   RemoveLocal(id: string): Promise<void>
